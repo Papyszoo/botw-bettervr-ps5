@@ -46,8 +46,8 @@ check the depth side on its own if any crossing survives.
 previous entry's view. The first confirmed block logs one `confirmed` line for the entry; a `not matched` line is
 logged only after two seconds without one, and a later confirmation then logs its own line too. The entry line now
 carries the game's own pitch and yaw and the head's middle pitch and yaw, and a second entry line records the near,
-far, the projection's z rows, the device z rows and the z scale and offset that were there before the fold. All
-lines are one per entry; the five-second summary is unchanged.
+far, the projection's z rows, the device z rows and the z scale and offset the draw uses. All lines are one per
+entry; the five-second summary is unchanged.
 
 **The overworld.** The per-display-list hooks still check one atomic flag first and return, so outside a Divine Beast
 there are no guest reads and no locks on that path. The sky, light, cloud, reflection, particle, star and UI paths
