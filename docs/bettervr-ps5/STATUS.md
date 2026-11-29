@@ -24,11 +24,14 @@ rotation: the yaw twist it takes keeps the head's yaw, so that yaw enters twice 
 recombined about it. The record now keeps the camera's own rotation and only records the view the
 game built; the replay writes that shared view plus each eye's projection, as before. The head is therefore applied
 exactly once, by the game, and its own relation survives. One case cannot be settled from the code: a background
-camera that stays level while the head is pitched, or one that pitches the other way. The hook decides that once
-per entry, on the first frame whose head pitch is at least 8 degrees, and only then composes the gameplay rotation
-with the head's middle rotation; a background camera whose pitch follows the head in the same direction is kept even
-when it is damped, because a damped follow is still the game's own relation. The `pose` line says which of the two
-happened and prints the game's pitch beside the head's.
+camera that stays level while the head is pitched, or one that pitches the other way. The hook keeps the game's own
+rotation while the evidence is weak (the head under 8 degrees of pitch, or a background camera still catching up),
+and composes the gameplay rotation with the head's middle rotation only from a decisive sample: the head pitched far
+enough for half a second, with the background camera still level or reversed. A later decisive sample the other way
+re-decides, and a new entry or a new background camera starts the decision over, so a choice the game has since
+changed does not hold for the rest of the visit. A background camera whose pitch follows the head in the same
+direction is kept even when it is damped, because a damped follow is still the game's own relation. The `pose` line
+says which of the two happened, prints the game's pitch beside the head's, and is logged once per decision.
 
 **The depth.** The background projection's near and far are the game's own 0.010 and 10000: the main projection
 hook skips exactly `zFar == 10000` for this reason, and the wrapper at `0x02C43450` re-sets them from the background
@@ -45,11 +48,13 @@ entry's second line records the near, far, z rows, device z rows and z scale and
 check the depth side on its own if any crossing survives.
 
 **The lines.** The entry's view-block line no longer reports the entry's first frame, whose block still holds the
-previous entry's view. The first confirmed block logs one `confirmed` line for the entry; a `not matched` line is
-logged only after two seconds without one, and a later confirmation then logs its own line too. The entry line now
-carries the game's own pitch and yaw and the head's middle pitch and yaw, and a second entry line records the near,
-far, the projection's z rows, the device z rows and the z scale and offset the draw uses. All lines are one per
-entry; the five-second summary is unchanged.
+previous entry's view. The first confirmed block logs one `confirmed` line for the entry, and only after the write
+to the block and the context field has happened; a `not matched` line is logged only after two seconds without one,
+and a later confirmation then logs its own line too. The entry line now carries the game's own pitch and yaw and the
+head's middle pitch and yaw, and a second entry line records the near, far, the projection's z rows, the device z
+rows and the z scale and offset the draw uses. The entry, entry depth, shadow-context and view-block lines are one
+per entry and the pose line one per decision; a new entry is a new background camera, a record that has aged out or
+one after a loading screen, not a changed pointer alone. The five-second summary is unchanged.
 
 **The overworld.** The per-display-list hooks still check one atomic flag first and return, so outside a Divine Beast
 there are no guest reads and no locks on that path. The sky, light, cloud, reflection, particle, star and UI paths
@@ -72,7 +77,8 @@ the "BetterVR build" run is the compile check. Built, untested on console.
    outside world must show only through the openings and stay behind every piece of interior geometry, including
    the deepest walls; no white sky patch inside the roof.
 3. **Leave and re-enter.** Leave Vah Ruta and enter it again (or another Beast and back): steps 1 and 2 hold on the
-   new entry, and the log has one more `entry`, `entry depth`, `pose`, shadow-context and view-block line for it.
+   new entry, and the log has one more `entry`, `entry depth`, shadow-context and view-block line for it, plus a
+   `pose` line once the head has been pitched for a moment.
 4. **Any other Divine Beast.** If one is available, repeat steps 1 and 2 on it; the same result.
 5. **Overworld sky.** In the open field, look at the sky, clouds and sun and turn the head: unchanged from the
    previous build.
@@ -83,11 +89,16 @@ the "BetterVR build" run is the compile check. Built, untested on console.
 - the `[bgcam] entry:` line of each entry (`camera`, `projection`, `lr`, `near`, `far`, `fov`, `basePos`, `bgPitch`,
   `bgYaw`, `headPitch`, `headYaw`);
 - the `[bgcam] entry depth:` line of each entry (`near`, `far`, `zRow`, `deviceZRow`, `zScale`, `zOffset`);
-- the `[bgcam] pose:` line of each entry, which says `-> game` or `-> composed` and the two pitches it decided on;
+- every `[bgcam] pose:` line: it says `-> game` or `-> composed` and the two pitches it decided on. It appears once
+  the head has been pitched past 8 degrees for half a second, not on the first pitched frame; a second `pose` line in
+  the same entry means a later sample changed the decision, which is expected when the background camera starts or
+  stops following;
 - the `[bgcam] shadow context ...` line of each entry, with `match yes` or `match no`;
 - the `[bgcam] view block ...` line of each entry: the `confirmed` line with its block index, block address, shader
   context and field4, or a `not matched after ...` line with its shader context, field4, VFC count and closest index
-  and difference (`not matched` now only appears after two seconds without a confirmed block);
+  and difference (`not matched` now only appears after two seconds without a confirmed block); a
+  `shader context ... is not a guest address` line instead means the context field could not be written and the
+  backdrop was left as it was;
 - one or two `[bgcam] summary:` lines from standing in the Beast, with the written/prepared counts for the left and
   right eyes.
 
