@@ -5,91 +5,48 @@ Subject: [PATCH] PS5: the Divine Beasts' backdrop gets one shared view and
  each eye's projection from the background pass's own block; built, untested
  on console
 
-A block is written only after its own slot 0 is read and found to hold the
-recorded background view exactly: that is the code's proof that the block is the
-one the background pass draws with. Any other block is skipped. The block's slot
-data is read little endian with the row stride, as upstream's readUniformSlot
-reads it, so the comparison and the shadow-context line see real values.
+The console session on 50d582f found the background view block and wrote it
+zero times: the per-view write was skipped by a range check that treated the
+pack's own VR shared block as guest data, while that block lives in Cemu's
+codecave at 0x01800000, below the game's 0x04000000..0x50000000 range. The
+check now accepts the codecave for the shared block and keeps the guest range
+for the game's pointers, and the earlier silent path, a block found but not
+written, logs one line per entry.
 
-Every guest address this patch writes through is range-checked the way the pack's
-other guest pointers are (controls.cpp, camera.cpp): the background camera, the
-projection, the shared block and the context field at shaderCtx+4. The context
-field is guest data, so a value that is not a guest address is skipped rather than
-written through, it is said once per entry, and no block claims a write it did not
-make.
+The background camera's rotation is the game's own: its pitch is the head's on
+every line, so the hook composes nothing, and the pose-mode state machine, its
+settle and ratio rules and the pose line are gone. The hook writes that one
+rotation and the camera's own position to the matrix and to pos/at/up together,
+the way hook_GetRenderCamera writes the main camera, so the recorded view and
+the draw's view are one pose. The entry line still prints the game's pitch next
+to the head's, and the summary keeps both.
 
-The recorded view is the one the game gives its background camera: that camera
-is derived from the gameplay camera this pack has already posed, so its rotation
-is the main view's rotation with the game's own background relation applied once.
-The hook no longer composes a new rotation on top of it, which dropped that
-relation and, when the cached gameplay pose was stale, started from the camera's
-already head-rotated rotation so the head's yaw entered twice. A background
-camera that stays level while the head is pitched, carries much less of that
-pitch, or pitches the other way, is recomposed from the gameplay rotation and the
-head's middle rotation, and only from a sample taken after the head has been
-pitched for half a second: a camera that is a frame behind shows a small pitch
-for a moment, and that is not evidence that it does not follow. The game's own
-rotation stays in use while the evidence is weak. After the settle time the
-sample compares the two pitches as a ratio: the game's rotation is kept only when
-the game's pitch is in the head's direction and carries at least half of it. A
-damped follow below half is therefore composed, and so is a level or reversed
-one. A later sample the other way re-decides only after it has held for a second,
-so a pitch dithering across the ratio changes nothing and the mode changes at
-most once a second; a new entry or a new background camera starts the decision
-over. A camera that still holds exactly the rotation the hook wrote itself is not
-a sample: the game moves that camera's position every frame, so the comparison
-leaves the position out and a position-only update does not pass the hook's own
-composed rotation off as the game's. Any refreshed rotation lets a
-composed-to-game decision proceed. The entry line records the game's own pitch
-next to the head's, the pose line is logged once per decision, and the
-five-second summary carries the current mode and the latest game pitch beside the
-head's.
+The background projection keeps the game's own near/far: the main projection
+hook writes its 0.1/25000 only into its own codecave copy, and the wrapper at
+0x02C43450 sets the background values from the game's camera before the hook
+runs. The entry's depth line records them.
 
-A new entry is the first record after a clear, a different background camera, or
-a record that has aged out, not a changed camera pointer alone: an address the
-previous entry had can be handed out again. The view-block, shadow-context and
-pose markers, the confirmed block index and the summary counters all start over
-with it, so the entry's lines are not lost and its first frames cannot report the
-previous entry's data.
+Every guest address this patch writes through is still range-checked: the
+background camera and the projection against the game's range, the shared block
+against the codecave, and the context field at shaderCtx+4 against the game's
+range.
 
-The confirmed view-block line is logged after the write to the shared block and
-the context field has happened, not before it, so a block that was found but not
-written never says its projection is written.
+A new entry is the first record after a clear, a different background camera or
+a record that has aged out, and its markers and counters start over. The
+confirmed view-block line is logged after the write; a not-matched line is
+logged after two seconds without one and now names the missing part even when
+the shader context or its block table is zero.
 
-The background projection keeps the game's own near/far (0.010/10000) and depth
-rows, and the entry's second line records them with the device z rows and the z
-scale and offset, so the depth side can be checked on its own. At the same
-distance those near planes put the background ten times further back in (1-z)
-than the main projection's 0.1, so the range difference cannot make the backdrop
-win a depth test; a fold into a far band or the main near plane was left out
-because it would quantise the background's own ordering or clip whatever the
-0.010 near plane is there for.
-
-The view-block line no longer reports the entry's first frame, whose block still
-holds the previous entry's view: the first confirmed block logs one line for the
-entry, and a "not matched" line is logged only after two seconds without one, in
-which case a later confirmation logs its own line too.
-
-The per-display-list hooks check a cheap atomic flag before anything else, so
-outside a Divine Beast they do no guest reads and take no mutex. The record hook
-publishes its timestamp with that flag, so a Beast that ends without a loading
-screen clears it within about six frames instead of leaving those hooks to take
-the record lock and read guest memory until the record's one-second age runs out;
-that path forgets the entry's record, pose and markers with the flag, so an entry
-that starts inside the record's one-second age on the same camera address starts
-over. A confirmed block index is reused by the later display lists of the same
-entry, and the view-array scan that names the closest index runs only for the one
-line above.
-
-The background record hook no longer advances the "[camera] first frame after a
-screen" diagnostic a second time per frame.
+The per-display-list hooks still check one atomic flag first, so the overworld
+path is one atomic load and a return; a Beast that ends without a loading screen
+drops the flag and the entry state within about six frames.
 ---
  ...ND_StereoRendering_CameraAndProjection.asm |  82 +-
  .../patch_RND_StereoReplay.asm                | 136 +++
  src/game/botw/camera/camera.cpp               |  14 +-
  src/game/botw/camera/camera.h                 |   8 +-
- src/game/botw/camera/stereo_view.cpp          | 878 ++++++++++++++++++
- 5 files changed, 1114 insertions(+), 4 deletions(-)
+ src/game/botw/camera/stereo_view.cpp          | 797 ++++++++++++++++++
+ 5 files changed, 1033 insertions(+), 4 deletions(-)
 
 diff --git a/resources/BreathOfTheWild_BetterVR/patch_RND_StereoRendering_CameraAndProjection.asm b/resources/BreathOfTheWild_BetterVR/patch_RND_StereoRendering_CameraAndProjection.asm
 index 017f934..46b283a 100644
@@ -409,10 +366,10 @@ index f789d74..b48e962 100644
      void LatchEventCameraHold(std::string_view eventName);
      void BeginThirdPersonEventLift(std::string_view eventName);
 diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
-index ff781cc..9cec00d 100644
+index ff781cc..a4fc6d5 100644
 --- a/src/game/botw/camera/stereo_view.cpp
 +++ b/src/game/botw/camera/stereo_view.cpp
-@@ -17,6 +17,332 @@ static std::atomic<float> s_flatCameraFovYRadians = glm::radians(90.0f);
+@@ -17,6 +17,299 @@ static std::atomic<float> s_flatCameraFovYRadians = glm::radians(90.0f);
  static std::mutex s_gameCameraMutex;
  static std::optional<glm::mat4> s_gameCameraWorld;
  
@@ -423,12 +380,12 @@ index ff781cc..9cec00d 100644
 +// holds the recorded view, which is the code's proof that it is the background pass's block; any other block is
 +// left alone.
 +//
-+// The rotation is kept, not composed, because the game derives that camera from the gameplay camera that
-+// hook_UpdateCameraForGameplay has already posed: it is the main view's rotation with the game's own background
-+// relation applied, and replacing it with a fresh composition would drop that relation and could apply the head a
-+// second time. Only a background camera that does not carry most of the head's pitch is recomposed
-+// (s_backgroundPoseMode), from a sample taken after the camera has had time to follow, and the entry line says
-+// which of the two happened.
++// The rotation is the game's own and is never composed, because the game derives that camera from the gameplay
++// camera that hook_UpdateCameraForGameplay has already posed: its pitch follows the head's exactly (the console
++// session on 50d582f printed the same value for both on every line), so it is the main view's rotation with the
++// game's own background relation applied once. The record hook writes that one pose back to the matrix and to
++// pos/at/up together, the way hook_GetRenderCamera writes the main camera, so the draw cannot get a matrix and a
++// look-at that disagree; the view block's slot 0 then holds the recorded view and the replay can write it per eye.
 +struct BackgroundRecord {
 +    uint32_t cameraPtr = 0;
 +    uint32_t projectionPtr = 0;
@@ -458,11 +415,6 @@ index ff781cc..9cec00d 100644
 +// the per-view block a display list has confirmed holds the background view; later lists in the same entry check
 +// only this one before they scan the block array
 +static std::atomic<uint32_t> s_backgroundConfirmedBlockIndex{ 0 };
-+// 0: not decided, 1: the game's own background rotation follows the head, 2: it does not, so the view is composed
-+// from the gameplay rotation and the head's middle rotation. The game's own rotation stays in use while the evidence
-+// is weak, a decisive sample decides, and only contrary evidence held for a time window re-decides, so neither an
-+// undecisive first frame nor a sample dithering across the threshold changes the backdrop or logs per frame.
-+static std::atomic<uint32_t> s_backgroundPoseMode{ 0 };
 +
 +// a record older than this is not from the frame being drawn (a stage change that skipped the loading screen)
 +static constexpr uint64_t kBackgroundRecordMaxAgeNs = 1'000'000'000;
@@ -473,25 +425,6 @@ index ff781cc..9cec00d 100644
 +// a view-block line only says "not matched" once this much of an entry has gone by without one, so the first
 +// frame's stale block (the one from before the entry) cannot be mistaken for a block that never matches
 +static constexpr uint64_t kBackgroundNoMatchAfterNs = 2'000'000'000;
-+// the head has to be pitched this far before the entry can decide whether the game's background camera follows it
-+static constexpr float kBackgroundPoseDecisionPitchDegrees = 8.0f;
-+// ... and it has to stay pitched this long before a sample counts: the game builds its camera from the frame's
-+// gameplay pose, so a sample taken while it is still catching up is not evidence about whether it follows the head,
-+// and the game's own rotation stays in use until one is
-+static constexpr uint64_t kBackgroundPoseSettleNs = 500'000'000;
-+// ... and the game's background pitch has to carry at least this much of the head's, in the same direction, to say it
-+// follows; a level, reversed or much smaller pitch is a camera that does not follow the head, and the view is composed
-+// instead. A damped follow that carries half or more is still a follow and keeps the game's own rotation.
-+static constexpr float kBackgroundPoseFollowRatio = 0.5f;
-+// a re-decision needs the other classification to hold this long after the settle time, so a sample dithering across
-+// the ratio changes nothing, a mode changes at most once per second, and the pose line is one per change, not one per
-+// frame
-+static constexpr uint64_t kBackgroundPoseContraryHoldNs = 1'000'000'000;
-+// when the head pitched above the decision threshold, when contrary evidence started, and the rotation this hook
-+// last wrote; all are per entry
-+static uint64_t s_backgroundPosePitchedSinceNs = 0;
-+static uint64_t s_backgroundPoseContrarySinceNs = 0;
-+static BEMatrix34 s_backgroundPoseWrittenView;
 +// the summary line, at most one per five seconds while a Beast's background is drawn
 +static constexpr uint64_t kBackgroundSummaryIntervalNs = 5'000'000'000;
 +static uint64_t s_backgroundLastSummaryNs = 0;
@@ -560,6 +493,13 @@ index ff781cc..9cec00d 100644
 +    return address >= 0x04000000 && address <= 0x50000000 - size;
 +}
 +
++// the VR shared block is the pack's own data in Cemu's codecave, which this Cemu puts at 0x01800000..0x01C00000
++// (MEMORY_CODECAVEAREA_ADDR and MEMORY_CODECAVEAREA_SIZE in Cemu's MMU.h): below the game's range, so a block there
++// is our own and is checked against the codecave instead. A block elsewhere is never followed or written.
++static bool IsCodecaveRange(uint32_t address, uint32_t size) {
++    return address >= 0x01800000 && address <= 0x01C00000 - size;
++}
++
 +static void WriteGuestU32(uint32_t address, uint32_t value) {
 +    if (!IsGuestRange(address, sizeof(uint32_t))) {
 +        return;
@@ -581,18 +521,6 @@ index ff781cc..9cec00d 100644
 +    }
 +    pitchDegrees = glm::degrees(atan2f(forward.y, flatLength));
 +    yawDegrees = glm::degrees(atan2f(forward.x, -forward.z));
-+}
-+
-+// true when a camera still holds exactly the rotation this hook wrote: its pitch is then the hook's own and says
-+// nothing about whether the game follows the head, which is the one thing the pose decision has to know. The
-+// position is left out: the game moves the camera itself, and a position-only update keeps the hook's rotation, so
-+// it must not be read as the game's rotation
-+static bool SameRotation(const BEMatrix34& a, const BEMatrix34& b) {
-+    return a.x_x.getLE() == b.x_x.getLE() && a.y_x.getLE() == b.y_x.getLE()
-+        && a.z_x.getLE() == b.z_x.getLE() && a.x_y.getLE() == b.x_y.getLE()
-+        && a.y_y.getLE() == b.y_y.getLE() && a.z_y.getLE() == b.z_y.getLE()
-+        && a.x_z.getLE() == b.x_z.getLE() && a.y_z.getLE() == b.y_z.getLE()
-+        && a.z_z.getLE() == b.z_z.getLE();
 +}
 +
 +// the view at slot 0 of an agl::UniformBlock, when the block and its slot are readable and the slot is a mat3x4
@@ -626,15 +554,11 @@ index ff781cc..9cec00d 100644
 +}
 +
 +// the background camera has stopped being used (a map change or a Beast that ended): forget the record and the
-+// once-per-entry markers, so the next Beast entry logs its entry and view-block lines again and decides its pose from
-+// fresh evidence. The caller holds the record lock.
++// once-per-entry markers, so the next Beast entry logs its entry and view-block lines again. The caller holds the
++// record lock.
 +static void ClearBackgroundEntryState() {
 +    s_backgroundValid = false;
 +    s_backgroundConfirmedBlockIndex.store(0, std::memory_order_relaxed);
-+    s_backgroundPoseMode.store(0, std::memory_order_relaxed);
-+    s_backgroundPosePitchedSinceNs = 0;
-+    s_backgroundPoseContrarySinceNs = 0;
-+    s_backgroundPoseWrittenView = BEMatrix34{};
 +    s_backgroundLastGamePitch.store(0.0f, std::memory_order_relaxed);
 +    s_backgroundLastHeadPitch.store(0.0f, std::memory_order_relaxed);
 +    s_backgroundRecord = BackgroundRecord{};
@@ -745,16 +669,16 @@ index ff781cc..9cec00d 100644
  std::optional<glm::mat4> StereoView::GetGameCameraWorld() {
      std::scoped_lock lock(s_gameCameraMutex);
      return s_gameCameraWorld;
-@@ -211,6 +537,554 @@ static void hook_GetRenderCamera(PPCInterpreter_t* hCPU) {
+@@ -211,6 +504,506 @@ static void hook_GetRenderCamera(PPCInterpreter_t* hCPU) {
      Camera::UpdateDebugEyeViews(views, gameplayPos, gameplayRot);
  }
  
 +// the Divine Beasts draw the outside world with a background camera of their own; the wrapper at 0x02C43450 runs
 +// after the game has set that camera's projection. It keeps the camera's own position and the rotation the game gave
-+// it (that rotation is derived from the gameplay camera the pack has already posed, so it is the main view's
-+// rotation with the game's own background relation applied exactly once), and gives the record's culling the
-+// combined eye FOV. The replay writes one shared view and each eye's projection into the background pass's own view
-+// block (see hook_PrepareBackgroundGpuView).
++// it (that rotation is derived from the gameplay camera the pack has already posed, so it is the main view's rotation
++// with the game's own background relation applied exactly once) and writes that one pose to the matrix and to
++// pos/at/up together, and it gives the record's culling the combined eye FOV. The replay writes one shared view and
++// each eye's projection into the background pass's own view block (see hook_PrepareBackgroundGpuView).
 +static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
 +    hCPU->instructionPointer = hCPU->sprNew.LR;
 +
@@ -787,31 +711,36 @@ index ff781cc..9cec00d 100644
 +
 +    const glm::mat4 worldGame = glm::inverse(glm::mat4(camera.mtx.getLEMatrix()));
 +    const glm::fvec3 basePos = glm::vec3(worldGame[3]);
++    const glm::fquat worldRot = glm::quat_cast(worldGame);
 +    float gamePitch = 0.0f;
 +    float gameYaw = 0.0f;
 +    CameraPitchYawDegrees(worldGame, gamePitch, gameYaw);
 +
-+    // the deck's middle rotation: the gameplay rotation the main camera's view is built from (a pure yaw) composed
-+    // with this frame's head. It is used only for the probe and for the one case where the game's background camera
-+    // does not follow the head at all, so the rotation the game already applied is never applied a second time.
++    // the head's middle pitch and yaw are only the evidence for the entry and summary lines: the pose below is the
++    // game's own rotation, so the draw uses it whether or not this sample exists
 +    const std::optional<std::pair<glm::fvec3, glm::fquat>> gameplayPose = Camera::GetFreshGameplayPose();
 +    float headPitch = 0.0f;
 +    float headYaw = 0.0f;
-+    glm::fquat middleRot(1.0f, 0.0f, 0.0f, 0.0f);
-+    bool haveMiddle = false;
 +    if (gameplayPose.has_value()) {
-+        auto [middlePos, middleRotation] = Camera::BuildMiddlePose(views, gameplayPose->first, gameplayPose->second);
++        auto [middlePos, middleRot] = Camera::BuildMiddlePose(views, gameplayPose->first, gameplayPose->second);
 +        (void)middlePos;
-+        middleRot = middleRotation;
-+        haveMiddle = true;
 +        CameraPitchYawDegrees(glm::mat4_cast(middleRot), headPitch, headYaw);
 +    }
++
++    // One pose, the game's own. The game derives this camera from the gameplay camera that
++    // hook_UpdateCameraForGameplay has already posed, so its rotation is the main view's rotation with the game's
++    // background relation applied once: the head is in it already and is not composed again. Writing the matrix and
++    // pos/at/up from that one rotation, exactly as hook_GetRenderCamera writes the main camera, makes the four
++    // fields one pose: whether the draw reads the matrix or rebuilds the look-at, it gets the view recorded below,
++    // so the view block's slot 0 matches and the replay can write it for each eye.
++    SetCameraWorld(camera, glm::translate(glm::identity<glm::fmat4>(), basePos) * glm::mat4_cast(worldRot));
 +
 +    BESeadPerspectiveProjection perspectiveProjection = {};
 +    Guest::Read(projectionPtr, &perspectiveProjection);
 +    const std::optional<XrFovf> combinedFov = TryGetCombinedFOV(views);
 +    if (combinedFov.has_value()) {
-+        // the record's culling and its one draw use one projection; the combined eye FOV covers both eyes
++        // the record's culling and its one draw use one projection; the combined eye FOV covers both eyes. The
++        // near/far are the game's own and are only read here: ApplyProjectionFov keeps them.
 +        ApplyProjectionFov(perspectiveProjection, combinedFov.value());
 +        Guest::Write(projectionPtr, &perspectiveProjection);
 +    }
@@ -829,14 +758,11 @@ index ff781cc..9cec00d 100644
 +    record.farZ = perspectiveProjection.zFar.getLE();
 +
 +    bool logEntry = false;
-+    bool poseDecidedNow = false;
-+    uint32_t poseMode = 0;
-+    bool composedPose = false;
 +    {
 +        std::scoped_lock lock(s_backgroundRecordMutex);
 +        // A new entry is the first record after a clear, a different background camera, or a record that has aged out
 +        // (the entry ended where no loading screen ran). The pointer alone is not it: an address the previous entry
-+        // had can be handed out again, and then the new entry needs its own lines and its own pose decision.
++        // had can be handed out again, and then the new entry needs its own lines.
 +        logEntry = !s_backgroundValid
 +            || s_backgroundRecord.cameraPtr != cameraPtr
 +            || record.recordedAtNs - s_backgroundRecord.recordedAtNs > kBackgroundRecordMaxAgeNs;
@@ -847,10 +773,6 @@ index ff781cc..9cec00d 100644
 +            record.loggedWriteSkip = false;
 +            record.entryStartNs = record.recordedAtNs;
 +            s_backgroundConfirmedBlockIndex.store(0, std::memory_order_relaxed);
-+            s_backgroundPoseMode.store(0, std::memory_order_relaxed);
-+            s_backgroundPosePitchedSinceNs = 0;
-+            s_backgroundPoseContrarySinceNs = 0;
-+            s_backgroundPoseWrittenView = BEMatrix34{};
 +            s_backgroundLastGamePitch.store(0.0f, std::memory_order_relaxed);
 +            s_backgroundLastHeadPitch.store(0.0f, std::memory_order_relaxed);
 +            s_backgroundLastBlockIndex = 0;
@@ -865,64 +787,6 @@ index ff781cc..9cec00d 100644
 +            record.loggedWriteSkip = s_backgroundRecord.loggedWriteSkip;
 +            record.entryStartNs = s_backgroundRecord.entryStartNs;
 +        }
-+
-+        // The pose decision. The game's own rotation stays in use while the evidence is weak: no fresh gameplay pose,
-+        // a head pitch under the threshold, or a background camera that has not had the settle time to follow yet.
-+        // A settled sample then says whether the game's pitch carries at least half of the head's in the same
-+        // direction; the first decisive sample sets the mode, and a later sample the other way re-decides only once it
-+        // has held for the contrary window, so a sample dithering across the threshold changes nothing.
-+        poseMode = s_backgroundPoseMode.load(std::memory_order_relaxed);
-+        uint32_t poseSample = 0;
-+        if (!haveMiddle || std::fabs(headPitch) < kBackgroundPoseDecisionPitchDegrees) {
-+            s_backgroundPosePitchedSinceNs = 0;
-+        }
-+        else {
-+            if (s_backgroundPosePitchedSinceNs == 0) {
-+                s_backgroundPosePitchedSinceNs = record.recordedAtNs;
-+            }
-+            const bool settled = record.recordedAtNs - s_backgroundPosePitchedSinceNs >= kBackgroundPoseSettleNs;
-+            // a camera that still holds exactly the rotation this hook wrote says nothing about the game's camera: it
-+            // is only a sample once the game has refreshed the rotation since that write
-+            const bool ownWrite = poseMode == 2 && SameRotation(camera.mtx, s_backgroundPoseWrittenView);
-+            if (settled && !ownWrite) {
-+                const bool sameDirection = gamePitch * headPitch > 0.0f;
-+                const bool carriesMost = std::fabs(gamePitch) >= std::fabs(headPitch) * kBackgroundPoseFollowRatio;
-+                poseSample = sameDirection && carriesMost ? 1u : 2u;
-+            }
-+        }
-+
-+        if (poseSample == 0) {
-+            // weak evidence also ends a pending contrary sample: it did not hold
-+            s_backgroundPoseContrarySinceNs = 0;
-+        }
-+        else if (poseMode == 0) {
-+            poseMode = poseSample;
-+            s_backgroundPoseMode.store(poseMode, std::memory_order_relaxed);
-+            poseDecidedNow = true;
-+            s_backgroundPoseContrarySinceNs = 0;
-+        }
-+        else if (poseSample == poseMode) {
-+            // the current classification still holds, so a contrary sample has not
-+            s_backgroundPoseContrarySinceNs = 0;
-+        }
-+        else if (s_backgroundPoseContrarySinceNs == 0) {
-+            s_backgroundPoseContrarySinceNs = record.recordedAtNs;
-+        }
-+        else if (record.recordedAtNs - s_backgroundPoseContrarySinceNs >= kBackgroundPoseContraryHoldNs) {
-+            poseMode = poseSample;
-+            s_backgroundPoseMode.store(poseMode, std::memory_order_relaxed);
-+            poseDecidedNow = true;
-+            s_backgroundPoseContrarySinceNs = 0;
-+        }
-+
-+        composedPose = poseMode == 2 && haveMiddle;
-+        if (composedPose) {
-+            // only the rotation is taken from the head; BuildMiddlePose's position is the gameplay anchor and is not
-+            // used. The record keeps the matrix that is written, so the block matches what the draw gets.
-+            SetCameraWorld(camera, glm::translate(glm::identity<glm::fmat4>(), basePos) * glm::mat4_cast(middleRot));
-+            record.view = camera.mtx;
-+            s_backgroundPoseWrittenView = camera.mtx;
-+        }
 +        s_backgroundLastGamePitch.store(gamePitch, std::memory_order_relaxed);
 +        s_backgroundLastHeadPitch.store(headPitch, std::memory_order_relaxed);
 +        s_backgroundRecordedAtNs.store(record.recordedAtNs, std::memory_order_relaxed);
@@ -931,34 +795,27 @@ index ff781cc..9cec00d 100644
 +        s_backgroundValid = true;
 +        s_backgroundCameraActive.store(true, std::memory_order_relaxed);
 +    }
-+    if (composedPose) {
-+        Guest::Write(cameraPtr, &camera);
-+    }
++    // the one pose written above is what this frame's background draw gets; the record keeps the matrix that was
++    // written, so the block match is against the draw's own view
++    Guest::Write(cameraPtr, &camera);
 +
 +    // one line per Beast entry, including a return to the same Beast: the loading screen reset the marker above.
-+    // bgPitch is the game's own camera before anything is written and headPitch is the head's middle pitch, so the
-+    // pair says whether the head is in the game's rotation; the pose line below says which rotation the draw uses.
++    // bgPitch is the game's own camera and headPitch the head's middle pitch, both before any composition (there is
++    // none): equal values say the head reaches the background camera exactly once.
 +    if (logEntry) {
 +        Log::print<INFO>("[bgcam] entry: camera {:08X} projection {:08X} lr {:08X} near {:.3f} far {:.0f} fov {:.1f}deg basePos ({:.1f}, {:.1f}, {:.1f}) bgPitch {:.1f} bgYaw {:.1f} headPitch {:.1f} headYaw {:.1f}",
 +            cameraPtr, projectionPtr, returnAddress, record.nearZ, record.farZ,
 +            glm::degrees(perspectiveProjection.fovYRadiansOrAngle.getLE()),
 +            basePos.x, basePos.y, basePos.z, gamePitch, gameYaw, headPitch, headYaw);
-+        // the near/far are the game's own background values (0.010/10000), not BetterVR's main 0.1/25000 (the main
-+        // projection hook skips exactly zFar == 10000); the depth rows and the device fold are recorded here so the
-+        // next session can check the depth side on its own if the outside world still crosses a wall
++        // the near/far are the game's own values from its background camera: the wrapper at 0x02C43450 re-sets them
++        // from the camera's +0x60/+0x64 fields before this hook runs, and ApplyProjectionFov keeps them (the main
++        // 0.1/25000 are written only into the layer projection's own copy). The rows and the device fold are
++        // recorded so the next session can settle the depth side on its own numbers if a crossing survives.
 +        Log::print<INFO>("[bgcam] entry depth: near {:.3f} far {:.0f} zRow ({:.4f}, {:.4f}, {:.4f}, {:.4f}) deviceZRow ({:.4f}, {:.4f}) zScale {:.3f} zOffset {:.3f}",
 +            record.nearZ, record.farZ,
 +            record.projA22, record.projA23, record.projA32, record.projA33,
 +            perspectiveProjection.deviceMatrix.a22.getLE(), perspectiveProjection.deviceMatrix.a23.getLE(),
 +            perspectiveProjection.deviceZScale.getLE(), perspectiveProjection.deviceZOffset.getLE());
-+    }
-+    // once per decision: the two pitches side by side are what says whether the game's background camera already
-+    // carries the head. A second line within one entry means the other classification held for a second and re-decided it.
-+    if (poseDecidedNow) {
-+        Log::print<INFO>("[bgcam] pose: bgPitch {:.1f} headPitch {:.1f} -> {} ({})",
-+            gamePitch, headPitch, composedPose ? "composed" : "game",
-+            composedPose ? "the background camera does not carry most of the head's pitch, so the view is the gameplay rotation with the head's middle rotation"
-+                         : "the background camera carries most of the head's pitch, so its own rotation is the view");
 +    }
 +}
 +
@@ -1069,10 +926,6 @@ index ff781cc..9cec00d 100644
 +    return false;
 +}
 +
-+static const char* BackgroundPoseModeName(uint32_t mode) {
-+    return mode == 1 ? "game" : mode == 2 ? "composed" : "undecided";
-+}
-+
 +static void LogBackgroundSummary(bool left, bool wrote, uint32_t blockIndex) {
 +    const uint64_t now = GetTimeStamp();
 +    if (left) {
@@ -1092,10 +945,10 @@ index ff781cc..9cec00d 100644
 +    if (now - s_backgroundLastSummaryNs < kBackgroundSummaryIntervalNs) {
 +        return;
 +    }
-+    Log::print<INFO>("[bgcam] summary: block {}, left {}/{} right {}/{} (written/prepared) mode {}, bgPitch {:.1f} headPitch {:.1f}",
++    // the two pitches say whether the game's camera still carries the head; equal values are the working case
++    Log::print<INFO>("[bgcam] summary: block {}, left {}/{} right {}/{} (written/prepared), bgPitch {:.1f} headPitch {:.1f}",
 +        s_backgroundLastBlockIndex, s_backgroundLeftWrites, s_backgroundLeftPrepares,
 +        s_backgroundRightWrites, s_backgroundRightPrepares,
-+        BackgroundPoseModeName(s_backgroundPoseMode.load(std::memory_order_relaxed)),
 +        s_backgroundLastGamePitch.load(std::memory_order_relaxed), s_backgroundLastHeadPitch.load(std::memory_order_relaxed));
 +    s_backgroundLeftPrepares = s_backgroundLeftWrites = 0;
 +    s_backgroundRightPrepares = s_backgroundRightWrites = 0;
@@ -1122,8 +975,8 @@ index ff781cc..9cec00d 100644
 +    // the Beast may have ended without a loading screen: the record hook writes this once per frame, so a timestamp
 +    // older than a few frames means it is gone. Drop the flag and the per-entry state on this path, so an entry that
 +    // starts inside the record's one-second age on the same camera address starts over instead of reusing the old
-+    // pose mode and entry markers. The record hook may have recorded again since the load above, so the age is
-+    // checked again under the lock; after the drop this path is one atomic load and return again.
++    // markers. The record hook may have recorded again since the load above, so the age is checked again under the
++    // lock; after the drop this path is one atomic load and return again.
 +    const uint64_t recordedAtNs = s_backgroundRecordedAtNs.load(std::memory_order_relaxed);
 +    if (recordedAtNs == 0 || GetTimeStamp() - recordedAtNs > kBackgroundActiveMaxAgeNs) {
 +        std::scoped_lock lock(s_backgroundRecordMutex);
@@ -1185,9 +1038,10 @@ index ff781cc..9cec00d 100644
 +    if (found) {
 +        const uint32_t sharedAddress = StereoView::GetSharedMemoryAddress();
 +        const uint32_t sharedMemAddress = sharedAddress + offsetof(VRSharedMemoryRoot, shared);
-+        // the shared block that was registered for this session and the context field are both guest memory: the
-+        // write below only goes through them when both are
-+        if (sharedAddress != 0 && IsGuestRange(sharedMemAddress, sizeof(VRSharedMemory)) && IsGuestRange(lookup.shaderCtx + 4, sizeof(uint32_t))) {
++        // the shared block is the pack's own data in Cemu's codecave (0x01800000, below the game's range), so it is
++        // checked with IsCodecaveRange; the context field is guest data and is checked with IsGuestRange. The write
++        // below only goes through them when both are inside their range.
++        if (sharedAddress != 0 && IsCodecaveRange(sharedMemAddress, sizeof(VRSharedMemory)) && IsGuestRange(lookup.shaderCtx + 4, sizeof(uint32_t))) {
 +            VRSharedMemory sharedMem = {};
 +            Guest::Read(sharedMemAddress, &sharedMem);
 +
@@ -1201,10 +1055,9 @@ index ff781cc..9cec00d 100644
 +            GetEyeShared(sharedMem, left, mainView, mainProj, mainNear, mainFar, mainFovy, mainAspect, mainStuff5);
 +
 +            // the eye's own projection, with the background projection's depth rows. The background's near/far are
-+            // the game's own 0.010/10000 and the interior's are the main projection's 0.1/25000, which at the same
-+            // distance puts the background ten times further back in (1-z), so the mismatch cannot make the backdrop
-+            // win a depth test; where it wins, its geometry really is the nearer one at that pixel, which is the
-+            // view's doing (see the record hook) and not the depth range's. The entry depth line records these rows.
++            // the game's own values for that camera, and the interior's are the main projection's; at equal distance a
++            // larger background near plane puts the background nearer in (1-z), so the entry depth line records the
++            // rows and near/far the draw really uses instead of assuming either value.
 +            BEMatrix44 backgroundProj = mainProj;
 +            backgroundProj.a22 = record.projA22;
 +            backgroundProj.a23 = record.projA23;
@@ -1236,10 +1089,12 @@ index ff781cc..9cec00d 100644
 +        }
 +    }
 +
-+    // the entry's one line about the block, logged after the write above: a block that was found but not written
-+    // never says its projection is written
++    // the entry's one line about the block, logged after the write above. A block that was found but could not be
++    // written says so once instead of leaving the entry without any line: that silent path (a shared block outside
++    // the codecave) cost a whole console session.
 +    bool logProbe = false;
 +    bool logConfirmed = false;
++    bool logWriteSkip = false;
 +    bool afterNoMatch = false;
 +    {
 +        std::scoped_lock lock(s_backgroundRecordMutex);
@@ -1249,16 +1104,37 @@ index ff781cc..9cec00d 100644
 +            logProbe = true;
 +            logConfirmed = true;
 +        }
-+        else if (!found && diagnose && lookup.shaderCtx != 0 && lookup.shaderCtxField4 != 0 && !s_backgroundRecord.loggedNoMatchProbe) {
++        else if (!found && diagnose && !s_backgroundRecord.loggedNoMatchProbe) {
 +            s_backgroundRecord.loggedNoMatchProbe = true;
 +            logProbe = true;
 +        }
++        else if (found && !wrote && !s_backgroundRecord.loggedWriteSkip) {
++            s_backgroundRecord.loggedWriteSkip = true;
++            logWriteSkip = true;
++        }
 +    }
-+    if (logProbe) {
-+        if (logConfirmed) {
-+            Log::print<INFO>("[bgcam] view block {} confirmed at {:08X} (shader context {:08X} field4 {:08X}, VFC {} views): its slot 0 holds the background view; each eye's projection is written{}",
-+                lookup.index, lookup.blockEntry, lookup.shaderCtx, lookup.shaderCtxField4, lookup.vfcCount,
-+                afterNoMatch ? ", after the earlier not-matched line" : "");
++    if (logConfirmed) {
++        Log::print<INFO>("[bgcam] view block {} confirmed at {:08X} (shader context {:08X} field4 {:08X}, VFC {} views): its slot 0 holds the background view; each eye's projection is written{}",
++            lookup.index, lookup.blockEntry, lookup.shaderCtx, lookup.shaderCtxField4, lookup.vfcCount,
++            afterNoMatch ? ", after the earlier not-matched line" : "");
++    }
++    else if (logWriteSkip) {
++        Log::print<WARNING>("[bgcam] view block {} found but not written (shared block {:08X} is not in the codecave or the shader context {:08X} is not a guest address): backdrop left unchanged",
++            lookup.index, StereoView::GetSharedMemoryAddress() + offsetof(VRSharedMemoryRoot, shared), lookup.shaderCtx);
++    }
++    else if (logProbe) {
++        // nothing matched: say why, even when the shader context or its block table is the missing part
++        if (lookup.shaderCtx == 0) {
++            Log::print<INFO>("[bgcam] view block not matched after {:.0f}s: no shader context in render context {:08X}: backdrop left unchanged",
++                (double)(GetTimeStamp() - record.entryStartNs) * 1.0e-9, ctx);
++        }
++        else if (lookup.shaderCtxField4 == 0) {
++            Log::print<INFO>("[bgcam] view block not matched after {:.0f}s: no block table (shader context {:08X}, VFC {} views): backdrop left unchanged",
++                (double)(GetTimeStamp() - record.entryStartNs) * 1.0e-9, lookup.shaderCtx, lookup.vfcCount);
++        }
++        else if (lookup.vfcCount == 0) {
++            Log::print<INFO>("[bgcam] view block not matched after {:.0f}s: no per-view blocks (shader context {:08X} field4 {:08X}): backdrop left unchanged",
++                (double)(GetTimeStamp() - record.entryStartNs) * 1.0e-9, lookup.shaderCtx, lookup.shaderCtxField4);
 +        }
 +        else if (!lookup.viewArrayScanned) {
 +            Log::print<INFO>("[bgcam] view block not matched after {:.0f}s: no view array (shader context {:08X} field4 {:08X}, VFC {} views): backdrop left unchanged",
@@ -1283,9 +1159,9 @@ index ff781cc..9cec00d 100644
 +    }
 +
 +    s_backgroundGpuViewState.prepared = false;
-+    // the prepare only stores a shared address inside guest memory; the check is repeated so this write cannot land
++    // the prepare only stores a shared address inside the codecave; the check is repeated so this write cannot land
 +    // outside it
-+    if (!IsGuestRange(s_backgroundGpuViewState.sharedMemAddress, sizeof(VRSharedMemory))) {
++    if (!IsCodecaveRange(s_backgroundGpuViewState.sharedMemAddress, sizeof(VRSharedMemory))) {
 +        return;
 +    }
 +    VRSharedMemory sharedMem = {};
@@ -1300,7 +1176,7 @@ index ff781cc..9cec00d 100644
  static void hook_GetRenderProjection(PPCInterpreter_t* hCPU) {
      hCPU->instructionPointer = hCPU->sprNew.LR;
  
-@@ -392,6 +1266,10 @@ static void hook_FixCameraSaveFilesAndInventory(PPCInterpreter_t* hCPU) {
+@@ -392,6 +1185,10 @@ static void hook_FixCameraSaveFilesAndInventory(PPCInterpreter_t* hCPU) {
  void StereoView::RegisterHooks() {
      CemuHost::RegisterHook("hook_RegisterVRSharedMemory", &hook_RegisterVRSharedMemory);
      CemuHost::RegisterHook("hook_GetRenderCamera", &hook_GetRenderCamera);

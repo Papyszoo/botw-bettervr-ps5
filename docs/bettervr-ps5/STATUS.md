@@ -6,6 +6,93 @@ tested.
 Test request 77 (v0.8 haptics) is withdrawn with the haptics work; the requests after it move up one, so
 the console keyboard is 77, the tutorial shrine 78 and the cutscene height 79.
 
+## 2026-11-29 (fourth attempt): the Divine Beasts' backdrop is written for both eyes again and keeps the game's own pose; built, untested on console
+
+The console session on 50d582f reported the doubling back. Its log has no per-eye write at all: the five-second
+summary reads `block 0, left 0/300 right 0/300`, and there is neither a `view block ... confirmed` line nor a
+`not matched` line. The code has one state that produces exactly that: the block was found on every frame and the
+write after it was skipped. The skip is a range check added in the previous round; it treated the pack's own VR
+shared block as guest data, but that block lives in Cemu's codecave at 0x01800000, below the game's
+0x04000000..0x50000000 range. The guard refused the pack's own pointer, so `wrote` stayed false, and with it the
+confirmed line; and because the block was found, no not-matched line was due either. The fix checks the shared
+block against the codecave (the game's pointers keep the guest range) and makes a block that was found but not
+written say so once per entry, so that silent state cannot hide a session again.
+
+The same log settles the pose. `bgPitch` equals `headPitch` on every summary and every entry line, with the head
+pitched up to 50 degrees: the game's background camera already carries the head exactly once, and the block held
+the recorded view on every frame. The hook therefore composes nothing. The previous round's pose-mode state
+machine, its 8 degree gate, settle time, ratio and hysteresis, and its `pose` line are gone. The record hook
+writes the camera's own rotation and own position to the matrix and to pos/at/up together, exactly as the main
+camera hook writes the main camera, so the recorded view and the draw's view are one pose whichever of them the
+draw takes.
+
+The three entries in three seconds belong to the load: the first is the new map, the second a record that had
+aged out, the third a clear while the Beast was still starting. Their near/far, 0.010/10000, 0.1/25000 and
+0.868/25000, are the game's own: the wrapper at 0x02C43450 sets the background projection from the background
+camera's +0x60 and +0x64, and this patch only re-applies the eye FOV, which keeps both values. The main projection
+hook writes its 0.1/25000 only into its own codecave copy and skips a projection whose far is 10000; it never
+writes the background projection. Nothing is restored, and the entry's depth line records the values and depth
+rows the draw really uses. A larger background near plane puts the background nearer in (1-z) at the same
+distance, so if a crossing survives, those numbers are the next step's evidence.
+
+**The lines.** One per entry: `entry` (the game's and the head's pitch and yaw), `entry depth`, the shadow-context
+line, and `view block ... confirmed` once, after the write. `view block ... not matched after N s` appears only
+after two seconds without one, and names the missing part: `no shader context`, `no block table`, `no per-view
+blocks`, `no view array`, or the closest view-array index. A block that is found but cannot be written logs
+`view block I found but not written ...` once per entry instead of staying silent. At most one `summary` per five
+seconds, with the written/prepared counts and both pitches. The `pose` line and the `mode` field are gone.
+
+**The overworld.** The per-display-list hooks still check one atomic flag first and return, so outside a Divine
+Beast there are no guest reads and no locks on that path. A Beast that ends without a loading screen clears that
+flag within about six frames, and the entry state with it. The sky, light, cloud, reflection, particle, star and
+UI paths are untouched.
+
+**Checks.** `tools/bettervr-patches.sh apply` passes; all 53 patches apply from the 1.0.2 pin with `git am` in a
+clean worktree and the tree equals the branch's. `tools/tests/test-bettervr-triggers.sh`,
+`tools/tests/test-bettervr-nids.py` and `python3 -B tools/lang.py check` pass. No host test compiles BetterVR, so
+the "BetterVR build" run is the compile check. Built, untested on console.
+
+**Test request 89 (Divine Beast backdrop, fourth attempt).** Install the `BotW-VR-v...zip` from the green
+"BetterVR build" run on this head; VR on, first person.
+
+1. **Vah Ruta's deck, looking up and down.** Stand on the deck and pitch the head slowly from straight down to
+   straight up and back, then do the same while turning left and right. The backdrop must move exactly as far as the
+   deck does: the terrain's horizon and the deck's rim keep the same angle to each other through the whole sweep, the
+   cliffs stay far away and never look as if they are seen from their base, and neither eye sees a different backdrop.
+2. **The covered hall.** Go inside, under the roof, and look at the right-hand wall, the back wall, the tall slotted
+   frame and the floor, pitch the head up to the roof and down to the floor, then look through the openings. The
+   outside world must show only through the openings and stay behind every piece of interior geometry, including
+   the deepest walls; no white sky patch inside the roof.
+3. **Leave and re-enter.** Leave Vah Ruta and enter it again (or another Beast and back): steps 1 and 2 hold on the
+   new entry, and the log has one more `entry`, `entry depth`, shadow-context and view-block line for it.
+4. **Any other Divine Beast.** If one is available, repeat steps 1 and 2 on it; the same result.
+5. **Overworld sky.** In the open field, look at the sky, clouds and sun and turn the head: unchanged from the
+   previous build.
+6. **A normal area.** A shrine, a stable or a town: the picture is unchanged.
+
+**Send.** The build, what each step did, and from `/data/ps5cemu/logs/boot.log`
+`LC_ALL=C grep -a "\[bgcam\]" boot.log`. Send every line, in particular:
+- the `[bgcam] entry:` line of each entry (`camera`, `projection`, `lr`, `near`, `far`, `fov`, `basePos`,
+  `bgPitch`, `bgYaw`, `headPitch`, `headYaw`);
+- the `[bgcam] entry depth:` line of each entry (`near`, `far`, `zRow`, `deviceZRow`, `zScale`, `zOffset`);
+- the `[bgcam] view block ... confirmed` line of each entry, with its block index, block address, shader context and
+  field4: the summary must then show the same number of writes as prepares for both eyes (`left N/N right N/N`)
+  once the entry has been up for a moment;
+- a `[bgcam] view block ... found but not written ...` or `not matched ...` line instead means no block was
+  written; its text names the missing part (`shared block`, `shader context`, `no block table`, `no per-view
+  blocks`, `no view array`, or the closest index and difference);
+- the `[bgcam] shadow context ...` line of each entry, with `match yes` or `match no`;
+- one or two `[bgcam] summary:` lines from standing in the Beast, with the written/prepared counts for the left and
+  right eyes and the latest game background pitch beside the head's (`bgPitch`, `headPitch`); they should be equal
+  while the head is pitched.
+
+**What it decides.** Steps 1 and 2 decide the picture: a backdrop that keeps the deck's horizon through the whole
+pitch sweep and stays behind the deepest interior walls means both faults are gone. In the log, a `confirmed` line
+and a summary with equal write and prepare counts for both eyes mean the per-eye projection is back; `bgPitch`
+equal to `headPitch` means the game's camera still carries the head and the hook keeps its pose. A `found but not
+written` or `not matched` line names the part that failed, and the `entry depth` numbers decide any remaining
+crossing. Steps 5 and 6 decide that the overworld and the normal path are untouched.
+
 ## 2026-11-29 (third attempt): the Divine Beasts' backdrop keeps the game's own rotation and its depth stays behind real geometry; built, untested on console
 
 The console session on 6e4e537 (the second attempt) showed the right block confirmed and written for both eyes on
@@ -115,6 +202,10 @@ composition. A `not matched after ...` line on every entry means no per-view blo
 view and no block was written; the shader context, field4, VFC count and closest index are the next round's data. A
 summary `mode` that changes during a steady look means the log caught a re-decision after a second of contrary
 evidence, not a per-frame flip. Steps 5 and 6 decide that the overworld and the normal path are untouched.
+
+**Test request 89 for this attempt is superseded by the fourth attempt's request, above.** Its `pose` line and
+summary `mode` no longer exist; the fourth request asks for the block's confirmed line and the summary's write and
+prepare counts instead.
 
 ## 2026-11-28 (second attempt): the Divine Beasts' backdrop gets one shared view and each eye's projection; built, untested on console
 
