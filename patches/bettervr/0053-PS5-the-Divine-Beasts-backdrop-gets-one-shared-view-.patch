@@ -36,8 +36,10 @@ damped follow below half is therefore composed, and so is a level or reversed
 one. A later sample the other way re-decides only after it has held for a second,
 so a pitch dithering across the ratio changes nothing and the mode changes at
 most once a second; a new entry or a new background camera starts the decision
-over. A camera that still holds exactly the matrix the hook wrote itself is not a
-sample, so the composition cannot feed itself, while any refreshed camera lets a
+over. A camera that still holds exactly the rotation the hook wrote itself is not
+a sample: the game moves that camera's position every frame, so the comparison
+leaves the position out and a position-only update does not pass the hook's own
+composed rotation off as the game's. Any refreshed rotation lets a
 composed-to-game decision proceed. The entry line records the game's own pitch
 next to the head's, the pose line is logged once per decision, and the
 five-second summary carries the current mode and the latest game pitch beside the
@@ -72,10 +74,12 @@ The per-display-list hooks check a cheap atomic flag before anything else, so
 outside a Divine Beast they do no guest reads and take no mutex. The record hook
 publishes its timestamp with that flag, so a Beast that ends without a loading
 screen clears it within about six frames instead of leaving those hooks to take
-the record lock and read guest memory until the record's one-second age runs out.
-A confirmed block index is reused by the later display lists of the same entry,
-and the view-array scan that names the closest index runs only for the one line
-above.
+the record lock and read guest memory until the record's one-second age runs out;
+that path forgets the entry's record, pose and markers with the flag, so an entry
+that starts inside the record's one-second age on the same camera address starts
+over. A confirmed block index is reused by the later display lists of the same
+entry, and the view-array scan that names the closest index runs only for the one
+line above.
 
 The background record hook no longer advances the "[camera] first frame after a
 screen" diagnostic a second time per frame.
@@ -84,8 +88,8 @@ screen" diagnostic a second time per frame.
  .../patch_RND_StereoReplay.asm                | 136 +++
  src/game/botw/camera/camera.cpp               |  14 +-
  src/game/botw/camera/camera.h                 |   8 +-
- src/game/botw/camera/stereo_view.cpp          | 864 ++++++++++++++++++
- 5 files changed, 1100 insertions(+), 4 deletions(-)
+ src/game/botw/camera/stereo_view.cpp          | 878 ++++++++++++++++++
+ 5 files changed, 1114 insertions(+), 4 deletions(-)
 
 diff --git a/resources/BreathOfTheWild_BetterVR/patch_RND_StereoRendering_CameraAndProjection.asm b/resources/BreathOfTheWild_BetterVR/patch_RND_StereoRendering_CameraAndProjection.asm
 index 017f934..46b283a 100644
@@ -405,10 +409,10 @@ index f789d74..b48e962 100644
      void LatchEventCameraHold(std::string_view eventName);
      void BeginThirdPersonEventLift(std::string_view eventName);
 diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
-index ff781cc..ad9acf9 100644
+index ff781cc..9cec00d 100644
 --- a/src/game/botw/camera/stereo_view.cpp
 +++ b/src/game/botw/camera/stereo_view.cpp
-@@ -17,6 +17,326 @@ static std::atomic<float> s_flatCameraFovYRadians = glm::radians(90.0f);
+@@ -17,6 +17,332 @@ static std::atomic<float> s_flatCameraFovYRadians = glm::radians(90.0f);
  static std::mutex s_gameCameraMutex;
  static std::optional<glm::mat4> s_gameCameraWorld;
  
@@ -483,8 +487,8 @@ index ff781cc..ad9acf9 100644
 +// the ratio changes nothing, a mode changes at most once per second, and the pose line is one per change, not one per
 +// frame
 +static constexpr uint64_t kBackgroundPoseContraryHoldNs = 1'000'000'000;
-+// when the head pitched above the decision threshold, when contrary evidence started, and the matrix this hook last
-+// wrote; all are per entry
++// when the head pitched above the decision threshold, when contrary evidence started, and the rotation this hook
++// last wrote; all are per entry
 +static uint64_t s_backgroundPosePitchedSinceNs = 0;
 +static uint64_t s_backgroundPoseContrarySinceNs = 0;
 +static BEMatrix34 s_backgroundPoseWrittenView;
@@ -579,15 +583,16 @@ index ff781cc..ad9acf9 100644
 +    yawDegrees = glm::degrees(atan2f(forward.x, -forward.z));
 +}
 +
-+// true when a camera still holds exactly the view this hook wrote: its pitch is then the hook's own and says nothing
-+// about whether the game follows the head, which is the one thing the pose decision has to know
-+static bool SameView(const BEMatrix34& a, const BEMatrix34& b) {
++// true when a camera still holds exactly the rotation this hook wrote: its pitch is then the hook's own and says
++// nothing about whether the game follows the head, which is the one thing the pose decision has to know. The
++// position is left out: the game moves the camera itself, and a position-only update keeps the hook's rotation, so
++// it must not be read as the game's rotation
++static bool SameRotation(const BEMatrix34& a, const BEMatrix34& b) {
 +    return a.x_x.getLE() == b.x_x.getLE() && a.y_x.getLE() == b.y_x.getLE()
-+        && a.z_x.getLE() == b.z_x.getLE() && a.pos_x.getLE() == b.pos_x.getLE()
-+        && a.x_y.getLE() == b.x_y.getLE() && a.y_y.getLE() == b.y_y.getLE()
-+        && a.z_y.getLE() == b.z_y.getLE() && a.pos_y.getLE() == b.pos_y.getLE()
++        && a.z_x.getLE() == b.z_x.getLE() && a.x_y.getLE() == b.x_y.getLE()
++        && a.y_y.getLE() == b.y_y.getLE() && a.z_y.getLE() == b.z_y.getLE()
 +        && a.x_z.getLE() == b.x_z.getLE() && a.y_z.getLE() == b.y_z.getLE()
-+        && a.z_z.getLE() == b.z_z.getLE() && a.pos_z.getLE() == b.pos_z.getLE();
++        && a.z_z.getLE() == b.z_z.getLE();
 +}
 +
 +// the view at slot 0 of an agl::UniformBlock, when the block and its slot are readable and the slot is a mat3x4
@@ -620,13 +625,11 @@ index ff781cc..ad9acf9 100644
 +    return true;
 +}
 +
-+// the background camera has stopped being used (a map change): forget the record and the once-per-entry markers, so
-+// the next Beast entry logs its entry and view-block lines again
-+static void ClearBackgroundCamera() {
-+    std::scoped_lock lock(s_backgroundRecordMutex);
++// the background camera has stopped being used (a map change or a Beast that ended): forget the record and the
++// once-per-entry markers, so the next Beast entry logs its entry and view-block lines again and decides its pose from
++// fresh evidence. The caller holds the record lock.
++static void ClearBackgroundEntryState() {
 +    s_backgroundValid = false;
-+    s_backgroundCameraActive.store(false, std::memory_order_relaxed);
-+    s_backgroundRecordedAtNs.store(0, std::memory_order_relaxed);
 +    s_backgroundConfirmedBlockIndex.store(0, std::memory_order_relaxed);
 +    s_backgroundPoseMode.store(0, std::memory_order_relaxed);
 +    s_backgroundPosePitchedSinceNs = 0;
@@ -639,6 +642,13 @@ index ff781cc..ad9acf9 100644
 +    s_backgroundLastBlockIndex = 0;
 +    s_backgroundLeftPrepares = s_backgroundLeftWrites = 0;
 +    s_backgroundRightPrepares = s_backgroundRightWrites = 0;
++}
++
++static void ClearBackgroundCamera() {
++    std::scoped_lock lock(s_backgroundRecordMutex);
++    s_backgroundCameraActive.store(false, std::memory_order_relaxed);
++    s_backgroundRecordedAtNs.store(0, std::memory_order_relaxed);
++    ClearBackgroundEntryState();
 +}
 +
 +// the background GPU setup writes the shadow slot through the same shader context the frame's view blocks hang off.
@@ -735,7 +745,7 @@ index ff781cc..ad9acf9 100644
  std::optional<glm::mat4> StereoView::GetGameCameraWorld() {
      std::scoped_lock lock(s_gameCameraMutex);
      return s_gameCameraWorld;
-@@ -211,6 +531,546 @@ static void hook_GetRenderCamera(PPCInterpreter_t* hCPU) {
+@@ -211,6 +537,554 @@ static void hook_GetRenderCamera(PPCInterpreter_t* hCPU) {
      Camera::UpdateDebugEyeViews(views, gameplayPos, gameplayRot);
  }
  
@@ -871,9 +881,9 @@ index ff781cc..ad9acf9 100644
 +                s_backgroundPosePitchedSinceNs = record.recordedAtNs;
 +            }
 +            const bool settled = record.recordedAtNs - s_backgroundPosePitchedSinceNs >= kBackgroundPoseSettleNs;
-+            // a camera that still holds exactly the matrix this hook wrote says nothing about the game's camera: it is
-+            // only a sample once the game has refreshed the camera since that write
-+            const bool ownWrite = poseMode == 2 && SameView(camera.mtx, s_backgroundPoseWrittenView);
++            // a camera that still holds exactly the rotation this hook wrote says nothing about the game's camera: it
++            // is only a sample once the game has refreshed the rotation since that write
++            const bool ownWrite = poseMode == 2 && SameRotation(camera.mtx, s_backgroundPoseWrittenView);
 +            if (settled && !ownWrite) {
 +                const bool sameDirection = gamePitch * headPitch > 0.0f;
 +                const bool carriesMost = std::fabs(gamePitch) >= std::fabs(headPitch) * kBackgroundPoseFollowRatio;
@@ -1110,11 +1120,19 @@ index ff781cc..ad9acf9 100644
 +        return;
 +    }
 +    // the Beast may have ended without a loading screen: the record hook writes this once per frame, so a timestamp
-+    // older than a few frames means it is gone. Drop the flag on this cheap path instead of taking the record lock
-+    // and reading guest memory until the record's one-second age runs out.
++    // older than a few frames means it is gone. Drop the flag and the per-entry state on this path, so an entry that
++    // starts inside the record's one-second age on the same camera address starts over instead of reusing the old
++    // pose mode and entry markers. The record hook may have recorded again since the load above, so the age is
++    // checked again under the lock; after the drop this path is one atomic load and return again.
 +    const uint64_t recordedAtNs = s_backgroundRecordedAtNs.load(std::memory_order_relaxed);
 +    if (recordedAtNs == 0 || GetTimeStamp() - recordedAtNs > kBackgroundActiveMaxAgeNs) {
-+        s_backgroundCameraActive.store(false, std::memory_order_relaxed);
++        std::scoped_lock lock(s_backgroundRecordMutex);
++        const uint64_t staleAtNs = s_backgroundRecordedAtNs.load(std::memory_order_relaxed);
++        if (staleAtNs == 0 || GetTimeStamp() - staleAtNs > kBackgroundActiveMaxAgeNs) {
++            s_backgroundCameraActive.store(false, std::memory_order_relaxed);
++            s_backgroundRecordedAtNs.store(0, std::memory_order_relaxed);
++            ClearBackgroundEntryState();
++        }
 +        return;
 +    }
 +    if (!Tracking::IsSessionRunning()) {
@@ -1282,7 +1300,7 @@ index ff781cc..ad9acf9 100644
  static void hook_GetRenderProjection(PPCInterpreter_t* hCPU) {
      hCPU->instructionPointer = hCPU->sprNew.LR;
  
-@@ -392,6 +1252,10 @@ static void hook_FixCameraSaveFilesAndInventory(PPCInterpreter_t* hCPU) {
+@@ -392,6 +1266,10 @@ static void hook_FixCameraSaveFilesAndInventory(PPCInterpreter_t* hCPU) {
  void StereoView::RegisterHooks() {
      CemuHost::RegisterHook("hook_RegisterVRSharedMemory", &hook_RegisterVRSharedMemory);
      CemuHost::RegisterHook("hook_GetRenderCamera", &hook_GetRenderCamera);
