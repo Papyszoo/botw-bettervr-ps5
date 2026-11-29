@@ -22,21 +22,19 @@ line shows, is recomposed from the gameplay rotation and the head's middle
 rotation, once per entry. The entry line records the game's own pitch next to
 the head's.
 
-The eye's projection keeps the background projection's horizontal and vertical
-rows and folds its depth into the last 1/4096 of the range (z' = z/4096 +
-4095/4096, w unchanged). The background's own near/far are the game's
-0.010/10000 and the interior's are the main projection's 0.1/25000; the two
-mappings only agree while the background's geometry is much farther than the
-interior's, which the wide VR view and the head rotation do not keep. The fold
-keeps the background's own order and puts every background fragment behind real
-geometry nearer than about 400 m, as flat play has it.
+The background projection keeps the game's own near/far (0.010/10000) and depth
+rows, and the entry's second line records them with the device z rows and the z
+scale and offset, so the depth side can be checked on its own. At the same
+distance those near planes put the background ten times further back in (1-z)
+than the main projection's 0.1, so the range difference cannot make the backdrop
+win a depth test; a fold into a far band or the main near plane was left out
+because it would quantise the background's own ordering or clip whatever the
+0.010 near plane is there for.
 
 The view-block line no longer reports the entry's first frame, whose block still
 holds the previous entry's view: the first confirmed block logs one line for the
 entry, and a "not matched" line is logged only after two seconds without one, in
-which case a later confirmation logs its own line too. A second entry line
-records the near, far, z rows, device z rows and z scale and offset of the
-background projection before the fold.
+which case a later confirmation logs its own line too.
 
 The per-display-list hooks check a cheap atomic flag before anything else, so
 outside a Divine Beast they do no guest reads and take no mutex. A confirmed
@@ -50,8 +48,8 @@ screen" diagnostic a second time per frame.
  .../patch_RND_StereoReplay.asm                | 136 ++++
  src/game/botw/camera/camera.cpp               |  14 +-
  src/game/botw/camera/camera.h                 |   8 +-
- src/game/botw/camera/stereo_view.cpp          | 709 ++++++++++++++++++
- 5 files changed, 945 insertions(+), 4 deletions(-)
+ src/game/botw/camera/stereo_view.cpp          | 706 ++++++++++++++++++
+ 5 files changed, 942 insertions(+), 4 deletions(-)
 
 diff --git a/resources/BreathOfTheWild_BetterVR/patch_RND_StereoRendering_CameraAndProjection.asm b/resources/BreathOfTheWild_BetterVR/patch_RND_StereoRendering_CameraAndProjection.asm
 index 017f934..46b283a 100644
@@ -371,10 +369,10 @@ index f789d74..b48e962 100644
      void LatchEventCameraHold(std::string_view eventName);
      void BeginThirdPersonEventLift(std::string_view eventName);
 diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
-index ff781cc..e55da82 100644
+index ff781cc..050837b 100644
 --- a/src/game/botw/camera/stereo_view.cpp
 +++ b/src/game/botw/camera/stereo_view.cpp
-@@ -17,6 +17,274 @@ static std::atomic<float> s_flatCameraFovYRadians = glm::radians(90.0f);
+@@ -17,6 +17,271 @@ static std::atomic<float> s_flatCameraFovYRadians = glm::radians(90.0f);
  static std::mutex s_gameCameraMutex;
  static std::optional<glm::mat4> s_gameCameraWorld;
  
@@ -430,9 +428,6 @@ index ff781cc..e55da82 100644
 +static constexpr float kBackgroundPoseDecisionPitchDegrees = 8.0f;
 +// ... and this is the gap that says it does not: the game's own pitch stays this far short of the head's
 +static constexpr float kBackgroundPoseFollowToleranceDegrees = 3.0f;
-+// the block's depth is folded into the last 1/4096 of the range, so every background fragment is behind real
-+// geometry nearer than about 400 m (the main projection's near 0.1) whatever the background world's own distances
-+static constexpr float kBackgroundDepthBand = 1.0f / 4096.0f;
 +// the summary line, at most one per five seconds while a Beast's background is drawn
 +static constexpr uint64_t kBackgroundSummaryIntervalNs = 5'000'000'000;
 +static uint64_t s_backgroundLastSummaryNs = 0;
@@ -649,7 +644,7 @@ index ff781cc..e55da82 100644
  std::optional<glm::mat4> StereoView::GetGameCameraWorld() {
      std::scoped_lock lock(s_gameCameraMutex);
      return s_gameCameraWorld;
-@@ -211,6 +479,443 @@ static void hook_GetRenderCamera(PPCInterpreter_t* hCPU) {
+@@ -211,6 +476,443 @@ static void hook_GetRenderCamera(PPCInterpreter_t* hCPU) {
      Camera::UpdateDebugEyeViews(views, gameplayPos, gameplayRot);
  }
  
@@ -783,9 +778,10 @@ index ff781cc..e55da82 100644
 +            cameraPtr, projectionPtr, returnAddress, record.nearZ, record.farZ,
 +            glm::degrees(perspectiveProjection.fovYRadiansOrAngle.getLE()),
 +            basePos.x, basePos.y, basePos.z, gamePitch, gameYaw, headPitch, headYaw);
-+        // the near/far are the game's own background values (0.010/10000); the draw's depth is folded into the last
-+        // 1/4096 of the range by the replay, whatever these rows are, so the line records what was there before that
-+        Log::print<INFO>("[bgcam] entry depth: near {:.3f} far {:.0f} zRow ({:.4f}, {:.4f}, {:.4f}, {:.4f}) deviceZRow ({:.4f}, {:.4f}) zScale {:.3f} zOffset {:.3f} band 1/4096",
++        // the near/far are the game's own background values (0.010/10000), not BetterVR's main 0.1/25000 (the main
++        // projection hook skips exactly zFar == 10000); the depth rows and the device fold are recorded here so the
++        // next session can check the depth side on its own if the outside world still crosses a wall
++        Log::print<INFO>("[bgcam] entry depth: near {:.3f} far {:.0f} zRow ({:.4f}, {:.4f}, {:.4f}, {:.4f}) deviceZRow ({:.4f}, {:.4f}) zScale {:.3f} zOffset {:.3f}",
 +            record.nearZ, record.farZ,
 +            record.projA22, record.projA23, record.projA32, record.projA33,
 +            perspectiveProjection.deviceMatrix.a22.getLE(), perspectiveProjection.deviceMatrix.a23.getLE(),
@@ -1031,15 +1027,14 @@ index ff781cc..e55da82 100644
 +            float mainStuff5 = 0.0f;
 +            GetEyeShared(sharedMem, left, mainView, mainProj, mainNear, mainFar, mainFovy, mainAspect, mainStuff5);
 +
-+            // the eye's own horizontal and vertical projection, with the background projection's depth folded into
-+            // the last kBackgroundDepthBand of the range. The background's near/far are the game's own 0.010/10000,
-+            // the interior's are the main projection's 0.1/25000; the two mappings only agree while the background
-+            // world's geometry is much farther than the interior's, which the wide VR view and the head rotation do
-+            // not keep. z' = band*z + (1-band) with w unchanged keeps the background's own order and puts every
-+            // background fragment behind real geometry nearer than about 400 m.
++            // the eye's own projection, with the background projection's depth rows. The background's near/far are
++            // the game's own 0.010/10000 and the interior's are the main projection's 0.1/25000, which at the same
++            // distance puts the background ten times further back in (1-z), so the mismatch cannot make the backdrop
++            // win a depth test; where it wins, its geometry really is the nearer one at that pixel, which is the
++            // view's doing (see the record hook) and not the depth range's. The entry depth line records these rows.
 +            BEMatrix44 backgroundProj = mainProj;
-+            backgroundProj.a22 = kBackgroundDepthBand * record.projA22 + (1.0f - kBackgroundDepthBand) * record.projA32;
-+            backgroundProj.a23 = kBackgroundDepthBand * record.projA23 + (1.0f - kBackgroundDepthBand) * record.projA33;
++            backgroundProj.a22 = record.projA22;
++            backgroundProj.a23 = record.projA23;
 +            backgroundProj.a32 = record.projA32;
 +            backgroundProj.a33 = record.projA33;
 +
@@ -1093,7 +1088,7 @@ index ff781cc..e55da82 100644
  static void hook_GetRenderProjection(PPCInterpreter_t* hCPU) {
      hCPU->instructionPointer = hCPU->sprNew.LR;
  
-@@ -392,6 +1097,10 @@ static void hook_FixCameraSaveFilesAndInventory(PPCInterpreter_t* hCPU) {
+@@ -392,6 +1094,10 @@ static void hook_FixCameraSaveFilesAndInventory(PPCInterpreter_t* hCPU) {
  void StereoView::RegisterHooks() {
      CemuHost::RegisterHook("hook_RegisterVRSharedMemory", &hook_RegisterVRSharedMemory);
      CemuHost::RegisterHook("hook_GetRenderCamera", &hook_GetRenderCamera);

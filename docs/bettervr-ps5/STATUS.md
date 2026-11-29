@@ -28,14 +28,19 @@ camera that stays level while the head is pitched. The hook decides that once pe
 whose head pitch is at least 8 degrees, and only then composes the gameplay rotation with the head's middle
 rotation; the entry's `pose` line says which of the two happened and prints the game's pitch beside the head's.
 
-**The depth.** The background projection's near and far are the game's own 0.010 and 10000 (0.9.x's own projection
-hook skips exactly `zFar == 10000` for this reason); the interior's are BetterVR's 0.1 and 25000 from the settings.
-Two different near/far mappings only compare correctly while the background world's geometry is much farther than
-the interior's, which the wide VR view and the head rotation do not keep. The per-eye write now folds the
-background projection's depth into the last 1/4096 of the range, `z' = z/4096 + 4095/4096` with the w row unchanged:
-the background's own order is kept, and every background fragment is behind real geometry nearer than about 400 m,
-whatever the background world's distances are and whichever way the draw order falls. No draw, pass or readback is
-added, and the background's own near/far stay in the block's near/far slots.
+**The depth.** The background projection's near and far are the game's own 0.010 and 10000: the main projection
+hook skips exactly `zFar == 10000` for this reason, and the wrapper at `0x02C43450` re-sets them from the background
+camera at every entry. The interior's are BetterVR's 0.1 and 25000 from the settings. At the same distance the
+background's depth is therefore ten times further back in (1-z), so the two mappings do not make the backdrop win a
+depth test; where the outside world crosses a wall its geometry really is the nearer one at that pixel. That is a
+view problem, not a depth-range one: the same replaced rotation that swung the backdrop when pitching also swung
+the near part of the outside world over the covered hall's right-hand walls and left the upper right without
+backdrop, which is what the white patch is. Keeping the game's own rotation puts that geometry back where flat play
+has it. A depth fold or a forced near/far was considered and left out: folding the background's depth into the last
+4096th of the range would quantise its own cliffs' ordering to about a tenth of a depth unit at a metre apart and
+twenty metres away, and using the main 0.1 near plane would clip whatever the 0.010 near plane exists for. The
+entry's second line records the near, far, z rows, device z rows and z scale and offset, so the next session can
+check the depth side on its own if any crossing survives.
 
 **The lines.** The entry's view-block line no longer reports the entry's first frame, whose block still holds the
 previous entry's view. The first confirmed block logs one `confirmed` line for the entry; a `not matched` line is
