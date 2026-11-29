@@ -17,10 +17,10 @@ is the main view's rotation with the game's own background relation applied once
 The hook no longer composes a new rotation on top of it, which dropped that
 relation and, when the cached gameplay pose was stale, started from the camera's
 already head-rotated rotation so the head's yaw entered twice. Only a background
-camera that stays level while the head is pitched, the one case the entry's pose
-line shows, is recomposed from the gameplay rotation and the head's middle
-rotation, once per entry. The entry line records the game's own pitch next to
-the head's.
+camera whose pitch is level while the head is pitched, or pitched the other way,
+is recomposed from the gameplay rotation and the head's middle rotation, once per
+entry; a damped follow is kept, since a damped follow is still the game's own
+relation. The entry line records the game's own pitch next to the head's.
 
 The background projection keeps the game's own near/far (0.010/10000) and depth
 rows, and the entry's second line records them with the device z rows and the z
@@ -48,8 +48,8 @@ screen" diagnostic a second time per frame.
  .../patch_RND_StereoReplay.asm                | 136 ++++
  src/game/botw/camera/camera.cpp               |  14 +-
  src/game/botw/camera/camera.h                 |   8 +-
- src/game/botw/camera/stereo_view.cpp          | 706 ++++++++++++++++++
- 5 files changed, 942 insertions(+), 4 deletions(-)
+ src/game/botw/camera/stereo_view.cpp          | 709 ++++++++++++++++++
+ 5 files changed, 945 insertions(+), 4 deletions(-)
 
 diff --git a/resources/BreathOfTheWild_BetterVR/patch_RND_StereoRendering_CameraAndProjection.asm b/resources/BreathOfTheWild_BetterVR/patch_RND_StereoRendering_CameraAndProjection.asm
 index 017f934..46b283a 100644
@@ -369,10 +369,10 @@ index f789d74..b48e962 100644
      void LatchEventCameraHold(std::string_view eventName);
      void BeginThirdPersonEventLift(std::string_view eventName);
 diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
-index ff781cc..050837b 100644
+index ff781cc..50c6e49 100644
 --- a/src/game/botw/camera/stereo_view.cpp
 +++ b/src/game/botw/camera/stereo_view.cpp
-@@ -17,6 +17,271 @@ static std::atomic<float> s_flatCameraFovYRadians = glm::radians(90.0f);
+@@ -17,6 +17,273 @@ static std::atomic<float> s_flatCameraFovYRadians = glm::radians(90.0f);
  static std::mutex s_gameCameraMutex;
  static std::optional<glm::mat4> s_gameCameraWorld;
  
@@ -426,8 +426,10 @@ index ff781cc..050837b 100644
 +static constexpr uint64_t kBackgroundNoMatchAfterNs = 2'000'000'000;
 +// the head has to be pitched this far before the entry decides whether the game's background camera follows it
 +static constexpr float kBackgroundPoseDecisionPitchDegrees = 8.0f;
-+// ... and this is the gap that says it does not: the game's own pitch stays this far short of the head's
-+static constexpr float kBackgroundPoseFollowToleranceDegrees = 3.0f;
++// ... and this much pitch, in the head's own direction, is what says it does; anything less (or the other way) is a
++// camera that does not follow the head at all, and the view is composed instead. A damped follow is still a follow,
++// so the size alone never sends a following camera to the composition
++static constexpr float kBackgroundPoseFollowFloorDegrees = 3.0f;
 +// the summary line, at most one per five seconds while a Beast's background is drawn
 +static constexpr uint64_t kBackgroundSummaryIntervalNs = 5'000'000'000;
 +static uint64_t s_backgroundLastSummaryNs = 0;
@@ -644,7 +646,7 @@ index ff781cc..050837b 100644
  std::optional<glm::mat4> StereoView::GetGameCameraWorld() {
      std::scoped_lock lock(s_gameCameraMutex);
      return s_gameCameraWorld;
-@@ -211,6 +476,443 @@ static void hook_GetRenderCamera(PPCInterpreter_t* hCPU) {
+@@ -211,6 +478,444 @@ static void hook_GetRenderCamera(PPCInterpreter_t* hCPU) {
      Camera::UpdateDebugEyeViews(views, gameplayPos, gameplayRot);
  }
  
@@ -705,12 +707,13 @@ index ff781cc..050837b 100644
 +    }
 +
 +    // one decision per entry: the frame that first sees the head pitched far enough says whether the game's camera
-+    // follows it. A level background camera while the head is pitched is the one case that needs the composition.
++    // follows it. A level background camera while the head is pitched, or one pitched the other way, is the case
++    // that needs the composition; a damped follow is still the game's own relation and is kept.
 +    uint32_t poseMode = s_backgroundPoseMode.load(std::memory_order_relaxed);
 +    bool poseDecidedNow = false;
 +    if (poseMode == 0 && haveMiddle && std::fabs(headPitch) >= kBackgroundPoseDecisionPitchDegrees) {
-+        const bool follows = std::fabs(gamePitch) + kBackgroundPoseFollowToleranceDegrees >= std::fabs(headPitch);
-+        poseMode = follows ? 1u : 2u;
++        const bool followsHead = gamePitch * headPitch > 0.0f && std::fabs(gamePitch) >= kBackgroundPoseFollowFloorDegrees;
++        poseMode = followsHead ? 1u : 2u;
 +        s_backgroundPoseMode.store(poseMode, std::memory_order_relaxed);
 +        poseDecidedNow = true;
 +    }
@@ -1088,7 +1091,7 @@ index ff781cc..050837b 100644
  static void hook_GetRenderProjection(PPCInterpreter_t* hCPU) {
      hCPU->instructionPointer = hCPU->sprNew.LR;
  
-@@ -392,6 +1094,10 @@ static void hook_FixCameraSaveFilesAndInventory(PPCInterpreter_t* hCPU) {
+@@ -392,6 +1097,10 @@ static void hook_FixCameraSaveFilesAndInventory(PPCInterpreter_t* hCPU) {
  void StereoView::RegisterHooks() {
      CemuHost::RegisterHook("hook_RegisterVRSharedMemory", &hook_RegisterVRSharedMemory);
      CemuHost::RegisterHook("hook_GetRenderCamera", &hook_GetRenderCamera);

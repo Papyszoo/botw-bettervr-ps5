@@ -24,9 +24,11 @@ rotation: the yaw twist it takes keeps the head's yaw, so that yaw enters twice 
 recombined about it. The record now keeps the camera's own rotation and only records the view the
 game built; the replay writes that shared view plus each eye's projection, as before. The head is therefore applied
 exactly once, by the game, and its own relation survives. One case cannot be settled from the code: a background
-camera that stays level while the head is pitched. The hook decides that once per entry, on the first frame
-whose head pitch is at least 8 degrees, and only then composes the gameplay rotation with the head's middle
-rotation; the entry's `pose` line says which of the two happened and prints the game's pitch beside the head's.
+camera that stays level while the head is pitched, or one that pitches the other way. The hook decides that once
+per entry, on the first frame whose head pitch is at least 8 degrees, and only then composes the gameplay rotation
+with the head's middle rotation; a background camera whose pitch follows the head in the same direction is kept even
+when it is damped, because a damped follow is still the game's own relation. The `pose` line says which of the two
+happened and prints the game's pitch beside the head's.
 
 **The depth.** The background projection's near and far are the game's own 0.010 and 10000: the main projection
 hook skips exactly `zFar == 10000` for this reason, and the wrapper at `0x02C43450` re-sets them from the background
