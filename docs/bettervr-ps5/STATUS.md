@@ -19,9 +19,11 @@ builds, so the card is not there.
 
 **The rows.** Each row has its own reset, and "Reset All Backdrop Values" resets the whole card.
 
-- **Backdrop: Show / Hide.** Hide writes a per-eye projection whose NDC z is 2 for every vertex, so the backdrop's
-  own draw is clipped and produces nothing; the draw itself is still issued. Show restores it. Hide uses the
-  per-eye write, so it has nothing to change while Per-eye Projection is Off.
+- **Backdrop: Show / Hide.** Hide writes a per-eye projection whose x row is the w row doubled, so x/w is 2 for
+  every vertex and the backdrop's own draw is rejected by the x clip plane; the draw itself is still issued. That
+  clip does not depend on the pass's z clipping, so a pass that disables z clipping cannot turn Hide into a depth
+  push to the far plane. Show restores it. Hide uses the per-eye write, so it has nothing to change while Per-eye
+  Projection is Off.
 - **Per-eye Projection: On / Off.** Off writes nothing to the confirmed background block or to the shader context:
   upstream's single projection. The live line then shows 0 writes, and the card still counts what it found.
 - **Depth Push, 0 to 1 in steps of 0.01.** 0 is off. It moves the projection's clip-space depth toward the far plane,
@@ -36,8 +38,8 @@ builds, so the card is not there.
 - **Height Offset, -1000 to 1000 in steps of 10.** Background world units added to the background camera's height:
   the logged basePos height is about 343 and the background camera sits about 5500 units away.
 - **Distance Offset, 0 to 5000 in steps of 25.** Background world units back along the background camera's forward.
-- **Size, 0.25 to 2 in steps of 0.01.** 1 is today. It scales the per-eye projection's x and y rows; smaller makes
-  the backdrop look further away.
+- **Size, 0.25 to 2 in steps of 0.01.** 1 is today. It scales the per-eye projection's focal x and y terms, which
+  keeps each eye's own principal point where its projection puts it; smaller makes the backdrop look further away.
 - **Eye Separation, 0 to 1 in steps of 0.01.** 0 is today's shared viewpoint, like the sky; 1 puts each eye one
   background world unit to its side, which is the per-eye horizontal parallax.
 

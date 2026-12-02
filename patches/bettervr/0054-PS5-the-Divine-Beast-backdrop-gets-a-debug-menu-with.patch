@@ -11,28 +11,33 @@ distance offsets, size and eye separation, each with a reset and one Reset All. 
 is what the build did before the menu existed, and an old settings file without the new keys
 loads unchanged; the values are saved with BetterVR's settings.
 
-Show writes a projection z row whose NDC z is 2 for every vertex, so the background draw is
-clipped instead of skipped. Depth push maps the projection's own NDC depth toward the far
-plane; near override rebuilds the z row around the game's far. Pitch and yaw follow scale the
-head's own contribution to the game's rotation around the camera's right and world up axes, the
-offsets move the pose, and size scales the per-eye x and y rows. Eye separation writes one view
-per eye, moved along the camera's right axis, and the block match accepts either eye's view
-while it is on.
+Hide doubles the w row into the per-eye projection's x row, so every vertex sits outside the x
+clip plane and the background draw covers nothing without skipping a draw; an x clip does not
+depend on the pass's z clipping, so Cemu clamping depth cannot turn it into the far plane.
+Depth push maps the projection's own NDC depth toward the far plane; near override rebuilds
+the z row around the game's far. Pitch and yaw follow scale the head's own contribution to the
+game's rotation around the camera's right and world up axes, the offsets move the pose, and
+size scales the per-eye focal terms, keeping each eye's principal point. The pose rows start
+from the game's own view and reuse it while the camera still holds the last written view, so
+they cannot compound, and the head yaw is unwrapped within an entry so it does not snap at
++-180. At the defaults the read camera is used exactly as before. Eye separation writes one
+view per eye, moved along the camera's right axis, and the block match accepts either eye's
+view while it is on.
 
 The five-second summary appends the current values only when one differs from its default; the
 menu also shows a read-only line with the Beast state, both pitches, near/far, the confirmed
 block and the writes per eye. Outside a Beast the overworld path is still one atomic flag
 check, and every guest and codecave write keeps its existing range check.
 ---
- src/game/botw/camera/stereo_view.cpp | 275 ++++++++++++++++++++++-----
+ src/game/botw/camera/stereo_view.cpp | 358 ++++++++++++++++++++++-----
  src/game/botw/camera/stereo_view.h   |  15 ++
- src/rendering/imgui_menus.cpp        |  88 +++++++++
- src/utils/mod_settings.cpp           |  24 +++
+ src/rendering/imgui_menus.cpp        |  88 +++++++
+ src/utils/mod_settings.cpp           |  24 ++
  src/utils/mod_settings.h             |  19 ++
- 5 files changed, 375 insertions(+), 46 deletions(-)
+ 5 files changed, 448 insertions(+), 56 deletions(-)
 
 diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
-index a4fc6d5..6194599 100644
+index a4fc6d5..43aeeb7 100644
 --- a/src/game/botw/camera/stereo_view.cpp
 +++ b/src/game/botw/camera/stereo_view.cpp
 @@ -30,6 +30,8 @@ static std::optional<glm::mat4> s_gameCameraWorld;
@@ -44,10 +49,17 @@ index a4fc6d5..6194599 100644
  struct BackgroundRecord {
      uint32_t cameraPtr = 0;
      uint32_t projectionPtr = 0;
-@@ -40,6 +42,10 @@ struct BackgroundRecord {
+@@ -40,6 +42,17 @@ struct BackgroundRecord {
      uint64_t recordedAtNs = 0;
      uint64_t entryStartNs = 0;
      BEMatrix34 view = {};
++    // the game's own view, before the debug pose rows: while the camera still holds view above, this is the pose the
++    // offsets and follows start from, so a frame without a game refresh cannot compound them
++    BEMatrix34 gameView = {};
++    // the head's unwrapped yaw within this entry, and the wrapped value it was last built from
++    float headYaw = 0.0f;
++    float headYawContinuous = 0.0f;
++    bool hasHeadYaw = false;
 +    // the eye-separated views exist only while the menu's Eye Separation is above 0; both equal view otherwise
 +    bool separatedEyes = false;
 +    BEMatrix34 viewLeft = {};
@@ -55,7 +67,7 @@ index a4fc6d5..6194599 100644
      float projA22 = 0.0f;
      float projA23 = 0.0f;
      float projA32 = 0.0f;
-@@ -74,11 +80,13 @@ static constexpr uint64_t kBackgroundSummaryIntervalNs = 5'000'000'000;
+@@ -74,11 +87,13 @@ static constexpr uint64_t kBackgroundSummaryIntervalNs = 5'000'000'000;
  static uint64_t s_backgroundLastSummaryNs = 0;
  static std::atomic<float> s_backgroundLastGamePitch{ 0.0f };
  static std::atomic<float> s_backgroundLastHeadPitch{ 0.0f };
@@ -74,7 +86,7 @@ index a4fc6d5..6194599 100644
  
  // one display list's prepared write, consumed by hook_RestoreBackgroundGpuView
  struct BackgroundGpuViewState {
-@@ -205,11 +213,15 @@ static void ClearBackgroundEntryState() {
+@@ -205,11 +220,15 @@ static void ClearBackgroundEntryState() {
      s_backgroundConfirmedBlockIndex.store(0, std::memory_order_relaxed);
      s_backgroundLastGamePitch.store(0.0f, std::memory_order_relaxed);
      s_backgroundLastHeadPitch.store(0.0f, std::memory_order_relaxed);
@@ -93,7 +105,7 @@ index a4fc6d5..6194599 100644
  }
  
  static void ClearBackgroundCamera() {
-@@ -319,6 +331,21 @@ uint32_t StereoView::GetSharedMemoryAddress() {
+@@ -319,6 +338,21 @@ uint32_t StereoView::GetSharedMemoryAddress() {
      return s_sharedMemoryAddress.load(std::memory_order_relaxed);
  }
  
@@ -115,13 +127,32 @@ index a4fc6d5..6194599 100644
  void StereoView::ResetFlatCameraFov() {
      s_flatCameraFovYRadians.store(glm::radians(90.0f), std::memory_order_relaxed);
  }
-@@ -423,6 +450,38 @@ static void SetCameraWorld(BESeadLookAtCamera& camera, const glm::mat4& cameraWo
+@@ -423,6 +457,57 @@ static void SetCameraWorld(BESeadLookAtCamera& camera, const glm::mat4& cameraWo
      camera.up = glm::vec3(view[1]);
  }
  
++// exact equality of the twelve view floats: it says whether the camera still holds the view this hook wrote, which
++// is not a sample of the game's own pose. A game that rewrites the same values counts as a sample; the values agree.
++static bool SameView(const BEMatrix34& a, const BEMatrix34& b) {
++    return a.x_x.getLE() == b.x_x.getLE() && a.y_x.getLE() == b.y_x.getLE() && a.z_x.getLE() == b.z_x.getLE()
++        && a.pos_x.getLE() == b.pos_x.getLE() && a.x_y.getLE() == b.x_y.getLE() && a.y_y.getLE() == b.y_y.getLE()
++        && a.z_y.getLE() == b.z_y.getLE() && a.pos_y.getLE() == b.pos_y.getLE() && a.x_z.getLE() == b.x_z.getLE()
++        && a.y_z.getLE() == b.y_z.getLE() && a.z_z.getLE() == b.z_z.getLE() && a.pos_z.getLE() == b.pos_z.getLE();
++}
++
++// the shortest way from one wrapped angle to another, degrees: a head yaw that crosses +-180 changes the followed
++// angle by the few degrees the head turned, not by a whole turn
++static float ShortestAngleDegrees(float fromDegrees, float toDegrees) {
++    float delta = toDegrees - fromDegrees;
++    while (delta > 180.0f) delta -= 360.0f;
++    while (delta < -180.0f) delta += 360.0f;
++    return delta;
++}
++
 +// the debug menu's pose values. Pitch follows the head's pitch about the camera's right axis, so 1 is the game's
 +// rotation unchanged, 0 keeps the game's base pitch without the head and 2 doubles the head's pitch; yaw follows the
-+// head's yaw about the world up axis the same way. The offset is degrees on top of the follow.
++// head's yaw about the world up axis the same way. The yaw passed in is continuous within an entry, so it does not
++// jump when the wrapped head yaw crosses +-180. The offset is degrees on top of the follow.
 +static glm::fquat AdjustBackgroundRotation(const glm::fquat& worldRot, float headPitchDegrees, float headYawDegrees) {
 +    const ModSettings& settings = GetSettings();
 +    const float pitchDeltaDegrees = (settings.backdropPitchFollow.load() - 1.0f) * headPitchDegrees + settings.backdropPitchOffset.load();
@@ -154,55 +185,59 @@ index a4fc6d5..6194599 100644
  static void hook_GetRenderCamera(PPCInterpreter_t* hCPU) {
      hCPU->instructionPointer = hCPU->sprNew.LR;
      uint32_t cameraIn = hCPU->gpr[3];
-@@ -541,8 +600,8 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+@@ -540,12 +625,9 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+     BESeadLookAtCamera camera = {};
      Guest::Read(cameraPtr, &camera);
  
-     const glm::mat4 worldGame = glm::inverse(glm::mat4(camera.mtx.getLEMatrix()));
+-    const glm::mat4 worldGame = glm::inverse(glm::mat4(camera.mtx.getLEMatrix()));
 -    const glm::fvec3 basePos = glm::vec3(worldGame[3]);
 -    const glm::fquat worldRot = glm::quat_cast(worldGame);
-+    glm::fvec3 basePos = glm::vec3(worldGame[3]);
-+    glm::fquat worldRot = glm::quat_cast(worldGame);
      float gamePitch = 0.0f;
      float gameYaw = 0.0f;
-     CameraPitchYawDegrees(worldGame, gamePitch, gameYaw);
-@@ -558,6 +617,25 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+-    CameraPitchYawDegrees(worldGame, gamePitch, gameYaw);
++    glm::fvec3 basePos = glm::vec3(0.0f);
+ 
+     // the head's middle pitch and yaw are only the evidence for the entry and summary lines: the pose below is the
+     // game's own rotation, so the draw uses it whether or not this sample exists
+@@ -558,13 +640,22 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
          CameraPitchYawDegrees(glm::mat4_cast(middleRot), headPitch, headYaw);
      }
  
+-    // One pose, the game's own. The game derives this camera from the gameplay camera that
+-    // hook_UpdateCameraForGameplay has already posed, so its rotation is the main view's rotation with the game's
+-    // background relation applied once: the head is in it already and is not composed again. Writing the matrix and
+-    // pos/at/up from that one rotation, exactly as hook_GetRenderCamera writes the main camera, makes the four
+-    // fields one pose: whether the draw reads the matrix or rebuilds the look-at, it gets the view recorded below,
+-    // so the view block's slot 0 matches and the replay can write it for each eye.
+-    SetCameraWorld(camera, glm::translate(glm::identity<glm::fmat4>(), basePos) * glm::mat4_cast(worldRot));
 +    // the debug menu's follow values scale the head's own contribution, not the game's base heading: the headset's
 +    // middle pose is that contribution, while headPitch/headYaw above carry the gameplay base for the log
 +    float headOnlyPitch = 0.0f;
 +    float headOnlyYaw = 0.0f;
 +    CameraPitchYawDegrees(views->MiddlePose(), headOnlyPitch, headOnlyYaw);
 +
-+    // the debug menu's pose rows. All defaults are the game's own rotation and position: the follow and offset
-+    // values only run when they differ, so an untouched menu writes exactly the pose this hook wrote before.
 +    const ModSettings& settings = GetSettings();
-+    worldRot = AdjustBackgroundRotation(worldRot, headOnlyPitch, headOnlyYaw);
-+    if (const float height = settings.backdropHeightOffset.load(); height != 0.0f) {
-+        basePos.y += height;
-+    }
-+    if (const float distance = settings.backdropDistanceOffset.load(); distance != 0.0f) {
-+        // back along the camera's forward, which is -Z of its world pose
-+        const glm::fvec3 forward = -glm::vec3(worldRot * glm::fvec3(0.0f, 0.0f, 1.0f));
-+        basePos -= forward * distance;
-+    }
-+
-     // One pose, the game's own. The game derives this camera from the gameplay camera that
-     // hook_UpdateCameraForGameplay has already posed, so its rotation is the main view's rotation with the game's
-     // background relation applied once: the head is in it already and is not composed again. Writing the matrix and
-@@ -581,6 +659,10 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
++    // The pose rows only have work to do when one of them differs from its default. With all of them at their
++    // defaults the read camera is used exactly as before, so the written pose is the previous build's, bit for bit.
++    const float pitchFollow = settings.backdropPitchFollow.load();
++    const float yawFollow = settings.backdropYawFollow.load();
++    const float pitchOffset = settings.backdropPitchOffset.load();
++    const float heightOffset = settings.backdropHeightOffset.load();
++    const float distanceOffset = settings.backdropDistanceOffset.load();
++    const bool poseDebug = pitchFollow != 1.0f || yawFollow != 1.0f || pitchOffset != 0.0f
++        || heightOffset != 0.0f || distanceOffset != 0.0f;
+ 
+     BESeadPerspectiveProjection perspectiveProjection = {};
+     Guest::Read(projectionPtr, &perspectiveProjection);
+@@ -580,7 +671,6 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+     record.cameraPtr = cameraPtr;
      record.projectionPtr = projectionPtr;
      record.recordedAtNs = GetTimeStamp();
-     record.view = camera.mtx;
-+    record.separatedEyes = settings.backdropEyeSeparation.load() > 0.0f;
-+    if (record.separatedEyes) {
-+        BuildBackgroundEyeViews(basePos, worldRot, settings.backdropEyeSeparation.load(), record.viewLeft, record.viewRight);
-+    }
+-    record.view = camera.mtx;
      record.projA22 = perspectiveProjection.matrix.a22.getLE();
      record.projA23 = perspectiveProjection.matrix.a23.getLE();
      record.projA32 = perspectiveProjection.matrix.a32.getLE();
-@@ -606,10 +688,14 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+@@ -606,10 +696,14 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
              s_backgroundConfirmedBlockIndex.store(0, std::memory_order_relaxed);
              s_backgroundLastGamePitch.store(0.0f, std::memory_order_relaxed);
              s_backgroundLastHeadPitch.store(0.0f, std::memory_order_relaxed);
@@ -220,8 +255,61 @@ index a4fc6d5..6194599 100644
          }
          else {
              record.loggedViewProbe = s_backgroundRecord.loggedViewProbe;
-@@ -620,6 +706,8 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+@@ -618,8 +712,61 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+             record.loggedWriteSkip = s_backgroundRecord.loggedWriteSkip;
+             record.entryStartNs = s_backgroundRecord.entryStartNs;
          }
++
++        // The game's own pose. A camera that still holds the view this hook wrote last is not the game's sample, so
++        // the stored game view stays the base; a refreshed camera is the game's own and replaces it. The pose rows
++        // below always start from that game pose, never from a pose this hook wrote, so they cannot compound.
++        BEMatrix34 gameView = camera.mtx;
++        if (!logEntry && SameView(camera.mtx, s_backgroundRecord.view)) {
++            gameView = s_backgroundRecord.gameView;
++        }
++        const BEMatrix34& poseView = poseDebug ? gameView : camera.mtx;
++        const glm::mat4 gameWorld = glm::inverse(glm::mat4(poseView.getLEMatrix()));
++        basePos = glm::vec3(gameWorld[3]);
++        glm::fquat worldRot = glm::quat_cast(gameWorld);
++        CameraPitchYawDegrees(gameWorld, gamePitch, gameYaw);
++
++        // The head yaw follows continuously within one entry: a turn through straight back changes the followed angle
++        // by the few degrees the head turned, not by a whole turn when the wrapped yaw crosses +-180.
++        float headYawContinuous = headOnlyYaw;
++        if (!logEntry && s_backgroundRecord.hasHeadYaw) {
++            headYawContinuous = s_backgroundRecord.headYawContinuous + ShortestAngleDegrees(s_backgroundRecord.headYaw, headOnlyYaw);
++        }
++
++        // the debug menu's pose rows. All defaults are the game's own rotation and position: the follow and offset
++        // values only run when they differ, so an untouched menu writes exactly the pose this hook wrote before.
++        worldRot = AdjustBackgroundRotation(worldRot, headOnlyPitch, headYawContinuous);
++        if (heightOffset != 0.0f) {
++            basePos.y += heightOffset;
++        }
++        if (distanceOffset != 0.0f) {
++            // back along the camera's forward, which is -Z of its world pose
++            const glm::fvec3 forward = -glm::vec3(worldRot * glm::fvec3(0.0f, 0.0f, 1.0f));
++            basePos -= forward * distanceOffset;
++        }
++
++        // One pose, the game's own. The game derives this camera from the gameplay camera that
++        // hook_UpdateCameraForGameplay has already posed, so its rotation is the main view's rotation with the game's
++        // background relation applied once: the head is in it already and is not composed again. Writing the matrix
++        // and pos/at/up from that one rotation, exactly as hook_GetRenderCamera writes the main camera, makes the four
++        // fields one pose: whether the draw reads the matrix or rebuilds the look-at, it gets the view recorded below,
++        // so the view block's slot 0 matches and the replay can write it for each eye.
++        SetCameraWorld(camera, glm::translate(glm::identity<glm::fmat4>(), basePos) * glm::mat4_cast(worldRot));
++
++        record.view = camera.mtx;
++        record.gameView = gameView;
++        record.headYaw = headOnlyYaw;
++        record.headYawContinuous = headYawContinuous;
++        record.hasHeadYaw = true;
++        record.separatedEyes = settings.backdropEyeSeparation.load() > 0.0f;
++        if (record.separatedEyes) {
++            BuildBackgroundEyeViews(basePos, worldRot, settings.backdropEyeSeparation.load(), record.viewLeft, record.viewRight);
++        }
++
          s_backgroundLastGamePitch.store(gamePitch, std::memory_order_relaxed);
          s_backgroundLastHeadPitch.store(headPitch, std::memory_order_relaxed);
 +        s_backgroundLastNear.store(record.nearZ, std::memory_order_relaxed);
@@ -229,7 +317,7 @@ index a4fc6d5..6194599 100644
          s_backgroundRecordedAtNs.store(record.recordedAtNs, std::memory_order_relaxed);
  
          s_backgroundRecord = record;
-@@ -665,7 +753,25 @@ struct BackgroundBlockLookup {
+@@ -665,7 +812,25 @@ struct BackgroundBlockLookup {
  // the model scene's view array holds the background camera's view; the per-view uniform blocks are 48 bytes apart
  // and the block is at +4 of its entry (the layout hook_recalcGpuView and the shadow capture already use). A block is
  // only returned once its slot 0 holds the recorded view exactly: that is the only proof the code has that it is the
@@ -256,7 +344,7 @@ index a4fc6d5..6194599 100644
  static bool FindBackgroundBlock(uint32_t ctx, const BackgroundRecord& record, BackgroundBlockLookup& lookup, bool diagnose) {
      const uint32_t shaderCtx = ReadGuestU32(ctx + 0x1A8);
      lookup.shaderCtx = shaderCtx;
-@@ -688,11 +794,14 @@ static bool FindBackgroundBlock(uint32_t ctx, const BackgroundRecord& record, Ba
+@@ -688,11 +853,14 @@ static bool FindBackgroundBlock(uint32_t ctx, const BackgroundRecord& record, Ba
          return false;
      }
  
@@ -276,7 +364,7 @@ index a4fc6d5..6194599 100644
  
      const uint32_t scanCount = vfcCount < 32 ? vfcCount : 32;
  
-@@ -723,14 +832,11 @@ static bool FindBackgroundBlock(uint32_t ctx, const BackgroundRecord& record, Ba
+@@ -723,14 +891,11 @@ static bool FindBackgroundBlock(uint32_t ctx, const BackgroundRecord& record, Ba
          if (!ReadUniformBlockView(entry + 4, blockView)) {
              return false;
          }
@@ -295,7 +383,7 @@ index a4fc6d5..6194599 100644
      };
  
      // the block a previous display list confirmed, when it still holds this frame's view
-@@ -757,17 +863,36 @@ static bool FindBackgroundBlock(uint32_t ctx, const BackgroundRecord& record, Ba
+@@ -757,17 +922,36 @@ static bool FindBackgroundBlock(uint32_t ctx, const BackgroundRecord& record, Ba
      return false;
  }
  
@@ -337,7 +425,7 @@ index a4fc6d5..6194599 100644
  
      if (s_backgroundLastSummaryNs == 0) {
          s_backgroundLastSummaryNs = now;
-@@ -777,15 +902,70 @@ static void LogBackgroundSummary(bool left, bool wrote, uint32_t blockIndex) {
+@@ -777,15 +961,74 @@ static void LogBackgroundSummary(bool left, bool wrote, uint32_t blockIndex) {
          return;
      }
      // the two pitches say whether the game's camera still carries the head; equal values are the working case
@@ -362,10 +450,12 @@ index a4fc6d5..6194599 100644
  }
  
 +// the debug menu's projection rows, applied to the copy the replay writes for this eye. Near Override rebuilds the
-+// z row around the game's far; Depth Push moves every NDC depth toward the far plane by the same fraction;
-+// Hide writes a z row whose NDC z is 2 everywhere, so every vertex is clipped and the draw produces nothing without
-+// skipping a draw; Size scales the x and y rows, which shrinks the picture. All defaults leave the game's rows as
-+// they are, byte for byte.
++// z row around the game's far; Depth Push moves every NDC depth toward the far plane by the same fraction; Hide
++// doubles the w row into the x row, so x/w is 2 for every vertex and the draw covers nothing without skipping a
++// draw (an x clip is unconditional, unlike a z outside the depth range, which Cemu's depth clamp can turn into the
++// far plane when the pass disables z clipping); Size scales the focal x and y terms, which shrinks the picture and
++// keeps each eye's principal point (a02/a12) where its own projection puts it. All defaults leave the game's rows
++// as they are, byte for byte.
 +static float ApplyBackgroundDebugToProjection(BEMatrix44& proj, const BackgroundRecord& record) {
 +    const ModSettings& settings = GetSettings();
 +    float nearZ = record.nearZ;
@@ -382,14 +472,13 @@ index a4fc6d5..6194599 100644
 +        }
 +    }
 +
-+    if (!settings.backdropShow.load()) {
-+        a22 = -2.0f;
-+        a23 = 0.0f;
-+    }
-+    else if (const float push = std::clamp(settings.backdropDepthPush.load(), 0.0f, 1.0f); push > 0.0f) {
-+        // z' = (1 - push) * z + push for the projection's own clip-space depth
-+        a22 = (1.0f - push) * a22 - push;
-+        a23 = (1.0f - push) * a23;
++    const bool hide = !settings.backdropShow.load();
++    if (!hide) {
++        if (const float push = std::clamp(settings.backdropDepthPush.load(), 0.0f, 1.0f); push > 0.0f) {
++            // z' = (1 - push) * z + push for the projection's own clip-space depth
++            a22 = (1.0f - push) * a22 - push;
++            a23 = (1.0f - push) * a23;
++        }
 +    }
 +
 +    proj.a22 = a22;
@@ -397,16 +486,19 @@ index a4fc6d5..6194599 100644
 +    proj.a32 = record.projA32;
 +    proj.a33 = record.projA33;
 +
-+    const float size = settings.backdropSize.load();
-+    if (size != 1.0f) {
++    if (hide) {
++        // the x row is the w row doubled: x/w = 2 for every vertex, so the x clip plane rejects all of them
++        proj.a00 = proj.a30.getLE() * 2.0f;
++        proj.a01 = proj.a31.getLE() * 2.0f;
++        proj.a02 = proj.a32.getLE() * 2.0f;
++        proj.a03 = proj.a33.getLE() * 2.0f;
++    }
++    else if (const float size = settings.backdropSize.load(); size != 1.0f) {
++        // only the focal terms: a02/a12 are the eye's principal point and stay as the projection gave them
 +        proj.a00 = proj.a00.getLE() * size;
 +        proj.a01 = proj.a01.getLE() * size;
-+        proj.a02 = proj.a02.getLE() * size;
-+        proj.a03 = proj.a03.getLE() * size;
 +        proj.a10 = proj.a10.getLE() * size;
 +        proj.a11 = proj.a11.getLE() * size;
-+        proj.a12 = proj.a12.getLE() * size;
-+        proj.a13 = proj.a13.getLE() * size;
 +    }
 +    return nearZ;
 +}
@@ -414,7 +506,7 @@ index a4fc6d5..6194599 100644
  // the replay's per-view recalc, redirected to the background pass's block: the host finds the block whose slot 0 is
  // the background camera's view (the only proof that it is that pass's block), swaps the eye's shared matrices for
  // the background view and that eye's projection, and recalcBackgroundGpuView (patch_RND_StereoReplay.asm) writes
-@@ -866,7 +1046,10 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
+@@ -866,7 +1109,10 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
      }
  
      bool wrote = false;
@@ -426,7 +518,7 @@ index a4fc6d5..6194599 100644
          const uint32_t sharedAddress = StereoView::GetSharedMemoryAddress();
          const uint32_t sharedMemAddress = sharedAddress + offsetof(VRSharedMemoryRoot, shared);
          // the shared block is the pack's own data in Cemu's codecave (0x01800000, below the game's range), so it is
-@@ -888,12 +1071,10 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
+@@ -888,12 +1134,10 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
              // the eye's own projection, with the background projection's depth rows. The background's near/far are
              // the game's own values for that camera, and the interior's are the main projection's; at equal distance a
              // larger background near plane puts the background nearer in (1-z), so the entry depth line records the
@@ -442,7 +534,7 @@ index a4fc6d5..6194599 100644
  
              const float proj11 = backgroundProj.a11.getLE();
              const float proj00 = backgroundProj.a00.getLE();
-@@ -913,7 +1094,9 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
+@@ -913,7 +1157,9 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
              s_backgroundGpuViewState.mainAspect = mainAspect;
              s_backgroundGpuViewState.mainStuff5 = mainStuff5;
  
@@ -453,7 +545,7 @@ index a4fc6d5..6194599 100644
              Guest::Write(sharedMemAddress, &sharedMem);
              WriteGuestU32(lookup.shaderCtx + 4, lookup.blockEntry);
              wrote = true;
-@@ -922,7 +1105,7 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
+@@ -922,7 +1168,7 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
  
      // the entry's one line about the block, logged after the write above. A block that was found but could not be
      // written says so once instead of leaving the entry without any line: that silent path (a shared block outside
@@ -462,7 +554,7 @@ index a4fc6d5..6194599 100644
      bool logProbe = false;
      bool logConfirmed = false;
      bool logWriteSkip = false;
-@@ -939,7 +1122,7 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
+@@ -939,7 +1185,7 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
              s_backgroundRecord.loggedNoMatchProbe = true;
              logProbe = true;
          }
