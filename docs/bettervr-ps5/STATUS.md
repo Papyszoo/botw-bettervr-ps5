@@ -6,6 +6,93 @@ tested.
 Test request 77 (v0.8 haptics) is withdrawn with the haptics work; the requests after it move up one, so
 the console keyboard is 77, the tutorial shrine 78 and the cutscene height 79.
 
+## 2026-12-02: the Divine Beast backdrop has a debug menu with live values; built, untested on console
+
+The backdrop's upstream issue has no fixed answer, so this build puts the values that shape it in the VR menu: the
+console session can find playable ones itself, and every default is the build before this one exactly. The values
+are saved with BetterVR's settings (`BetterVR_settings.ini`), and an old settings file without the new keys loads
+unchanged, so nothing needs to be deleted before testing.
+
+**Where it is.** The System page's Advanced group, below "Debugging", as "Divine Beast Backdrop (Debug)". That is
+the group that already holds the console's advanced and debug rows; the separate Debug page is only usable in debug
+builds, so the card is not there.
+
+**The rows.** Each row has its own reset, and "Reset All Backdrop Values" resets the whole card.
+
+- **Backdrop: Show / Hide.** Hide writes a per-eye projection whose NDC z is 2 for every vertex, so the backdrop's
+  own draw is clipped and produces nothing; the draw itself is still issued. Show restores it. Hide uses the
+  per-eye write, so it has nothing to change while Per-eye Projection is Off.
+- **Per-eye Projection: On / Off.** Off writes nothing to the confirmed background block or to the shader context:
+  upstream's single projection. The live line then shows 0 writes, and the card still counts what it found.
+- **Depth Push, 0 to 1 in steps of 0.01.** 0 is off. It moves the projection's clip-space depth toward the far plane,
+  so the backdrop can lose the depth test against the Beast's own geometry.
+- **Near Plane Override, 0 to 5 in steps of 0.01.** 0 uses the game's own near plane; 0.01 to 5 rebuild the
+  backdrop's depth row around the game's far plane. Values below 0.01 are treated as 0.01.
+- **Pitch Follow, -1 to 2 in steps of 0.01.** 1 is today. 0 drops the head's own pitch from the background camera,
+  2 doubles it, and negative values pitch it the other way. **Pitch Offset, -45 to 45 degrees in steps of 1**, adds
+  degrees on top.
+- **Yaw Follow, 0 to 2 in steps of 0.01.** 1 is today. 0 drops the head's own yaw from the background camera, 2
+  doubles it.
+- **Height Offset, -1000 to 1000 in steps of 10.** Background world units added to the background camera's height:
+  the logged basePos height is about 343 and the background camera sits about 5500 units away.
+- **Distance Offset, 0 to 5000 in steps of 25.** Background world units back along the background camera's forward.
+- **Size, 0.25 to 2 in steps of 0.01.** 1 is today. It scales the per-eye projection's x and y rows; smaller makes
+  the backdrop look further away.
+- **Eye Separation, 0 to 1 in steps of 0.01.** 0 is today's shared viewpoint, like the sky; 1 puts each eye one
+  background world unit to its side, which is the per-eye horizontal parallax.
+
+**The live line.** Under the card, read-only: whether a Beast is drawing, the latest game background pitch beside
+the head's, the game's near/far, the confirmed block, and the writes/prepares for each eye since the last summary.
+
+**The log.** The existing five-second `[bgcam] summary` line is unchanged unless a row differs from its default;
+then it appends `debug:` with every current value. An untouched menu therefore prints exactly the old line. No
+per-frame line is added.
+
+**The pass.** Every row is read only after the Divine Beast background path's existing flag and record checks, and
+only the values the replay already writes are changed. Outside a Beast the overworld path is still one atomic flag
+check and a return. There are no new draws, passes, readbacks, allocations or locks, and the guest and codecave
+range checks are the same: the shared block is still checked against the codecave, so it stays writable.
+
+**Checks.** The patch check applies all 54 patches from the 1.0.2 pin with `git am` in a clean worktree, and the
+resulting tree is the one they were made from. `tools/tests/test-bettervr-triggers.sh`,
+`tools/tests/test-bettervr-nids.py` and `python3 -B tools/lang.py check` pass. No host test compiles BetterVR, so
+the "BetterVR build" run is the compile check. Built, untested on console.
+
+**Test request 90 (Divine Beast backdrop debug menu).** Install the `BotW-VR-v...zip` from the green "BetterVR
+build" run on this head; VR on, first person.
+
+1. **Find it.** Open the mod menu, go to System, open Advanced, then "Divine Beast Backdrop (Debug)". In the
+   overworld the live line should read "not in a Divine Beast".
+2. **Enter a Beast (Vah Ruta is fine) and check the defaults.** The live line should say in a Beast, show both
+   pitches, the game's near/far, the confirmed block and the writes per eye. The picture should be the same as the
+   previous build: opening the menu alone must change nothing.
+3. **Sweep the rows, one at a time,** and note the value that looks right:
+   - Backdrop Hide, then Show: the backdrop disappears and comes back; nothing else changes.
+   - Per-eye Off, then On: the old single-projection look returns and the live line shows 0 writes.
+   - Depth Push 0.25, 0.5, 0.75 and 1, especially in the covered hall: does the backdrop stop covering the Beast's
+     own walls, and at which value?
+   - Near Plane Override 0.01, 0.1, 0.5, 1, 3 and 5: note any clipping or depth change.
+   - Pitch Follow 0, 0.5, 1, 1.5 and 2 while pitching the head slowly from down to up, then Pitch Offset -45, -20,
+     -10, 0, 10, 20 and 45: note which keeps the backdrop's horizon with the deck.
+   - Yaw Follow 0, 0.5, 1 and 2 while turning the head left and right: note how the backdrop follows.
+   - Height Offset -500, -200, 0, 200 and 500, then Distance Offset 500, 1000, 2500 and 5000: note which keeps the
+     outside world behind the interior and the deck.
+   - Size 0.5, 0.75, 1, 1.5 and 2: note which distance looks right.
+   - Eye Separation 0.05, 0.1, 0.25, 0.5 and 1: note whether the two eyes' backdrops line up better or worse.
+   - Reset All Backdrop Values: the picture returns to step 2 and every slider to its default.
+4. **Restart and re-enter.** Reopen the menu after a game or console restart: the values should still be the ones
+   left, and the picture should match.
+5. **Send.** The value that looked right for each row, whether step 2 matched the previous build, and from
+   `/data/ps5cemu/logs/boot.log` `LC_ALL=C grep -a "\[bgcam\]" boot.log`: the `summary` lines with the `debug:`
+   suffix, the `entry`, `entry depth` and `confirmed` lines of each entry, and any `not matched` or `found but not
+   written` line.
+
+**What it decides.** The values that keep the backdrop behind the deepest walls and keep its horizon with the deck
+are the ones to put in the next build. The summary's write/prepare counts must stay equal for both eyes while the
+per-eye projection is On; a `debug:` suffix appears exactly when a row differs from its default, and the live line
+names the missing part if the block is not confirmed. The overworld, a shrine, a stable or a town must look and
+behave exactly as before, and a restart must load the saved values.
+
 ## 2026-11-29 (fourth attempt): the Divine Beasts' backdrop is written for both eyes again and keeps the game's own pose; built, untested on console
 
 The console session on 50d582f reported the doubling back. Its log has no per-eye write at all: the five-second

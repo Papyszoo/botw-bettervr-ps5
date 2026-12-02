@@ -1,0 +1,682 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Wed, 2 Dec 2026 21:23:19 +0100
+Subject: [PATCH] PS5: the Divine Beast backdrop gets a debug menu with live
+ values for the per-eye write; built, untested on console
+
+The console session needs to find playable backdrop values itself, so the System page's
+Advanced group gets a Divine Beast Backdrop (Debug) card: Show or Hide, per-eye projection on
+or off, depth push, near override, pitch and yaw follow with a pitch offset, height and
+distance offsets, size and eye separation, each with a reset and one Reset All. Every default
+is what the build did before the menu existed, and an old settings file without the new keys
+loads unchanged; the values are saved with BetterVR's settings.
+
+Show writes a projection z row whose NDC z is 2 for every vertex, so the background draw is
+clipped instead of skipped. Depth push maps the projection's own NDC depth toward the far
+plane; near override rebuilds the z row around the game's far. Pitch and yaw follow scale the
+head's own contribution to the game's rotation around the camera's right and world up axes, the
+offsets move the pose, and size scales the per-eye x and y rows. Eye separation writes one view
+per eye, moved along the camera's right axis, and the block match accepts either eye's view
+while it is on.
+
+The five-second summary appends the current values only when one differs from its default; the
+menu also shows a read-only line with the Beast state, both pitches, near/far, the confirmed
+block and the writes per eye. Outside a Beast the overworld path is still one atomic flag
+check, and every guest and codecave write keeps its existing range check.
+---
+ src/game/botw/camera/stereo_view.cpp | 275 ++++++++++++++++++++++-----
+ src/game/botw/camera/stereo_view.h   |  15 ++
+ src/rendering/imgui_menus.cpp        |  88 +++++++++
+ src/utils/mod_settings.cpp           |  24 +++
+ src/utils/mod_settings.h             |  19 ++
+ 5 files changed, 375 insertions(+), 46 deletions(-)
+
+diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
+index a4fc6d5..6194599 100644
+--- a/src/game/botw/camera/stereo_view.cpp
++++ b/src/game/botw/camera/stereo_view.cpp
+@@ -30,6 +30,8 @@ static std::optional<glm::mat4> s_gameCameraWorld;
+ // game's own background relation applied once. The record hook writes that one pose back to the matrix and to
+ // pos/at/up together, the way hook_GetRenderCamera writes the main camera, so the draw cannot get a matrix and a
+ // look-at that disagree; the view block's slot 0 then holds the recorded view and the replay can write it per eye.
++// The debug menu (rendering/imgui_menus.cpp, utils/mod_settings.h) can move this pose and the rows the replay writes;
++// every row's default leaves the game's own values in place.
+ struct BackgroundRecord {
+     uint32_t cameraPtr = 0;
+     uint32_t projectionPtr = 0;
+@@ -40,6 +42,10 @@ struct BackgroundRecord {
+     uint64_t recordedAtNs = 0;
+     uint64_t entryStartNs = 0;
+     BEMatrix34 view = {};
++    // the eye-separated views exist only while the menu's Eye Separation is above 0; both equal view otherwise
++    bool separatedEyes = false;
++    BEMatrix34 viewLeft = {};
++    BEMatrix34 viewRight = {};
+     float projA22 = 0.0f;
+     float projA23 = 0.0f;
+     float projA32 = 0.0f;
+@@ -74,11 +80,13 @@ static constexpr uint64_t kBackgroundSummaryIntervalNs = 5'000'000'000;
+ static uint64_t s_backgroundLastSummaryNs = 0;
+ static std::atomic<float> s_backgroundLastGamePitch{ 0.0f };
+ static std::atomic<float> s_backgroundLastHeadPitch{ 0.0f };
+-static uint32_t s_backgroundLastBlockIndex = 0;
+-static uint32_t s_backgroundLeftPrepares = 0;
+-static uint32_t s_backgroundLeftWrites = 0;
+-static uint32_t s_backgroundRightPrepares = 0;
+-static uint32_t s_backgroundRightWrites = 0;
++static std::atomic<float> s_backgroundLastNear{ 0.0f };
++static std::atomic<float> s_backgroundLastFar{ 0.0f };
++static std::atomic<uint32_t> s_backgroundLastBlockIndex{ 0 };
++static std::atomic<uint32_t> s_backgroundLeftPrepares{ 0 };
++static std::atomic<uint32_t> s_backgroundLeftWrites{ 0 };
++static std::atomic<uint32_t> s_backgroundRightPrepares{ 0 };
++static std::atomic<uint32_t> s_backgroundRightWrites{ 0 };
+ 
+ // one display list's prepared write, consumed by hook_RestoreBackgroundGpuView
+ struct BackgroundGpuViewState {
+@@ -205,11 +213,15 @@ static void ClearBackgroundEntryState() {
+     s_backgroundConfirmedBlockIndex.store(0, std::memory_order_relaxed);
+     s_backgroundLastGamePitch.store(0.0f, std::memory_order_relaxed);
+     s_backgroundLastHeadPitch.store(0.0f, std::memory_order_relaxed);
++    s_backgroundLastNear.store(0.0f, std::memory_order_relaxed);
++    s_backgroundLastFar.store(0.0f, std::memory_order_relaxed);
+     s_backgroundRecord = BackgroundRecord{};
+     s_backgroundLastSummaryNs = 0;
+-    s_backgroundLastBlockIndex = 0;
+-    s_backgroundLeftPrepares = s_backgroundLeftWrites = 0;
+-    s_backgroundRightPrepares = s_backgroundRightWrites = 0;
++    s_backgroundLastBlockIndex.store(0, std::memory_order_relaxed);
++    s_backgroundLeftPrepares.store(0, std::memory_order_relaxed);
++    s_backgroundLeftWrites.store(0, std::memory_order_relaxed);
++    s_backgroundRightPrepares.store(0, std::memory_order_relaxed);
++    s_backgroundRightWrites.store(0, std::memory_order_relaxed);
+ }
+ 
+ static void ClearBackgroundCamera() {
+@@ -319,6 +331,21 @@ uint32_t StereoView::GetSharedMemoryAddress() {
+     return s_sharedMemoryAddress.load(std::memory_order_relaxed);
+ }
+ 
++StereoView::BackgroundDebugState StereoView::GetBackgroundDebugState() {
++    BackgroundDebugState state;
++    state.inBeast = s_backgroundCameraActive.load(std::memory_order_relaxed);
++    state.bgPitch = s_backgroundLastGamePitch.load(std::memory_order_relaxed);
++    state.headPitch = s_backgroundLastHeadPitch.load(std::memory_order_relaxed);
++    state.nearZ = s_backgroundLastNear.load(std::memory_order_relaxed);
++    state.farZ = s_backgroundLastFar.load(std::memory_order_relaxed);
++    state.confirmedBlock = s_backgroundConfirmedBlockIndex.load(std::memory_order_relaxed);
++    state.leftWrites = s_backgroundLeftWrites.load(std::memory_order_relaxed);
++    state.leftPrepares = s_backgroundLeftPrepares.load(std::memory_order_relaxed);
++    state.rightWrites = s_backgroundRightWrites.load(std::memory_order_relaxed);
++    state.rightPrepares = s_backgroundRightPrepares.load(std::memory_order_relaxed);
++    return state;
++}
++
+ void StereoView::ResetFlatCameraFov() {
+     s_flatCameraFovYRadians.store(glm::radians(90.0f), std::memory_order_relaxed);
+ }
+@@ -423,6 +450,38 @@ static void SetCameraWorld(BESeadLookAtCamera& camera, const glm::mat4& cameraWo
+     camera.up = glm::vec3(view[1]);
+ }
+ 
++// the debug menu's pose values. Pitch follows the head's pitch about the camera's right axis, so 1 is the game's
++// rotation unchanged, 0 keeps the game's base pitch without the head and 2 doubles the head's pitch; yaw follows the
++// head's yaw about the world up axis the same way. The offset is degrees on top of the follow.
++static glm::fquat AdjustBackgroundRotation(const glm::fquat& worldRot, float headPitchDegrees, float headYawDegrees) {
++    const ModSettings& settings = GetSettings();
++    const float pitchDeltaDegrees = (settings.backdropPitchFollow.load() - 1.0f) * headPitchDegrees + settings.backdropPitchOffset.load();
++    const float yawDeltaDegrees = (settings.backdropYawFollow.load() - 1.0f) * headYawDegrees;
++    if (pitchDeltaDegrees == 0.0f && yawDeltaDegrees == 0.0f) {
++        return worldRot;
++    }
++
++    glm::fquat adjusted = worldRot;
++    if (yawDeltaDegrees != 0.0f) {
++        // CameraPitchYawDegrees counts a positive yaw to the right, the opposite of glm's rotation about +Y
++        adjusted = glm::angleAxis(glm::radians(-yawDeltaDegrees), glm::fvec3(0.0f, 1.0f, 0.0f)) * adjusted;
++    }
++    if (pitchDeltaDegrees != 0.0f) {
++        adjusted = adjusted * glm::angleAxis(glm::radians(pitchDeltaDegrees), glm::fvec3(1.0f, 0.0f, 0.0f));
++    }
++    return adjusted;
++}
++
++// one background view per eye for the Eye Separation row: the same pose, moved along the camera's right axis by
++// the slider's world units. At 0 the caller keeps the single shared view.
++static void BuildBackgroundEyeViews(const glm::fvec3& cameraPos, const glm::fquat& cameraRot, float separation, BEMatrix34& left, BEMatrix34& right) {
++    const glm::fvec3 rightAxis = glm::normalize(glm::vec3(cameraRot * glm::fvec3(1.0f, 0.0f, 0.0f)));
++    const glm::mat4 leftWorld = glm::translate(glm::identity<glm::mat4>(), cameraPos - rightAxis * separation) * glm::mat4_cast(cameraRot);
++    const glm::mat4 rightWorld = glm::translate(glm::identity<glm::mat4>(), cameraPos + rightAxis * separation) * glm::mat4_cast(cameraRot);
++    left.setLEMatrix(glm::inverse(leftWorld));
++    right.setLEMatrix(glm::inverse(rightWorld));
++}
++
+ static void hook_GetRenderCamera(PPCInterpreter_t* hCPU) {
+     hCPU->instructionPointer = hCPU->sprNew.LR;
+     uint32_t cameraIn = hCPU->gpr[3];
+@@ -541,8 +600,8 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+     Guest::Read(cameraPtr, &camera);
+ 
+     const glm::mat4 worldGame = glm::inverse(glm::mat4(camera.mtx.getLEMatrix()));
+-    const glm::fvec3 basePos = glm::vec3(worldGame[3]);
+-    const glm::fquat worldRot = glm::quat_cast(worldGame);
++    glm::fvec3 basePos = glm::vec3(worldGame[3]);
++    glm::fquat worldRot = glm::quat_cast(worldGame);
+     float gamePitch = 0.0f;
+     float gameYaw = 0.0f;
+     CameraPitchYawDegrees(worldGame, gamePitch, gameYaw);
+@@ -558,6 +617,25 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+         CameraPitchYawDegrees(glm::mat4_cast(middleRot), headPitch, headYaw);
+     }
+ 
++    // the debug menu's follow values scale the head's own contribution, not the game's base heading: the headset's
++    // middle pose is that contribution, while headPitch/headYaw above carry the gameplay base for the log
++    float headOnlyPitch = 0.0f;
++    float headOnlyYaw = 0.0f;
++    CameraPitchYawDegrees(views->MiddlePose(), headOnlyPitch, headOnlyYaw);
++
++    // the debug menu's pose rows. All defaults are the game's own rotation and position: the follow and offset
++    // values only run when they differ, so an untouched menu writes exactly the pose this hook wrote before.
++    const ModSettings& settings = GetSettings();
++    worldRot = AdjustBackgroundRotation(worldRot, headOnlyPitch, headOnlyYaw);
++    if (const float height = settings.backdropHeightOffset.load(); height != 0.0f) {
++        basePos.y += height;
++    }
++    if (const float distance = settings.backdropDistanceOffset.load(); distance != 0.0f) {
++        // back along the camera's forward, which is -Z of its world pose
++        const glm::fvec3 forward = -glm::vec3(worldRot * glm::fvec3(0.0f, 0.0f, 1.0f));
++        basePos -= forward * distance;
++    }
++
+     // One pose, the game's own. The game derives this camera from the gameplay camera that
+     // hook_UpdateCameraForGameplay has already posed, so its rotation is the main view's rotation with the game's
+     // background relation applied once: the head is in it already and is not composed again. Writing the matrix and
+@@ -581,6 +659,10 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+     record.projectionPtr = projectionPtr;
+     record.recordedAtNs = GetTimeStamp();
+     record.view = camera.mtx;
++    record.separatedEyes = settings.backdropEyeSeparation.load() > 0.0f;
++    if (record.separatedEyes) {
++        BuildBackgroundEyeViews(basePos, worldRot, settings.backdropEyeSeparation.load(), record.viewLeft, record.viewRight);
++    }
+     record.projA22 = perspectiveProjection.matrix.a22.getLE();
+     record.projA23 = perspectiveProjection.matrix.a23.getLE();
+     record.projA32 = perspectiveProjection.matrix.a32.getLE();
+@@ -606,10 +688,14 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+             s_backgroundConfirmedBlockIndex.store(0, std::memory_order_relaxed);
+             s_backgroundLastGamePitch.store(0.0f, std::memory_order_relaxed);
+             s_backgroundLastHeadPitch.store(0.0f, std::memory_order_relaxed);
+-            s_backgroundLastBlockIndex = 0;
++            s_backgroundLastNear.store(0.0f, std::memory_order_relaxed);
++            s_backgroundLastFar.store(0.0f, std::memory_order_relaxed);
++            s_backgroundLastBlockIndex.store(0, std::memory_order_relaxed);
+             s_backgroundLastSummaryNs = 0;
+-            s_backgroundLeftPrepares = s_backgroundLeftWrites = 0;
+-            s_backgroundRightPrepares = s_backgroundRightWrites = 0;
++            s_backgroundLeftPrepares.store(0, std::memory_order_relaxed);
++            s_backgroundLeftWrites.store(0, std::memory_order_relaxed);
++            s_backgroundRightPrepares.store(0, std::memory_order_relaxed);
++            s_backgroundRightWrites.store(0, std::memory_order_relaxed);
+         }
+         else {
+             record.loggedViewProbe = s_backgroundRecord.loggedViewProbe;
+@@ -620,6 +706,8 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+         }
+         s_backgroundLastGamePitch.store(gamePitch, std::memory_order_relaxed);
+         s_backgroundLastHeadPitch.store(headPitch, std::memory_order_relaxed);
++        s_backgroundLastNear.store(record.nearZ, std::memory_order_relaxed);
++        s_backgroundLastFar.store(record.farZ, std::memory_order_relaxed);
+         s_backgroundRecordedAtNs.store(record.recordedAtNs, std::memory_order_relaxed);
+ 
+         s_backgroundRecord = record;
+@@ -665,7 +753,25 @@ struct BackgroundBlockLookup {
+ // the model scene's view array holds the background camera's view; the per-view uniform blocks are 48 bytes apart
+ // and the block is at +4 of its entry (the layout hook_recalcGpuView and the shadow capture already use). A block is
+ // only returned once its slot 0 holds the recorded view exactly: that is the only proof the code has that it is the
+-// block the background pass draws with, so any other block is left untouched.
++// block the background pass draws with, so any other block is left untouched. With Eye Separation above 0 each eye's
++// view differs from the shared one by that offset, so a block holding either eye's view is that same block too.
++static void ViewToFloats(const BEMatrix34& view, float out[12]) {
++    out[0] = view.x_x.getLE(); out[1] = view.y_x.getLE(); out[2] = view.z_x.getLE(); out[3] = view.pos_x.getLE();
++    out[4] = view.x_y.getLE(); out[5] = view.y_y.getLE(); out[6] = view.z_y.getLE(); out[7] = view.pos_y.getLE();
++    out[8] = view.x_z.getLE(); out[9] = view.y_z.getLE(); out[10] = view.z_z.getLE(); out[11] = view.pos_z.getLE();
++}
++
++static bool BlockViewMatches(const float blockView[12], const float view[12]) {
++    for (uint32_t k = 0; k < 12; k++) {
++        float difference = blockView[k] - view[k];
++        if (difference < 0.0f) difference = -difference;
++        if (difference > 0.001f) {
++            return false;
++        }
++    }
++    return true;
++}
++
+ static bool FindBackgroundBlock(uint32_t ctx, const BackgroundRecord& record, BackgroundBlockLookup& lookup, bool diagnose) {
+     const uint32_t shaderCtx = ReadGuestU32(ctx + 0x1A8);
+     lookup.shaderCtx = shaderCtx;
+@@ -688,11 +794,14 @@ static bool FindBackgroundBlock(uint32_t ctx, const BackgroundRecord& record, Ba
+         return false;
+     }
+ 
+-    const float viewFloats[12] = {
+-        record.view.x_x.getLE(), record.view.y_x.getLE(), record.view.z_x.getLE(), record.view.pos_x.getLE(),
+-        record.view.x_y.getLE(), record.view.y_y.getLE(), record.view.z_y.getLE(), record.view.pos_y.getLE(),
+-        record.view.x_z.getLE(), record.view.y_z.getLE(), record.view.z_z.getLE(), record.view.pos_z.getLE(),
+-    };
++    float viewFloats[12];
++    ViewToFloats(record.view, viewFloats);
++    float viewLeftFloats[12] = {};
++    float viewRightFloats[12] = {};
++    if (record.separatedEyes) {
++        ViewToFloats(record.viewLeft, viewLeftFloats);
++        ViewToFloats(record.viewRight, viewRightFloats);
++    }
+ 
+     const uint32_t scanCount = vfcCount < 32 ? vfcCount : 32;
+ 
+@@ -723,14 +832,11 @@ static bool FindBackgroundBlock(uint32_t ctx, const BackgroundRecord& record, Ba
+         if (!ReadUniformBlockView(entry + 4, blockView)) {
+             return false;
+         }
+-        for (uint32_t k = 0; k < 12; k++) {
+-            float difference = blockView[k] - viewFloats[k];
+-            if (difference < 0.0f) difference = -difference;
+-            if (difference > 0.001f) {
+-                return false;
+-            }
++        if (BlockViewMatches(blockView, viewFloats)) {
++            return true;
+         }
+-        return true;
++        return record.separatedEyes
++            && (BlockViewMatches(blockView, viewLeftFloats) || BlockViewMatches(blockView, viewRightFloats));
+     };
+ 
+     // the block a previous display list confirmed, when it still holds this frame's view
+@@ -757,17 +863,36 @@ static bool FindBackgroundBlock(uint32_t ctx, const BackgroundRecord& record, Ba
+     return false;
+ }
+ 
++// the debug menu's values, appended to the five-second line only when one of them is not its default, so a session
++// with the menu untouched prints the same summary as before. No per-frame line.
++static std::string BackgroundDebugSummary() {
++    const ModSettings& settings = GetSettings();
++    if (settings.IsBackdropDebugDefault()) {
++        return {};
++    }
++    const std::string near = settings.backdropNearOverride.load() > 0.0f
++        ? fmt::format("{:.2f}", settings.backdropNearOverride.load())
++        : std::string("game");
++    return fmt::format(" debug: show {} perEye {} push {:.2f} near {} pitchFollow {:.2f} pitchOffset {:+.0f} yawFollow {:.2f} height {:+.0f} distance {:.0f} size {:.2f} eyeSeparation {:.2f}",
++        settings.backdropShow.load() ? "on" : "off",
++        settings.backdropPerEye.load() ? "on" : "off",
++        settings.backdropDepthPush.load(), near,
++        settings.backdropPitchFollow.load(), settings.backdropPitchOffset.load(), settings.backdropYawFollow.load(),
++        settings.backdropHeightOffset.load(), settings.backdropDistanceOffset.load(),
++        settings.backdropSize.load(), settings.backdropEyeSeparation.load());
++}
++
+ static void LogBackgroundSummary(bool left, bool wrote, uint32_t blockIndex) {
+     const uint64_t now = GetTimeStamp();
+     if (left) {
+-        ++s_backgroundLeftPrepares;
+-        if (wrote) ++s_backgroundLeftWrites;
++        s_backgroundLeftPrepares.fetch_add(1, std::memory_order_relaxed);
++        if (wrote) s_backgroundLeftWrites.fetch_add(1, std::memory_order_relaxed);
+     }
+     else {
+-        ++s_backgroundRightPrepares;
+-        if (wrote) ++s_backgroundRightWrites;
++        s_backgroundRightPrepares.fetch_add(1, std::memory_order_relaxed);
++        if (wrote) s_backgroundRightWrites.fetch_add(1, std::memory_order_relaxed);
+     }
+-    if (wrote) s_backgroundLastBlockIndex = blockIndex;
++    if (wrote) s_backgroundLastBlockIndex.store(blockIndex, std::memory_order_relaxed);
+ 
+     if (s_backgroundLastSummaryNs == 0) {
+         s_backgroundLastSummaryNs = now;
+@@ -777,15 +902,70 @@ static void LogBackgroundSummary(bool left, bool wrote, uint32_t blockIndex) {
+         return;
+     }
+     // the two pitches say whether the game's camera still carries the head; equal values are the working case
+-    Log::print<INFO>("[bgcam] summary: block {}, left {}/{} right {}/{} (written/prepared), bgPitch {:.1f} headPitch {:.1f}",
+-        s_backgroundLastBlockIndex, s_backgroundLeftWrites, s_backgroundLeftPrepares,
+-        s_backgroundRightWrites, s_backgroundRightPrepares,
+-        s_backgroundLastGamePitch.load(std::memory_order_relaxed), s_backgroundLastHeadPitch.load(std::memory_order_relaxed));
+-    s_backgroundLeftPrepares = s_backgroundLeftWrites = 0;
+-    s_backgroundRightPrepares = s_backgroundRightWrites = 0;
++    const std::string debug = BackgroundDebugSummary();
++    Log::print<INFO>("[bgcam] summary: block {}, left {}/{} right {}/{} (written/prepared), bgPitch {:.1f} headPitch {:.1f}{}",
++        s_backgroundLastBlockIndex.load(std::memory_order_relaxed),
++        s_backgroundLeftWrites.load(std::memory_order_relaxed), s_backgroundLeftPrepares.load(std::memory_order_relaxed),
++        s_backgroundRightWrites.load(std::memory_order_relaxed), s_backgroundRightPrepares.load(std::memory_order_relaxed),
++        s_backgroundLastGamePitch.load(std::memory_order_relaxed), s_backgroundLastHeadPitch.load(std::memory_order_relaxed),
++        debug);
++    s_backgroundLeftPrepares.store(0, std::memory_order_relaxed);
++    s_backgroundLeftWrites.store(0, std::memory_order_relaxed);
++    s_backgroundRightPrepares.store(0, std::memory_order_relaxed);
++    s_backgroundRightWrites.store(0, std::memory_order_relaxed);
+     s_backgroundLastSummaryNs = now;
+ }
+ 
++// the debug menu's projection rows, applied to the copy the replay writes for this eye. Near Override rebuilds the
++// z row around the game's far; Depth Push moves every NDC depth toward the far plane by the same fraction;
++// Hide writes a z row whose NDC z is 2 everywhere, so every vertex is clipped and the draw produces nothing without
++// skipping a draw; Size scales the x and y rows, which shrinks the picture. All defaults leave the game's rows as
++// they are, byte for byte.
++static float ApplyBackgroundDebugToProjection(BEMatrix44& proj, const BackgroundRecord& record) {
++    const ModSettings& settings = GetSettings();
++    float nearZ = record.nearZ;
++    float a22 = record.projA22;
++    float a23 = record.projA23;
++
++    const float nearOverride = settings.backdropNearOverride.load();
++    if (nearOverride > 0.0f) {
++        const float near = std::max(nearOverride, 0.01f);
++        if (record.farZ > near) {
++            nearZ = near;
++            a22 = -(record.farZ + near) / (record.farZ - near);
++            a23 = -2.0f * record.farZ * near / (record.farZ - near);
++        }
++    }
++
++    if (!settings.backdropShow.load()) {
++        a22 = -2.0f;
++        a23 = 0.0f;
++    }
++    else if (const float push = std::clamp(settings.backdropDepthPush.load(), 0.0f, 1.0f); push > 0.0f) {
++        // z' = (1 - push) * z + push for the projection's own clip-space depth
++        a22 = (1.0f - push) * a22 - push;
++        a23 = (1.0f - push) * a23;
++    }
++
++    proj.a22 = a22;
++    proj.a23 = a23;
++    proj.a32 = record.projA32;
++    proj.a33 = record.projA33;
++
++    const float size = settings.backdropSize.load();
++    if (size != 1.0f) {
++        proj.a00 = proj.a00.getLE() * size;
++        proj.a01 = proj.a01.getLE() * size;
++        proj.a02 = proj.a02.getLE() * size;
++        proj.a03 = proj.a03.getLE() * size;
++        proj.a10 = proj.a10.getLE() * size;
++        proj.a11 = proj.a11.getLE() * size;
++        proj.a12 = proj.a12.getLE() * size;
++        proj.a13 = proj.a13.getLE() * size;
++    }
++    return nearZ;
++}
++
+ // the replay's per-view recalc, redirected to the background pass's block: the host finds the block whose slot 0 is
+ // the background camera's view (the only proof that it is that pass's block), swaps the eye's shared matrices for
+ // the background view and that eye's projection, and recalcBackgroundGpuView (patch_RND_StereoReplay.asm) writes
+@@ -866,7 +1046,10 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
+     }
+ 
+     bool wrote = false;
+-    if (found) {
++    // Per-eye projection Off is upstream's behaviour: the block is still found and counted, but nothing in it or in
++    // the shader context is written, so the draw keeps the game's own mono projection.
++    const bool perEyeEnabled = GetSettings().backdropPerEye.load();
++    if (found && perEyeEnabled) {
+         const uint32_t sharedAddress = StereoView::GetSharedMemoryAddress();
+         const uint32_t sharedMemAddress = sharedAddress + offsetof(VRSharedMemoryRoot, shared);
+         // the shared block is the pack's own data in Cemu's codecave (0x01800000, below the game's range), so it is
+@@ -888,12 +1071,10 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
+             // the eye's own projection, with the background projection's depth rows. The background's near/far are
+             // the game's own values for that camera, and the interior's are the main projection's; at equal distance a
+             // larger background near plane puts the background nearer in (1-z), so the entry depth line records the
+-            // rows and near/far the draw really uses instead of assuming either value.
++            // rows and near/far the draw really uses instead of assuming either value. The debug rows then adjust a
++            // copy of those numbers, never the game's object or the record.
+             BEMatrix44 backgroundProj = mainProj;
+-            backgroundProj.a22 = record.projA22;
+-            backgroundProj.a23 = record.projA23;
+-            backgroundProj.a32 = record.projA32;
+-            backgroundProj.a33 = record.projA33;
++            const float backgroundNear = ApplyBackgroundDebugToProjection(backgroundProj, record);
+ 
+             const float proj11 = backgroundProj.a11.getLE();
+             const float proj00 = backgroundProj.a00.getLE();
+@@ -913,7 +1094,9 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
+             s_backgroundGpuViewState.mainAspect = mainAspect;
+             s_backgroundGpuViewState.mainStuff5 = mainStuff5;
+ 
+-            SetEyeShared(sharedMem, left, record.view, backgroundProj, record.nearZ, record.farZ, mainFovy, aspect, stuff5);
++            // the shared view is what both eyes see unless Eye Separation moved them apart
++            const BEMatrix34& backgroundView = record.separatedEyes ? (left ? record.viewLeft : record.viewRight) : record.view;
++            SetEyeShared(sharedMem, left, backgroundView, backgroundProj, backgroundNear, record.farZ, mainFovy, aspect, stuff5);
+             Guest::Write(sharedMemAddress, &sharedMem);
+             WriteGuestU32(lookup.shaderCtx + 4, lookup.blockEntry);
+             wrote = true;
+@@ -922,7 +1105,7 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
+ 
+     // the entry's one line about the block, logged after the write above. A block that was found but could not be
+     // written says so once instead of leaving the entry without any line: that silent path (a shared block outside
+-    // the codecave) cost a whole console session.
++    // the codecave) cost a whole console session. Per-eye projection Off is a deliberate skip, not that path.
+     bool logProbe = false;
+     bool logConfirmed = false;
+     bool logWriteSkip = false;
+@@ -939,7 +1122,7 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
+             s_backgroundRecord.loggedNoMatchProbe = true;
+             logProbe = true;
+         }
+-        else if (found && !wrote && !s_backgroundRecord.loggedWriteSkip) {
++        else if (found && !wrote && perEyeEnabled && !s_backgroundRecord.loggedWriteSkip) {
+             s_backgroundRecord.loggedWriteSkip = true;
+             logWriteSkip = true;
+         }
+diff --git a/src/game/botw/camera/stereo_view.h b/src/game/botw/camera/stereo_view.h
+index e251798..51bc349 100644
+--- a/src/game/botw/camera/stereo_view.h
++++ b/src/game/botw/camera/stereo_view.h
+@@ -7,4 +7,19 @@ namespace StereoView {
+     void ResetFlatCameraFov();
+     // the game's own camera, before the headset moves it
+     std::optional<glm::mat4> GetGameCameraWorld();
++
++    // the menu's read-only live line: one atomic load each, no lock, so it can be read while the replay is running
++    struct BackgroundDebugState {
++        bool inBeast = false;
++        float bgPitch = 0.0f;
++        float headPitch = 0.0f;
++        float nearZ = 0.0f;
++        float farZ = 0.0f;
++        uint32_t confirmedBlock = 0;
++        uint32_t leftWrites = 0;
++        uint32_t leftPrepares = 0;
++        uint32_t rightWrites = 0;
++        uint32_t rightPrepares = 0;
++    };
++    BackgroundDebugState GetBackgroundDebugState();
+ }
+diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
+index f447be7..1fee332 100644
+--- a/src/rendering/imgui_menus.cpp
++++ b/src/rendering/imgui_menus.cpp
+@@ -5,6 +5,7 @@
+ 
+ #include "cemu/cemu_host.h"
+ #include "game/game.h"
++#include "game/botw/camera/stereo_view.h"
+ #include "game/botw/debug/weapon_attack_debugger.h"
+ #include "imgui_internal.h"
+ #include "instance.h"
+@@ -1537,6 +1538,45 @@ void RND_Renderer::ImGuiOverlay::DrawDisplayPage(bool* changed) {
+     }
+ }
+ 
++// a two-choice debug row: the chosen one filled in, and the same per-control reset the sliders have
++static void DrawDebugChoice(const char* id, BoolSetting& setting, const char* onLabel, const char* offLabel, bool* changed) {
++    ImGui::PushID(id);
++    const float spacing = 3.0f;
++    const float width = std::max(40.0f, ImGui::GetContentRegionAvail().x - ResetButtonReserve());
++    const float buttonWidth = (width - spacing) * 0.5f;
++    const char* labels[2] = { onLabel, offLabel };
++    const int selected = setting.load() ? 0 : 1;
++    for (int i = 0; i < 2; i++) {
++        if (i > 0) {
++            ImGui::SameLine(0.0f, spacing);
++        }
++        const bool isSelected = i == selected;
++        ImGui::PushStyleColor(ImGuiCol_Button, isSelected ? kAccentColor : kControlColor);
++        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, isSelected ? kAccentHoveredColor : kControlHoveredColor);
++        ImGui::PushStyleColor(ImGuiCol_ButtonActive, kAccentHoveredColor);
++        if (ImGui::Button(labels[i], ImVec2(buttonWidth, 0.0f)) && !isSelected) {
++            setting = i == 0;
++            *changed = true;
++        }
++        ImGui::PopStyleColor(3);
++    }
++    if (DrawResetButton(setting.load() != setting.defaultValue)) {
++        setting.Reset();
++        *changed = true;
++    }
++    ImGui::PopID();
++}
++
++static std::string BackdropLiveText() {
++    const StereoView::BackgroundDebugState state = StereoView::GetBackgroundDebugState();
++    if (!state.inBeast) {
++        return "Live: not in a Divine Beast";
++    }
++    return fmt::format("Live: in a Beast, bgPitch {:.1f}, headPitch {:.1f}, near {:.3f}, far {:.0f}, confirmed block {}, writes left {}/{} right {}/{} (written/prepared, this 5 s)",
++        state.bgPitch, state.headPitch, state.nearZ, state.farZ, state.confirmedBlock,
++        state.leftWrites, state.leftPrepares, state.rightWrites, state.rightPrepares);
++}
++
+ void RND_Renderer::ImGuiOverlay::DrawSystemPage(bool* changed) {
+     auto& settings = GetSettings();
+ 
+@@ -1644,6 +1684,54 @@ void RND_Renderer::ImGuiOverlay::DrawSystemPage(bool* changed) {
+ #endif
+             EndCard();
+         }
++
++        // live values for upstream issue #215's backdrop, kept out of the normal pages: defaults reproduce the
++        // picture exactly, and every row only reaches the Divine Beasts' background camera and replay
++        if (BeginCard("##DivineBeastBackdropDebug", "Divine Beast Backdrop (Debug)", false)) {
++            DrawSetting(nullptr, "Backdrop", "Hide clips the backdrop's own draw through its per-eye projection.", [&]() {
++                DrawDebugChoice("BackdropShow", settings.backdropShow, "Show", "Hide", changed);
++            });
++            DrawSetting(nullptr, "Per-eye Projection", "Off writes nothing to the background block: upstream's single projection.", [&]() {
++                DrawDebugChoice("BackdropPerEye", settings.backdropPerEye, "On", "Off", changed);
++            });
++            DrawSetting(nullptr, "Depth Push", "0 is off; 1 puts the backdrop's depth at the far plane.", [&]() {
++                DrawFloatSlider(settings.backdropDepthPush, 0.0f, 1.0f, 0.01f, [](float value) { return fmt::format("{:.2f}", value); }, changed);
++            });
++            DrawSetting(nullptr, "Near Plane Override", "0 uses the game's own near plane.", [&]() {
++                DrawFloatSlider(settings.backdropNearOverride, 0.0f, 5.0f, 0.01f, [](float value) {
++                    return value <= 0.0f ? std::string("Game") : fmt::format("{:.2f}", value);
++                }, changed);
++            });
++            DrawSetting(nullptr, "Pitch Follow", "1 is today; 0 drops the head's pitch, 2 doubles it.", [&]() {
++                DrawFloatSlider(settings.backdropPitchFollow, -1.0f, 2.0f, 0.01f, [](float value) { return fmt::format("{:.2f}", value); }, changed);
++            });
++            DrawSetting(nullptr, "Pitch Offset", "Degrees added to the backdrop's pitch.", [&]() {
++                DrawFloatSlider(settings.backdropPitchOffset, -45.0f, 45.0f, 1.0f, [](float value) { return fmt::format("{:+.0f} deg", value); }, changed);
++            });
++            DrawSetting(nullptr, "Yaw Follow", "1 is today; 0 drops the head's yaw from the backdrop.", [&]() {
++                DrawFloatSlider(settings.backdropYawFollow, 0.0f, 2.0f, 0.01f, [](float value) { return fmt::format("{:.2f}", value); }, changed);
++            });
++            DrawSetting(nullptr, "Height Offset", "Background world units, added to the background camera's height.", [&]() {
++                DrawFloatSlider(settings.backdropHeightOffset, -1000.0f, 1000.0f, 10.0f, [](float value) { return fmt::format("{:+.0f}", value); }, changed);
++            });
++            DrawSetting(nullptr, "Distance Offset", "Background world units back along the camera's forward.", [&]() {
++                DrawFloatSlider(settings.backdropDistanceOffset, 0.0f, 5000.0f, 25.0f, [](float value) { return fmt::format("{:.0f}", value); }, changed);
++            });
++            DrawSetting(nullptr, "Size", "1 is today; smaller makes the per-eye picture look further away.", [&]() {
++                DrawFloatSlider(settings.backdropSize, 0.25f, 2.0f, 0.01f, [](float value) { return fmt::format("{:.2f}", value); }, changed);
++            });
++            DrawSetting(nullptr, "Eye Separation", "0 is today's shared viewpoint; 1 puts each eye one world unit to its side.", [&]() {
++                DrawFloatSlider(settings.backdropEyeSeparation, 0.0f, 1.0f, 0.01f, [](float value) { return fmt::format("{:.2f}", value); }, changed);
++            });
++            DrawSetting(nullptr, "Reset All", [&]() {
++                if (WideButton("Reset All Backdrop Values")) {
++                    settings.ResetBackdropDebug();
++                    *changed = true;
++                }
++            });
++            EndCard();
++        }
++        DrawPageNote(BackdropLiveText().c_str());
+     }
+ 
+     // the read-only info goes last so it doesn't interrupt the gamepad cursor
+diff --git a/src/utils/mod_settings.cpp b/src/utils/mod_settings.cpp
+index 07d0b23..b25637e 100644
+--- a/src/utils/mod_settings.cpp
++++ b/src/utils/mod_settings.cpp
+@@ -12,6 +12,30 @@ bool ModSettings::IsDebuggingToolsEnabled() const {
+     return VRManager::instance().XR->GetRenderer() != nullptr && VRManager::instance().Debugger && GetSettings().enableDebuggerTools;
+ }
+ 
++bool ModSettings::IsBackdropDebugDefault() const {
++    const auto atDefault = [](float value, float defaultValue) { return std::fabs(value - defaultValue) < 0.0005f; };
++    return backdropShow.load() && backdropPerEye.load()
++        && atDefault(backdropDepthPush.load(), 0.0f) && atDefault(backdropNearOverride.load(), 0.0f)
++        && atDefault(backdropPitchFollow.load(), 1.0f) && atDefault(backdropPitchOffset.load(), 0.0f)
++        && atDefault(backdropYawFollow.load(), 1.0f)
++        && atDefault(backdropHeightOffset.load(), 0.0f) && atDefault(backdropDistanceOffset.load(), 0.0f)
++        && atDefault(backdropSize.load(), 1.0f) && atDefault(backdropEyeSeparation.load(), 0.0f);
++}
++
++void ModSettings::ResetBackdropDebug() {
++    backdropShow.Reset();
++    backdropPerEye.Reset();
++    backdropDepthPush.Reset();
++    backdropNearOverride.Reset();
++    backdropPitchFollow.Reset();
++    backdropPitchOffset.Reset();
++    backdropYawFollow.Reset();
++    backdropHeightOffset.Reset();
++    backdropDistanceOffset.Reset();
++    backdropSize.Reset();
++    backdropEyeSeparation.Reset();
++}
++
+ ModSettings& GetSettings() {
+     return g_settings;
+ }
+diff --git a/src/utils/mod_settings.h b/src/utils/mod_settings.h
+index 2046f50..90fd97c 100644
+--- a/src/utils/mod_settings.h
++++ b/src/utils/mod_settings.h
+@@ -688,6 +688,23 @@ struct ModSettings {
+     BoolSetting eyeMagnesis{ "EyeMagnesis", false };
+     BoolSetting eyeRunePick{ "EyeRunePick", false };
+ 
++    // Divine Beast backdrop debug (game/botw/camera/stereo_view.cpp; the System page's Advanced section): live
++    // values for the backdrop's per-eye write, so the console session can find playable ones. Every default is
++    // what the build did before this menu existed: an old settings file with none of these keys loads unchanged,
++    // and an untouched menu reproduces the picture exactly.
++    BoolSetting backdropShow{ "DivineBeastBackdropShow", true };
++    BoolSetting backdropPerEye{ "DivineBeastBackdropPerEye", true };
++    FloatSetting backdropDepthPush{ "DivineBeastBackdropDepthPush", 0.0f, 0.0f, 1.0f };
++    FloatSetting backdropNearOverride{ "DivineBeastBackdropNearOverride", 0.0f, 0.0f, 5.0f };
++    FloatSetting backdropPitchFollow{ "DivineBeastBackdropPitchFollow", 1.0f, -1.0f, 2.0f };
++    FloatSetting backdropPitchOffset{ "DivineBeastBackdropPitchOffset", 0.0f, -45.0f, 45.0f };
++    FloatSetting backdropYawFollow{ "DivineBeastBackdropYawFollow", 1.0f, 0.0f, 2.0f };
++    // the logged basePos is (3739, 343, -242) and the background camera sits about 5500 units away
++    FloatSetting backdropHeightOffset{ "DivineBeastBackdropHeightOffset", 0.0f, -1000.0f, 1000.0f };
++    FloatSetting backdropDistanceOffset{ "DivineBeastBackdropDistanceOffset", 0.0f, 0.0f, 5000.0f };
++    FloatSetting backdropSize{ "DivineBeastBackdropSize", 1.0f, 0.25f, 2.0f };
++    FloatSetting backdropEyeSeparation{ "DivineBeastBackdropEyeSeparation", 0.0f, 0.0f, 1.0f };
++
+     // Vibration (the Vibration page, rendering/imgui_menus.cpp): one on/off, strength and set of devices per
+     // situation, and the headset motor's own cap. The defaults are what v0.5.0 did: BetterVR's rumbles and the
+     // game's own pattern on the Sense controllers at full strength, nothing on the headset or the pad. Damage taken
+@@ -778,6 +795,8 @@ struct ModSettings {
+     }
+ 
+     bool IsDebuggingToolsEnabled() const;
++    bool IsBackdropDebugDefault() const;
++    void ResetBackdropDebug();
+     bool ShouldShowRoomPhysics() const { return IsDebuggingToolsEnabled() && debugShowRoomscalePhysics; }
+     bool ShouldShowEntityBoxesIn3DView() const { return IsDebuggingToolsEnabled() && debugShowEntityBoxesIn3DView; }
+     bool ShouldShowRaycastLines() const { return IsDebuggingToolsEnabled() && debugShowRaycastLines; }
