@@ -6,6 +6,71 @@ tested.
 Test request 77 (v0.8 haptics) is withdrawn with the haptics work; the requests after it move up one, so
 the console keyboard is 77, the tutorial shrine 78 and the cutscene height 79.
 
+## 2026-12-03: the Divine Beast backdrop's shadow rows follow the view it is drawn with; built, untested on console
+
+Tested on firmware 13.60: the outside mountains hold perfectly still in normal play and during events, but their
+shadows change position when the head turns or looks up and down. The geometry is block 22, written from the scene's
+own XR latch; the shadows are not.
+
+**The cause.** The game writes `DepthShadowProj` (slot 17 of the per-view block: four cascades of `view space ->
+shadow UV`) in `calcGPUDrawBackGround`, a `gsys::ModelSceneGI` pass, from the camera the block is built with. That
+camera is the one the record hook wrote at the stage post-calc (`stereo_view.cpp:960`), so the rows are fitted to
+the record latch while block 22's view is rebuilt at the replay from the scene's latch
+(`hook_PrepareBackgroundGpuView`, `stereo_view.cpp:1480-1499`). The head moves between the two latches, so the
+shadow lookup trails the mountains by that difference and settles when the head stops. The main eye's own rows are
+the ones the pack rewrites per eye (`recalcShadowUniforms`), and patch 0053 empties that list for the background
+recalc, so the background recalc never wrote the background block's rows; they stayed on the record pose.
+
+**The fix.** `hook_PrepareBackdropShadowRows` (`stereo_view.cpp:1330-1406`) reads the background block's slot 17 rows the game
+wrote (`[shaderCtx+4]` entry, descriptor table and type, as `ReadUniformBlockView` reads slot 0), matches the
+captured slot-17 entries whose row addresses lie in that block's rows (the `ShadowMat4Entry` list `s_shadowMats`),
+and retimes each matrix to the view the block is drawn with: `S' = S * V_record * inv(V_live)`, the same
+`shadowPV * inv(view)` adaptation `recalcShadowUniforms` writes for the main eye. Only block 22's rows are written;
+the interior's, the environment block's and the shadow pre-pass's rows are untouched, so no other draw changes. The
+rows go into a codecave table after the timeline memory (`shared.h`, `pack_shared_memory.h`) and
+`emit_backdropShadowRows` (`patch_RND_StereoReplay.asm`) writes them with the same ordered little-endian packets
+`gpuWriteWordsLE` builds, after the main recalc's write so the background block's rows are this frame's. The right
+eye's emit runs inside the existing `gpuWriteSetRightView` bracket, so the slot keeps per-eye variants as slots 0-7
+do. No draw, pass, readback, allocation or lock is added; outside a Beast the hooks are the same atomic load as
+before, and with the row's Main view the hook returns before reading anything. One line per entry says whether the
+rows were found: `[bgcam] backdrop shadow rows: 16 rows in block 22 retimed to the replay view`, or `none found in
+block 22's slot 17`, which is the one case where this fix cannot be the visible path.
+
+**The row.** System, Advanced, "Divine Beast Backdrop (Debug)" gains "Backdrop shadows" with Backdrop view (the
+default, this fix) and Main view (the previous build, the game's recorded rows). It has its own reset, is part of
+Reset All Backdrop Values, is saved as `DivineBeastBackdropShadowFrame`, counts in `IsBackdropDebugDefault`, and the
+five-second summary's `debug:` suffix prints `shadows backdrop` or `shadows main` (`mod_settings.h:703`;
+`mod_settings.cpp:18,30`; `imgui_menus.cpp:1702`; `stereo_view.cpp:1196`).
+
+**Test request 93 (Divine Beast backdrop shadows, 13.60 console).** Install the `BotW-VR-v...zip` from the green
+"BetterVR build" run on this head; VR on, first person, every backdrop row at its default (Head pose Latest,
+Backdrop shadows Backdrop view).
+
+1. **Turn and nod in Vah Ruta.** Stand where the outside mountains and their shadows are visible. Turn the head
+   left and right, then pitch it up and down. The shadows on the mountains must stay on the same parts of them,
+   with no trailing or sliding while the head moves and no jump when it stops.
+2. **The toggle.** Open System, Advanced, "Divine Beast Backdrop (Debug)" and switch Backdrop shadows to Main view
+   while turning and nodding: the old sliding should come back. Put it back to Backdrop view; it should go. Then
+   Reset All Backdrop Values.
+3. **The interior.** Look at the Beast's own walls and floor, and at Link, while moving the head and while the
+   backdrop is on screen. The interior's own shadows must not move with the head or change between the two views.
+4. **Leave and re-enter.** Leave Vah Ruta and enter it again: step 1 holds on the new entry.
+5. **Send.** The build, what each step did, and from `/data/ps5cemu/logs/boot.log`
+   `LC_ALL=C grep -a "\[bgcam\]" boot.log`: two or three `summary` lines from the turns (their `debug:` suffix must
+   say `shadows backdrop`), the entry's `backdrop shadow rows:` line, and any line that differs from the previous
+   session.
+
+**What it decides.** Step 1 is the fix: shadows that stay attached to the mountains while the head moves. Step 2 is
+the A/B: if Backdrop view and Main view look the same, the visible shadows are not the background block's slot 17,
+and the next place to look is the frame-wide environment inverse view and the baked cloud-shadow yaw frame, which
+both draws share. Step 3 is the check that only the background pass changed. The log cannot show the shadow
+matrices' values, only that the row is on, so the picture decides.
+
+**Checks.** The patch check applies all 55 patches from the 1.0.2 pin with `git am` in a clean worktree, and the
+resulting tree is the one they were made from. `tools/tests/test-bettervr-triggers.sh`,
+`tools/tests/test-bettervr-nids.py` and `python3 -B tools/lang.py check` pass. No host test compiles BetterVR, so
+the "BetterVR build" run is the compile check. Built, untested on console.
+
 ## 2026-12-03: the Divine Beast backdrop is written from the scene's own XR latch; built, untested on console
 
 Tested on firmware 13.60: the roll and pitch direction are right and the cutscene and event fixes hold, but the
