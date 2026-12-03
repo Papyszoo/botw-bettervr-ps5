@@ -7,7 +7,7 @@ Subject: [PATCH] wsi/videoout: the refresh rate asked for again, after a
 VideoOut opens once per process and settles its mode as it opens: at
 119.88 Hz where the title's param.json declares high-frame-rate output,
 else at 59.94 Hz, for the rest of the process. A title whose launcher
-presents through the driver first (PS5CEMU-HAR's, on the GPU) opens it
+presents through the driver first (PS5-ECAM's, on the GPU) opens it
 at the launcher's 59.94 Hz, and a game asking for 120 Hz output after it
 would stay at 59.94 Hz.
 
@@ -22,15 +22,18 @@ before) or a swapchain still presents on it.
 
 The open's configuration moves into videoout_configure_locked, which
 both use; a process that never calls the new function behaves as before.
+The conditions are upstream 47e9eb61's: the mode counts only where the
+output offers it and the configure returns 0, and a vblank period of 0
+is a failed wait, never 119.88 Hz. Both paths share them.
 ---
- src/vulkan/wsi/wsi_common_videoout.c | 94 +++++++++++++++++++++-------
- 1 file changed, 70 insertions(+), 24 deletions(-)
+ src/vulkan/wsi/wsi_common_videoout.c | 119 ++++++++++++++++++++++++----------
+ 1 file changed, 83 insertions(+), 36 deletions(-)
 
 diff --git a/src/vulkan/wsi/wsi_common_videoout.c b/src/vulkan/wsi/wsi_common_videoout.c
-index b2e4e68..c4a7554 100644
+index 1f59ac2120e..de7f6c4b6e2 100644
 --- a/src/vulkan/wsi/wsi_common_videoout.c
 +++ b/src/vulkan/wsi/wsi_common_videoout.c
-@@ -40,6 +40,11 @@
+@@ -38,6 +38,11 @@
   * acquire takes a buffer that is neither on screen, nor waiting for its flip
   * to show, nor held by an application, the one flipped longest ago, and waits
   * for a flip or a vblank when none is.
@@ -42,7 +45,7 @@ index b2e4e68..c4a7554 100644
   */
  
  #include <assert.h>
-@@ -404,9 +409,45 @@ videoout_vblank_period_ns(int handle)
+@@ -359,9 +364,58 @@ videoout_vblank_period_ns(int handle)
     return intervals[VIDEOOUT_PERIOD_INTERVALS / 2];
  }
  
@@ -62,24 +65,37 @@ index b2e4e68..c4a7554 100644
 +   }
 +   if (out->high_frame_rate || !videoout_title_declares_high_frame_rate())
 +      return;
++   /* Positive: the output takes the mode. 0: it does not at the
++    * console's present output, which is no error. A 1440p display answered
++    * 0 while the console sent it 1080p (the console logged no 120 Hz format
++    * for it) and 1 once it sent 1440p (PS5_FrameGen, 2026-10-10). So only
++    * a configure that was asked for and returned 0 counts. */
 +   const int supported =
 +      sceVideoOutIsOutputSupported(out->handle, PS5_VIDEO_OUT_MODE_HIGH_FRAME_RATE, NULL, NULL, NULL);
 +   const int configured =
-+      supported > 0 ? sceVideoOutConfigureOutput(out->handle, PS5_VIDEO_OUT_MODE_HIGH_FRAME_RATE, NULL, NULL, NULL)
-+                    : supported;
-+   out->high_frame_rate = configured == 0;
++      supported > 0
++         ? sceVideoOutConfigureOutput(out->handle, PS5_VIDEO_OUT_MODE_HIGH_FRAME_RATE, NULL, NULL, NULL)
++         : -1;
++   out->high_frame_rate = supported > 0 && configured == 0;
 +   if (out->high_frame_rate) {
++      /* A period of 0 is a failed wait: never taken for 119.88 Hz */
 +      const uint64_t period = videoout_vblank_period_ns(out->handle);
-+      if (period > VIDEOOUT_HIGH_REFRESH_LIMIT_NS) {
++      if (period == 0 || period > VIDEOOUT_HIGH_REFRESH_LIMIT_NS) {
 +         sceVideoOutConfigureOutput(out->handle, PS5_VIDEO_OUT_MODE_RESTORE, NULL, NULL, NULL);
 +         out->high_frame_rate = false;
-+         fprintf(stderr,
-+                 "wsi/videoout: 119.88 Hz accepted, but a vblank comes every %.3f ms; 59.94 Hz restored\n",
-+                 (double)period / 1e6);
++         if (period == 0)
++            fprintf(stderr, "wsi/videoout: 119.88 Hz accepted, but a vblank wait failed; 59.94 Hz restored\n");
++         else
++            fprintf(stderr,
++                    "wsi/videoout: 119.88 Hz accepted, but a vblank comes every %.3f ms; 59.94 Hz restored\n",
++                    (double)period / 1e6);
 +      }
++   } else if (supported > 0) {
++      fprintf(stderr, "wsi/videoout: 119.88 Hz refused (%d); presenting at 59.94 Hz\n", configured);
 +   } else {
-+      fprintf(stderr, "wsi/videoout: 119.88 Hz %s (%d); presenting at 59.94 Hz\n",
-+              supported > 0 ? "refused" : "not supported", configured);
++      fprintf(stderr,
++              "wsi/videoout: 119.88 Hz not offered on the console's present output (%d); presenting at 59.94 Hz\n",
++              supported);
 +   }
 +}
 +
@@ -90,37 +106,49 @@ index b2e4e68..c4a7554 100644
  static bool
  videoout_open_locked(void)
  {
-@@ -419,28 +460,7 @@ videoout_open_locked(void)
+@@ -374,40 +428,7 @@ videoout_open_locked(void)
        fprintf(stderr, "wsi/videoout: sceVideoOutOpen failed: 0x%08x\n", (unsigned)out->handle);
        return false;
     }
 -   if (videoout_title_declares_high_frame_rate()) {
+-      /* Positive: the output takes the mode. 0: it does not at the
+-       * console's present output, which is no error. A 1440p display answered
+-       * 0 while the console sent it 1080p (the console logged no 120 Hz format
+-       * for it) and 1 once it sent 1440p (PS5_FrameGen, 2026-10-10). So only
+-       * a configure that was asked for and returned 0 counts. */
 -      const int supported =
 -         sceVideoOutIsOutputSupported(out->handle, PS5_VIDEO_OUT_MODE_HIGH_FRAME_RATE, NULL, NULL, NULL);
 -      const int configured =
 -         supported > 0
 -            ? sceVideoOutConfigureOutput(out->handle, PS5_VIDEO_OUT_MODE_HIGH_FRAME_RATE, NULL, NULL, NULL)
--            : supported;
--      out->high_frame_rate = configured == 0;
+-            : -1;
+-      out->high_frame_rate = supported > 0 && configured == 0;
 -      if (out->high_frame_rate) {
+-         /* A period of 0 is a failed wait: never taken for 119.88 Hz */
 -         const uint64_t period = videoout_vblank_period_ns(out->handle);
--         if (period > VIDEOOUT_HIGH_REFRESH_LIMIT_NS) {
+-         if (period == 0 || period > VIDEOOUT_HIGH_REFRESH_LIMIT_NS) {
 -            sceVideoOutConfigureOutput(out->handle, PS5_VIDEO_OUT_MODE_RESTORE, NULL, NULL, NULL);
 -            out->high_frame_rate = false;
--            fprintf(stderr,
--                    "wsi/videoout: 119.88 Hz accepted, but a vblank comes every %.3f ms; 59.94 Hz restored\n",
--                    (double)period / 1e6);
+-            if (period == 0)
+-               fprintf(stderr, "wsi/videoout: 119.88 Hz accepted, but a vblank wait failed; 59.94 Hz restored\n");
+-            else
+-               fprintf(stderr,
+-                       "wsi/videoout: 119.88 Hz accepted, but a vblank comes every %.3f ms; 59.94 Hz restored\n",
+-                       (double)period / 1e6);
 -         }
+-      } else if (supported > 0) {
+-         fprintf(stderr, "wsi/videoout: 119.88 Hz refused (%d); presenting at 59.94 Hz\n", configured);
 -      } else {
--         fprintf(stderr, "wsi/videoout: 119.88 Hz %s (%d); presenting at 59.94 Hz\n",
--                 supported > 0 ? "refused" : "not supported", configured);
+-         fprintf(stderr,
+-                 "wsi/videoout: 119.88 Hz not offered on the console's present output (%d); presenting at 59.94 Hz\n",
+-                 supported);
 -      }
 -   }
 +   videoout_configure_locked(out, true);
     return true;
  }
  
-@@ -465,6 +485,32 @@ wsi_videoout_set_flip_rate(int rate)
+@@ -432,6 +453,32 @@ wsi_videoout_set_flip_rate(int rate)
     return result;
  }
  

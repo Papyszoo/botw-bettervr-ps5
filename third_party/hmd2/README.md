@@ -71,7 +71,7 @@ tested and working on his console with the PS VR2 Sense controllers and with a D
 
 ## RADV versions
 
-photo-splat-vr links PS5_Vulkan `f410e67`'s Mesa. PS5-ECAM links PS5_Mesa `7b59ef27`, built with
+photo-splat-vr links PS5_Vulkan `f410e67`'s Mesa. PS5-ECAM links PS5_Mesa `75238ae4`, built with
 PS5_Vulkan `fde9e37`. Both are Mihawk's RADV port. The external-buffer path depends on RADV mapping
 direct memory at the same address for the CPU and the GPU, which PS5XR's code also relies on. If
 the M2 picture is garbage or black, check this difference first.

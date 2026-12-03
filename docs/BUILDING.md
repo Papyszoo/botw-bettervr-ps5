@@ -54,23 +54,25 @@ python3 tools/symbolize-crash.py dist/ps5cemu-v3.0.0.elf boot.log
 - compiler-rt's emulated TLS and CPU-model builtins
 - ProsperoEdenX, the Switch side's program (`make eden` builds it)
 
-**RADV.** `make radv` builds the driver with PS5_Vulkan's own recipe, from the pinned Mesa fork and
-the payload SDK fork, whose platform layer the PS5 winsys is built on. It then builds the same
-revision again with the port's driver patches (`patches/mesa`) that `RADV_PATCHES` names, configured
-as the recipe configures its release, and that build is the one the app links:
+**RADV.** `make radv` builds the driver with PS5_Vulkan's own recipe, from the payload SDK fork,
+whose platform layer the PS5 winsys is built on. The recipe's own Mesa build is where the patched
+build's release options, cross files and `mesa_clc` come from; the script then builds the port's
+Mesa pin (`tools/deps.json`) with the port's driver patches (`patches/mesa`) that `RADV_PATCHES`
+names, and that build is the one the app links:
 
-- `RADV_PATCHES=0006,0007,0008,0009`, the default. 0006: VideoOut's refresh rate asked for again once
+- `RADV_PATCHES=0006,0008,0009`, the default. 0006: VideoOut's refresh rate asked for again once
   the new launcher is gone. Without it, a game with **120 Hz output** stays at the launcher's
   59.94 Hz, because the driver opens VideoOut once per process and the new launcher opens it first.
-  0007: a destroyed buffer's memory is kept until the GPU has run the work already submitted with
-  it. Without it, that work can reach unmapped memory, and a GPU fault stops the whole console
-  (3.0.0's driver had this fix; the newer driver does not). 0008: submissions handed to a thread of
-  their own when the app asks (`asyncSubmit` in `ps5cemu.json`), so the AGC call no longer blocks
-  Cemu's GPU thread. 0009: how long the waits for the GPU sleep between looks, chosen by the app
-  (`gpuWaitSleepUs`), and fence status without a clock read. Neither changes anything unless the
-  app asks.
+  0008: submissions handed to a thread of their own when the app asks (`asyncSubmit` in
+  `ps5cemu.json`), so the AGC call no longer blocks Cemu's GPU thread. 0009: how long the waits for
+  the GPU sleep between looks, chosen by the app (`gpuWaitSleepUs`), and fence status without a
+  clock read. Neither changes anything unless the app asks.
+- The freed-buffer fix is no longer a patch: Mesa `f5610fe2`, in the pin, keeps a freed buffer's
+  memory and its range until the GPU has run the submissions made before the free, sparse ranges
+  and an allocation retry included. Without it, that work can reach unmapped memory, and a GPU
+  fault stops the whole console.
 - `RADV_PATCHES=0004,0006`: those patches, by number; `RADV_PATCHES=all`: the earlier experiments,
-  0001-0007, for [DRIVER-PERFORMANCE.md](DRIVER-PERFORMANCE.md)'s first A/B runs (0008 and 0009
+  0001-0006, for [DRIVER-PERFORMANCE.md](DRIVER-PERFORMANCE.md)'s first A/B runs (0008 and 0009
   replace parts of 0001-0003 and do not apply over them); `RADV_PATCHES=` (empty): the recipe's
   archive as it is.
 

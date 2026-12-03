@@ -2,26 +2,27 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Builds RADV, the PS5's Vulkan driver, in two steps:
 #
-#  1. PS5_Vulkan's own recipe (its tools/build-radv.sh release): the Mesa fork pinned in deps.json
-#     (.deps/PS5_Mesa, the revision PS5_Vulkan pins) into .deps/PS5_Vulkan/.deps/native/radv-release,
-#     with the SDK, host tools and cross files it sets up.
-#  2. The same revision with the port's driver patches (patches/mesa) that RADV_PATCHES names,
-#     configured as the recipe configures its release, into
+#  1. PS5_Vulkan's own recipe (its tools/build-radv.sh release): the Mesa revision that recipe names
+#     (.deps/PS5_Mesa) into .deps/PS5_Vulkan/.deps/native/radv-release, with the SDK, host tools and
+#     cross files it sets up. That build is the recipe's own; the app links it only with
+#     RADV_PATCHES empty.
+#  2. The port's Mesa pin (tools/deps.json, ps5-mesa), with the driver patches (patches/mesa) that
+#     RADV_PATCHES names, configured as the recipe configures its release, into
 #     .deps/PS5_Vulkan/.deps/native/radv-ps5cemu, where tools/link.sh finds it:
 #
-#       RADV_PATCHES=0006,0007,0008,0009
+#       RADV_PATCHES=0006,0008,0009
 #                               the default: 0006, VideoOut's refresh rate asked for again once the
 #                               new launcher's swapchain is gone, without which a game's 120 Hz
-#                               output stays at the launcher's 59.94 Hz; 0007, a destroyed buffer's
-#                               memory kept until the GPU is done with it (3.0.0's driver had it);
-#                               0008, submissions on a thread of their own when the app asks
-#                               (asyncSubmit); 0009, the waits for the GPU's sleep chosen by the app
-#                               (gpuWaitSleepUs), and fence status without the clock. 0008 and 0009
-#                               replace parts of 0001-0003 and do not apply over them; 0005 builds
-#                               only on 0001-0004 (it uses their submission path)
+#                               output stays at the launcher's 59.94 Hz; 0008, submissions on a
+#                               thread of their own when the app asks (asyncSubmit); 0009, the waits
+#                               for the GPU's sleep chosen by the app (gpuWaitSleepUs), and fence
+#                               status without the clock. 0008 and 0009 replace parts of 0001-0003
+#                               and do not apply over them; 0005 builds only on 0001-0004 (it uses
+#                               their submission path). 0007 is upstream now (f5610fe2: a freed
+#                               buffer's memory kept until the GPU has run what was submitted)
 #       RADV_PATCHES=0004,0006  those patches, by number, applied in order
-#       RADV_PATCHES=all        the earlier experiments, 0001-0007 (docs/DRIVER-PERFORMANCE.md)
-#       RADV_PATCHES=           none: the recipe's archive as it is
+#       RADV_PATCHES=all        the experiments, 0001-0006 (docs/DRIVER-PERFORMANCE.md)
+#       RADV_PATCHES=           none: the recipe's archive as it is, at the recipe's own revision
 #
 # The patched tree is made in a temporary index of the fork's repository and exported with git
 # archive, as the recipe exports its revision: the fork's working tree and branches are not touched.
@@ -57,16 +58,23 @@ mkdir -p "$vulkan/.deps/native/zlib"
 rm -f "$vulkan/.deps/native/zlib/zlib-1.3.2.tar.gz"
 cp "$zlib_archive" "$vulkan/.deps/native/zlib/zlib-1.3.2.tar.gz"
 bash "$vulkan/tools/setup-native-dependencies.sh"
+# The recipe builds the Mesa revision its own script names, not this repository's pin: a fresh checkout
+# has the pin only, so fetch the recipe's revision beside it as well.
+recipe_revision=$(sed -n 's/^mesa_revision=//p' "$vulkan/tools/build-radv.sh")
+[[ $recipe_revision =~ ^[0-9a-f]{40}$ ]] || { echo "cannot read the Mesa revision from $vulkan/tools/build-radv.sh" >&2; exit 2; }
+git -C "$PS5_MESA_FORK" cat-file -e "$recipe_revision^{commit}" 2>/dev/null ||
+    git -C "$PS5_MESA_FORK" fetch -q --depth 1 origin "$recipe_revision" ||
+    { echo "the Mesa fork at $PS5_MESA_FORK cannot fetch the recipe's Mesa $recipe_revision" >&2; exit 2; }
 bash "$vulkan/tools/build-radv.sh" release
 recipe=$vulkan/.deps/native/radv-release
 install=$PS5CEMU_RADV
 work=$vulkan/.deps/work
 
 # the patches asked for, in order
-wanted=${RADV_PATCHES-0006,0007,0008,0009}
+wanted=${RADV_PATCHES-0006,0008,0009}
 patches=()
 if [[ $wanted == all ]]; then
-    patches=("$PS5CEMU_ROOT"/patches/mesa/000[1-7]-*.patch)
+    patches=("$PS5CEMU_ROOT"/patches/mesa/000[1-6]-*.patch)
 else
     for number in ${wanted//,/ }; do
         matches=("$PS5CEMU_ROOT"/patches/mesa/"$number"-*.patch)
@@ -88,8 +96,15 @@ if ((${#patches[@]} == 0)); then
     exit 0
 fi
 
-mesa_revision=$(sed -n 's/^mesa_revision=//p' "$vulkan/tools/build-radv.sh")
-[[ $mesa_revision =~ ^[0-9a-f]{40}$ ]] || { echo "cannot read the Mesa revision from $vulkan/tools/build-radv.sh" >&2; exit 2; }
+# The port's own pin, not the recipe's: PS5_Vulkan's recipe names the Mesa revision it was written
+# for, and moving the driver here does not move PS5_Vulkan.
+mesa_revision=$(python3 -c 'import json,sys; print(next(i["commit"] for i in json.load(open(sys.argv[1]))["items"] if i["name"] == "ps5-mesa"))' "$PS5CEMU_ROOT/tools/deps.json")
+[[ $mesa_revision =~ ^[0-9a-f]{40}$ ]] || { echo "cannot read the ps5-mesa pin from tools/deps.json" >&2; exit 2; }
+# deps.py fetch leaves an existing checkout where it is: fetch the pin beside the recipe's revision
+# when a checkout made before the pin moved holds only that one (the checkout itself is not moved)
+git -C "$PS5_MESA_FORK" cat-file -e "$mesa_revision^{commit}" 2>/dev/null ||
+    git -C "$PS5_MESA_FORK" fetch -q --depth 1 origin "$mesa_revision" ||
+    { echo "the Mesa fork at $PS5_MESA_FORK cannot fetch ps5-mesa $mesa_revision" >&2; exit 2; }
 names=$(printf '%s\n' "${patches[@]##*/}")
 
 # the patched tree, as an object in the fork's repository

@@ -32,9 +32,18 @@ the console keyboard is 77, the tutorial shrine 78 and the cutscene height 79.
 - **zlib stays 1.3.2/1.3.1.** A 1.4 update is planned in the deps report: the app's zlib is RADV's Mesa
   wrap (1.3.1) and the host tools' is the boilerplate's hardcoded 1.3.2; neither moves with
   `tools/deps.json` alone.
+- **PS5_Mesa.** The driver pin moves from `7b59ef27` to `75238ae4` (26 commits): the memory set
+  `53cc83ff`, `249fe49d` and `f5610fe2` backs a large buffer with several direct-memory ranges and
+  keeps a freed buffer's memory and range until the GPU has run what was submitted, sparse ranges
+  and an allocation retry included; `47e9eb61` counts 119.88 Hz only where the output offers the
+  mode and the configure returns 0. `patches/mesa` 0006 is rebased onto `47e9eb61`; 0007 is dropped
+  because `f5610fe2`, in the pin, waits the same way before releasing a freed buffer's memory.
+  The default patch set is now 0006, 0008 and 0009; PS5_Vulkan's pin is unchanged.
 
 **Checks.** The patch check applies all 54 BetterVR patches from the 1.0.2 pin and all 71 Cemu patches
-from `6db0f53a` with `git am` in clean worktrees. `python3 -B tools/lang.py check` passes, and the
+from `6db0f53a` with `git am` in clean worktrees; the Mesa patch check applies the default set
+(0006, 0008, 0009) and the experiment set (0001-0006) to `75238ae4` in a temporary index.
+`python3 -B tools/lang.py check` passes, and the
 changed libnfs and libsmb2 files compile with clang 18 against their `ps5/config.h`. The Tests
 workflow's netfs and archive tests are the host run for the libraries; the BetterVR build is the
 compile check. Built, untested on console.
@@ -51,7 +60,12 @@ compile check. Built, untested on console.
    any new crash or stall and whether the frame rate drifts.
 4. **Network share and archive, if used.** Launch one game from the SMB or NFS share and one from a
    `.zip`, and open an update or DLC once: these are the library paths this build changes.
-5. **Send.** The build, the firmware, what each step did, and from `/data/ps5cemu/logs/boot.log` the
+5. **120 Hz on a display the console drives at 1080p.** With "120 Hz output" on, start the app and
+   then a game on a display the console drives at 1080p: the display must stay at 59.94 Hz, the boot
+   log must say `VideoOut configured again for the next surface: 59.94 Hz (120 Hz output is on, but
+   the display or VideoOut refused it)`, and its `wsi/videoout:` line must say the 119.88 Hz mode is
+   not offered there. On a 1440p display that takes 120 Hz, the same lines must say 119.88 Hz.
+6. **Send.** The build, the firmware, what each step did, and from `/data/ps5cemu/logs/boot.log` the
    lines from a crash or a long frame (`[crash]`, `[vulkan]`, `[gpu]`) if there are any; if nothing went
    wrong, say so.
 
