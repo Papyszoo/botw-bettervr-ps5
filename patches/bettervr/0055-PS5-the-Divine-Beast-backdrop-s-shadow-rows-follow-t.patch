@@ -34,12 +34,12 @@ lock is added.
 ---
  .../patch_RND_StereoReplay.asm                |  44 ++++++-
  .../BreathOfTheWild_BetterVR/src/shared.h     |  16 +++
- src/game/botw/camera/stereo_view.cpp          | 116 +++++++++++++++++-
+ src/game/botw/camera/stereo_view.cpp          | 117 +++++++++++++++++-
  src/game/botw/pack_shared_memory.h            |  15 +++
  src/rendering/imgui_menus.cpp                 |   3 +
  src/utils/mod_settings.cpp                    |   2 +
  src/utils/mod_settings.h                      |   3 +
- 7 files changed, 197 insertions(+), 2 deletions(-)
+ 7 files changed, 198 insertions(+), 2 deletions(-)
 
 diff --git a/resources/BreathOfTheWild_BetterVR/patch_RND_StereoReplay.asm b/resources/BreathOfTheWild_BetterVR/patch_RND_StereoReplay.asm
 index 00c6e24..c26ad91 100644
@@ -141,7 +141,7 @@ index 3c9e835..ca75c2a 100644
  
  // has to match PackHostEvent in pack_shared_memory.h
 diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
-index 7e21922..57b4007 100644
+index 7e21922..f7c5734 100644
 --- a/src/game/botw/camera/stereo_view.cpp
 +++ b/src/game/botw/camera/stereo_view.cpp
 @@ -130,6 +130,8 @@ static std::atomic<float> s_backgroundPoseLagFramesMax{ 0.0f };
@@ -179,7 +179,15 @@ index 7e21922..57b4007 100644
  }
  
  static void ClearBackgroundCamera() {
-@@ -1186,10 +1193,11 @@ static std::string BackgroundDebugSummary() {
+@@ -832,6 +839,7 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+             record.loggedShadowProbe = false;
+             record.loggedWriteSkip = false;
+             record.entryStartNs = record.recordedAtNs;
++            s_backdropShadowRowsLogged.store(false, std::memory_order_relaxed);
+             s_backgroundConfirmedBlockIndex.store(0, std::memory_order_relaxed);
+             s_backgroundLastGamePitch.store(0.0f, std::memory_order_relaxed);
+             s_backgroundLastHeadPitch.store(0.0f, std::memory_order_relaxed);
+@@ -1186,10 +1194,11 @@ static std::string BackgroundDebugSummary() {
      const std::string near = settings.backdropNearOverride.load() > 0.0f
          ? fmt::format("{:.2f}", settings.backdropNearOverride.load())
          : std::string("game");
@@ -192,7 +200,7 @@ index 7e21922..57b4007 100644
          settings.backdropDepthPush.load(), near,
          settings.backdropPitchFollow.load(), settings.backdropPitchOffset.load(), settings.backdropYawFollow.load(),
          settings.backdropRollFollow.load(),
-@@ -1297,6 +1305,109 @@ static float ApplyBackgroundDebugToProjection(BEMatrix44& proj, const Background
+@@ -1297,6 +1306,109 @@ static float ApplyBackgroundDebugToProjection(BEMatrix44& proj, const Background
      return nearZ;
  }
  
@@ -302,7 +310,7 @@ index 7e21922..57b4007 100644
  // the replay's per-view recalc, redirected to the background pass's block: the host finds the block whose slot 0 is
  // the background camera's view (a view this hook wrote is proof enough, because it only ever writes the block it
  // found), swaps the eye's shared matrices for the background view and that eye's projection, and recalcBackgroundGpuView
-@@ -1456,6 +1567,8 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
+@@ -1456,6 +1568,8 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
              s_backgroundGpuViewState.mainFovy = mainFovy;
              s_backgroundGpuViewState.mainAspect = mainAspect;
              s_backgroundGpuViewState.mainStuff5 = mainStuff5;
@@ -311,7 +319,7 @@ index 7e21922..57b4007 100644
  
              // the shared view is what both eyes see unless Eye Separation moved them apart. Latest uses the view
              // rebuilt from the scene's own latch above; Game camera uses the one the record wrote, one latch older.
-@@ -1771,6 +1884,7 @@ void StereoView::RegisterHooks() {
+@@ -1771,6 +1885,7 @@ void StereoView::RegisterHooks() {
      CemuHost::RegisterHook("hook_ModifyProjectionUsingCamera", &hook_ModifyProjectionUsingCamera);
      CemuHost::RegisterHook("hook_ProbeBackgroundShadowContext", &hook_ProbeBackgroundShadowContext);
      CemuHost::RegisterHook("hook_PrepareBackgroundGpuView", &hook_PrepareBackgroundGpuView);

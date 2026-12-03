@@ -14,20 +14,20 @@ own XR latch; the shadows are not.
 
 **The cause.** The game writes `DepthShadowProj` (slot 17 of the per-view block: four cascades of `view space ->
 shadow UV`) in `calcGPUDrawBackGround`, a `gsys::ModelSceneGI` pass, from the camera the block is built with. That
-camera is the one the record hook wrote at the stage post-calc (`stereo_view.cpp:960`), so the rows are fitted to
+camera is the one the record hook wrote at the stage post-calc (`stereo_view.cpp:961`), so the rows are fitted to
 the record latch while block 22's view is rebuilt at the replay from the scene's latch
-(`hook_PrepareBackgroundGpuView`, `stereo_view.cpp:1480-1499`). The head moves between the two latches, so the
+(`hook_PrepareBackgroundGpuView`, `stereo_view.cpp:1481-1500`). The head moves between the two latches, so the
 shadow lookup trails the mountains by that difference and settles when the head stops. The main eye's own rows are
 the ones the pack rewrites per eye (`recalcShadowUniforms`), and patch 0053 empties that list for the background
 recalc, so the background recalc never wrote the background block's rows; they stayed on the record pose.
 
-**The fix.** `hook_PrepareBackdropShadowRows` (`stereo_view.cpp:1330-1406`) reads the background block's slot 17 rows the game
-wrote (`[shaderCtx+4]` entry, descriptor table and type, as `ReadUniformBlockView` reads slot 0), matches the
-captured slot-17 entries whose row addresses lie in that block's rows (the `ShadowMat4Entry` list `s_shadowMats`),
-and retimes each matrix to the view the block is drawn with: `S' = S * V_record * inv(V_live)`, the same
-`shadowPV * inv(view)` adaptation `recalcShadowUniforms` writes for the main eye. Only block 22's rows are written;
-the interior's, the environment block's and the shadow pre-pass's rows are untouched, so no other draw changes. The
-rows go into a codecave table after the timeline memory (`shared.h`, `pack_shared_memory.h`) and
+**The fix.** `hook_PrepareBackdropShadowRows` (`stereo_view.cpp:1334-1410`) reads the background block's slot 17
+rows the game wrote (`[shaderCtx+4]` entry, descriptor table and type, as `ReadUniformBlockView` reads slot 0),
+matches the captured slot-17 entries whose row addresses lie in that block's rows (the `ShadowMat4Entry` list
+`s_shadowMats`), and retimes each matrix to the view the block is drawn with: `S' = S * V_record * inv(V_live)`,
+the same `shadowPV * inv(view)` adaptation `recalcShadowUniforms` writes for the main eye. Only block 22's rows are
+written; the interior's, the environment block's and the shadow pre-pass's rows are untouched, so no other draw
+changes. The rows go into a codecave table after the timeline memory (`shared.h`, `pack_shared_memory.h`) and
 `emit_backdropShadowRows` (`patch_RND_StereoReplay.asm`) writes them with the same ordered little-endian packets
 `gpuWriteWordsLE` builds, after the main recalc's write so the background block's rows are this frame's. The right
 eye's emit runs inside the existing `gpuWriteSetRightView` bracket, so the slot keeps per-eye variants as slots 0-7
@@ -40,7 +40,7 @@ block 22's slot 17`, which is the one case where this fix cannot be the visible 
 default, this fix) and Main view (the previous build, the game's recorded rows). It has its own reset, is part of
 Reset All Backdrop Values, is saved as `DivineBeastBackdropShadowFrame`, counts in `IsBackdropDebugDefault`, and the
 five-second summary's `debug:` suffix prints `shadows backdrop` or `shadows main` (`mod_settings.h:703`;
-`mod_settings.cpp:18,30`; `imgui_menus.cpp:1702`; `stereo_view.cpp:1196`).
+`mod_settings.cpp:18,30`; `imgui_menus.cpp:1702`; `stereo_view.cpp:1197`).
 
 **Test request 93 (Divine Beast backdrop shadows, 13.60 console).** Install the `BotW-VR-v...zip` from the green
 "BetterVR build" run on this head; VR on, first person, every backdrop row at its default (Head pose Latest,
@@ -67,7 +67,7 @@ both draws share. Step 3 is the check that only the background pass changed. The
 matrices' values, only that the row is on, so the picture decides.
 
 **Checks.** The patch check applies all 55 patches from the 1.0.2 pin with `git am` in a clean worktree, and the
-resulting tree is the one they were made from. `tools/tests/test-bettervr-triggers.sh`,
+resulting tree is `4369ac4`. `tools/tests/test-bettervr-triggers.sh`,
 `tools/tests/test-bettervr-nids.py` and `python3 -B tools/lang.py check` pass. No host test compiles BetterVR, so
 the "BetterVR build" run is the compile check. Built, untested on console.
 
