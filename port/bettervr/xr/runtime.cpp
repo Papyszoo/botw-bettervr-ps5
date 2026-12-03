@@ -20,9 +20,10 @@
 //                      COLOR_ATTACHMENT_OPTIMAL, as the spec has the application leave it.
 //   frames             xrWaitFrame is hmd2::wait_slot + begin_frame (Hmd2's pacing, 60 frames a
 //                      second, each shown for two of its 120 Hz refreshes). xrEndFrame composes the
-//                      projection layer and the HUD quad into the frame's eye buffer in one compute
-//                      pass (shaders/compose.comp), on the binding's queue, waits for it, and submits
-//                      it with the head pose the submitted views were rendered from; with asyncCompose
+//                      projection layer and the HUD quad into the frame's eye buffer: above 1x a
+//                      linear blit and the copy engine scale each eye, and the compute pass
+//                      (shaders/compose.comp) blends the HUD's box, on the binding's queue, waits for
+//                      it, and submits it with the head pose the submitted views were rendered from; with asyncCompose
 //                      (the default; bettervr.json can turn it off) the frame pump's next xrWaitFrame
 //                      does the wait and the submit, and Cemu's GPU thread goes on to the next frame.
 //                      A mono/cutscene frame (no stereo render: a rune or map screen, a cutscene) is
@@ -396,6 +397,14 @@ struct XrSession_T
 	VkDeviceMemory eyeMemory[kEyeBuffers] = {};
 	void* eyeMapped[kEyeBuffers] = {};
 
+	// above 1x, the fast compose's eye-sized images: each eye is scaled into one by a blit, the copy
+	// engine fills the buffer from them, and the shader only blends the HUD's box (see xrEndFrame)
+	VkImage fastEyes[2] = {};
+	VkDeviceMemory fastEyeMemory[2] = {};
+	VkImageView fastEyeViews[2] = {};
+	VkFormat fastEyeFormats[2] = {};
+	bool fastEyesLogged = false;
+
 	VkImage dummy = VK_NULL_HANDLE;
 	VkDeviceMemory dummyMemory = VK_NULL_HANDLE;
 	VkImageView dummyView = VK_NULL_HANDLE;
@@ -442,6 +451,8 @@ struct XrSession_T
 	uint64_t monoOnQuad = 0, planeQuads = 0; // frames whose mono picture rode the HUD quad, frames whose quad was drawn as a plane
 	// the 1x compose's eye copy has said so once (see xrEndFrame's copy path)
 	bool eyeCopyLogged = false;
+	// the compose path of the frames in the [draws] window: 1x copy, above 1x scaled blit, full shader
+	uint64_t copyComposeFrames = 0, blitComposeFrames = 0, shaderComposeFrames = 0;
 	// frames Hmd2's TV mirror took, and frames it was asked for but did not take
 	uint64_t tvShown = 0, tvSkipped = 0;
 	// the 5 s [draws] line: when its window began, xrEndFrame's own time and the compose fence waits
@@ -564,6 +575,10 @@ namespace
 		// bettervr.json's "asyncCompose": the frame pump's xrWaitFrame, not xrEndFrame on Cemu's GPU thread, waits for a
 		// frame's compose and submits it to Hmd2 (FinishCompose); on by default, "asyncCompose": 0 turns it off
 		bool asyncCompose = true;
+		// bettervr.json's "fastCompose": above 1x, scale each eye with one linear blit and fill hmd2's
+		// buffer with the copy engine, the shader blending only the HUD's box; on by default,
+		// "fastCompose": 0 keeps the full-frame shader (the A/B)
+		bool fastCompose = true;
 		std::condition_variable composeIdle; // signalled when a FinishCompose's fence wait ends
 		bool tv = true; // bettervr.json's "tv": 0 keeps the TV dark while VR runs
 		// bettervr.json's "profile": one [frame] line every 10 s, splitting the GPU thread's swap, the
@@ -1422,7 +1437,18 @@ namespace
 #if defined(__PROSPERO__)
 		const double frames = (double)session->drawLogFrames;
 		const double recordMs = (double)g_ps5RecordNs.exchange(0, std::memory_order_relaxed) / 1e6 / frames;
-		Log("[draws] per frame: multiview %.1f, replay %.1f, total %.1f | record %.2f ms | replay %.2f ms | compose %.2f ms | xr end %.2f ms (over %llu frames, %.1f s)"
+		// which compose path this window's frames took: the 1x copy, the above-1x scaled blit, or the
+		// full shader (a mixed window can only be a resolution preset changing inside it)
+		const char* composePath = "none";
+		if (session->copyComposeFrames && !session->blitComposeFrames && !session->shaderComposeFrames)
+			composePath = "1x copy";
+		else if (session->blitComposeFrames && !session->copyComposeFrames && !session->shaderComposeFrames)
+			composePath = "scaled blit";
+		else if (session->shaderComposeFrames && !session->copyComposeFrames && !session->blitComposeFrames)
+			composePath = "full shader";
+		else if (session->copyComposeFrames || session->blitComposeFrames || session->shaderComposeFrames)
+			composePath = "mixed";
+		Log("[draws] per frame: multiview %.1f, replay %.1f, total %.1f | record %.2f ms | replay %.2f ms | compose %.2f ms (%s) | xr end %.2f ms (over %llu frames, %.1f s)"
 			" | sequences %.1f, index lists %.1f (%.0f KB), sets made %.2f, pipelines made %.2f"
 			" | kept index lists used again %.1f, changed %.1f (%.0f KB held)"
 			" | texture units reused %.1f | render passes begun %.1f, submits %.1f",
@@ -1430,7 +1456,7 @@ namespace
 			(double)g_ps5DrawsReplay.exchange(0, std::memory_order_relaxed) / frames,
 			(double)g_ps5DrawsTotal.exchange(0, std::memory_order_relaxed) / frames, recordMs,
 			(double)g_ps5ReplayNs.exchange(0, std::memory_order_relaxed) / 1e6 / frames,
-			(double)session->drawLogFenceUs / 1000.0 / frames, (double)session->drawLogEndUs / 1000.0 / frames,
+			(double)session->drawLogFenceUs / 1000.0 / frames, composePath, (double)session->drawLogEndUs / 1000.0 / frames,
 			(unsigned long long)session->drawLogFrames, (double)(now - session->drawLogAt) / 1e6,
 			(double)g_ps5DrawSequences.exchange(0, std::memory_order_relaxed) / frames,
 			(double)g_ps5IndexDecodes.exchange(0, std::memory_order_relaxed) / frames,
@@ -1459,6 +1485,7 @@ namespace
 		session->drawLogFrames = 0;
 		session->drawLogEndUs = 0;
 		session->drawLogFenceUs = 0;
+		session->copyComposeFrames = session->blitComposeFrames = session->shaderComposeFrames = 0;
 	}
 
 	void ImageBarrier(VkCommandBuffer commands, VkImage image, VkImageAspectFlags aspect, VkImageLayout from, VkImageLayout to,
@@ -1517,6 +1544,77 @@ namespace
 			result = vk.vkCreateImageView(session->device, &viewInfo, nullptr, view);
 			if (result != VK_SUCCESS)
 				return Fail("vkCreateImageView", result);
+		}
+		return true;
+	}
+
+	void DestroyFastEyes(XrSession_T* session)
+	{
+		for (int eye = 0; eye < 2; eye++)
+		{
+			if (session->fastEyeViews[eye])
+				vk.vkDestroyImageView(session->device, session->fastEyeViews[eye], nullptr);
+			if (session->fastEyes[eye])
+				vk.vkDestroyImage(session->device, session->fastEyes[eye], nullptr);
+			if (session->fastEyeMemory[eye])
+				vk.vkFreeMemory(session->device, session->fastEyeMemory[eye], nullptr);
+			session->fastEyeViews[eye] = VK_NULL_HANDLE;
+			session->fastEyes[eye] = VK_NULL_HANDLE;
+			session->fastEyeMemory[eye] = VK_NULL_HANDLE;
+			session->fastEyeFormats[eye] = VK_FORMAT_UNDEFINED;
+		}
+	}
+
+	// The fast compose's two eye-sized images, one per eye: each is the eye buffer's half, so the copy
+	// engine fills the buffer from them as it does at 1x. A different swapchain format rebuilds them;
+	// the size does not change with the VR Resolution preset, only the source does.
+	bool EnsureFastEyes(XrSession_T* session, VkFormat format0, VkFormat format1)
+	{
+		if (session->fastEyes[0] && session->fastEyes[1] && session->fastEyeFormats[0] == format0 && session->fastEyeFormats[1] == format1)
+			return true;
+		DestroyFastEyes(session);
+		const VkFormat formats[2] = {format0, format1};
+		for (int eye = 0; eye < 2; eye++)
+		{
+			VkFormatProperties properties{};
+			vk.vkGetPhysicalDeviceFormatProperties(session->physical, formats[eye], &properties);
+			const VkFormatFeatureFlags needed = VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+			if ((properties.optimalTilingFeatures & needed) != needed)
+			{
+				static bool logged = false;
+				if (!logged)
+					Log("the eye format %d has no linear blit: the above-1x compose keeps the full shader", (int)formats[eye]);
+				logged = true;
+				return false;
+			}
+			// the sRGB image is sampled through a UNORM view, as the swapchain's eye images are: the
+			// shader's HUD box blends the bytes as written, not a decoded and re-encoded copy
+			if (!MakeImage(session, kEyeWidth, kEyeHeight, formats[eye],
+					VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, session->fastEyes[eye],
+					session->fastEyeMemory[eye], nullptr))
+			{
+				DestroyFastEyes(session);
+				return false;
+			}
+			VkImageViewCreateInfo viewInfo{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+			viewInfo.image = session->fastEyes[eye];
+			viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
+			viewInfo.format = formats[eye] == VK_FORMAT_R8G8B8A8_SRGB ? VK_FORMAT_R8G8B8A8_UNORM : formats[eye];
+			viewInfo.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+			const VkResult created = vk.vkCreateImageView(session->device, &viewInfo, nullptr, &session->fastEyeViews[eye]);
+			if (created != VK_SUCCESS)
+			{
+				Fail("vkCreateImageView (fast compose)", created);
+				DestroyFastEyes(session);
+				return false;
+			}
+			session->fastEyeFormats[eye] = formats[eye];
+		}
+		if (!session->fastEyesLogged)
+		{
+			session->fastEyesLogged = true;
+			Log("the above-1x compose scales each eye with one linear blit into a %ux%u image, then copies it into hmd2's buffer; the shader blends the HUD's box (bettervr.json's fastCompose)",
+				kEyeWidth, kEyeHeight);
 		}
 		return true;
 	}
@@ -1769,6 +1867,7 @@ namespace
 			vk.vkDestroyImage(device, session->dummy, nullptr);
 		if (session->dummyMemory)
 			vk.vkFreeMemory(device, session->dummyMemory, nullptr);
+		DestroyFastEyes(session);
 		DestroyHudMips(session);
 		if (session->sampler)
 			vk.vkDestroySampler(device, session->sampler, nullptr);
@@ -2449,6 +2548,10 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateSession(XrInstance, const XrSessionCreate
 	Log("compose wait: %s (bettervr.json's asyncCompose)",
 		s.asyncCompose ? "on the frame pump's xrWaitFrame, which submits the frame to Hmd2; Cemu's GPU thread goes on to the next frame"
 					   : "in xrEndFrame on Cemu's GPU thread, which submits the frame to Hmd2 (\"asyncCompose\": 0)");
+	s.fastCompose = BetterVR_PS5_Setting("fastCompose", 1.0f) != 0.0f;
+	Log("compose above 1x: %s (bettervr.json's fastCompose)",
+		s.fastCompose ? "a scaled blit and copy into hmd2's buffer, with the HUD's box in the shader"
+					   : "the full-frame shader (\"fastCompose\": 0)");
 	s.profile = BetterVR_PS5_Profile();
 	if (s.profile)
 	{
@@ -3417,10 +3520,45 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInf
 			&& (swapchain->format == VK_FORMAT_R8G8B8A8_SRGB || swapchain->format == VK_FORMAT_R8G8B8A8_UNORM)
 			&& source[0] == 0.0f && source[1] == 0.0f && source[2] == 1.0f && source[3] == 1.0f;
 	}
+	// Above 1x the eye image is larger than the eye buffer's half, and 0.8.0 scaled it with the full
+	// compute shader, four taps for every one of the 8.1 M output pixels: 8-9 ms against the 1x copy
+	// path's 4.4-4.6. One linear blit per eye into an eye-sized image has the fixed-function sampler
+	// do that scale, the copy engine fills the buffer from it as at 1x, and the shader only blends
+	// the HUD's box. The four-tap box stays for 1.5x and above (one bilinear tap would alias there),
+	// for a mono picture and for a source rect that is not the whole image.
+	bool fastCompose = false;
+	if (s.fastCompose && !eyeCopy && (params.flags & 3u) == 3u && !(params.flags & 16u) && eyeImages[0] && eyeImages[1]
+		&& eyeImages[0] != eyeImages[1] && (!hudImage || (hudImage != eyeImages[0] && hudImage != eyeImages[1])))
+	{
+		fastCompose = true;
+		for (int eye = 0; eye < 2 && fastCompose; eye++)
+		{
+			const XrSwapchain_T* swapchain = eyeSwapchains[eye];
+			const float* source = params.source[eye];
+			fastCompose = swapchain && (swapchain->format == VK_FORMAT_R8G8B8A8_SRGB || swapchain->format == VK_FORMAT_R8G8B8A8_UNORM)
+				&& source[0] == 0.0f && source[1] == 0.0f && source[2] == 1.0f && source[3] == 1.0f
+				&& (swapchain->width > kEyeWidth || swapchain->height > kEyeHeight)
+				&& swapchain->width <= kEyeWidth * 5 / 4 && swapchain->height <= kEyeHeight * 5 / 4;
+		}
+		if (fastCompose && !EnsureFastEyes(session, eyeSwapchains[0]->format, eyeSwapchains[1]->format))
+			fastCompose = false;
+		if (fastCompose)
+		{
+			eyeViews[0] = session->fastEyeViews[0];
+			eyeViews[1] = session->fastEyeViews[1];
+		}
+	}
+	const bool composeCopy = eyeCopy || fastCompose;
+	if (eyeCopy)
+		session->copyComposeFrames++;
+	else if (fastCompose)
+		session->blitComposeFrames++;
+	else
+		session->shaderComposeFrames++;
 	// the HUD's own pixels, the only ones a dispatch has to touch over a copied frame
 	int32_t hudBox[2][4] = {};
 	int32_t hudPixels[2] = {};
-	if (eyeCopy && (params.flags & 4u))
+	if (composeCopy && (params.flags & 4u))
 		for (int eye = 0; eye < 2; eye++)
 			if (QuadBox(params.quad[eye], (int32_t)kEyeWidth, (int32_t)kEyeHeight, hudBox[eye]))
 				hudPixels[eye] = (hudBox[eye][2] - hudBox[eye][0]) * (hudBox[eye][3] - hudBox[eye][1]);
@@ -3467,8 +3605,8 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInf
 		sampledEyes[1] = VK_NULL_HANDLE;
 	// where the eye images are taken before the shader reads them and where they are when it is done:
 	// the copy path takes them through TRANSFER_SRC, the copy engine's own layout
-	const VkImageLayout eyeStart = eyeCopy ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-	const VkImageLayout eyeEnd = eyeCopy && !hudDispatch ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+	const VkImageLayout eyeStart = composeCopy ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+	const VkImageLayout eyeEnd = composeCopy && !(eyeCopy && hudDispatch) ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 	const bool ok = SubmitCompose(session, [&](VkCommandBuffer commands) {
 		for (VkImage image : sampledEyes)
 			if (image)
@@ -3477,8 +3615,32 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInf
 					eyeStart == VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL ? VK_ACCESS_TRANSFER_READ_BIT : VK_ACCESS_SHADER_READ_BIT,
 					VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
 					eyeStart == VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL ? VK_PIPELINE_STAGE_TRANSFER_BIT : VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
-		if (eyeCopy)
+		if (fastCompose)
+			for (int eye = 0; eye < 2; eye++)
+				ImageBarrier(commands, session->fastEyes[eye], VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
+					VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+					VK_PIPELINE_STAGE_TRANSFER_BIT);
+		if (composeCopy)
 		{
+			if (fastCompose)
+			{
+				// the source is the whole eye image (the rect check above), scaled down by the sampler
+				for (int eye = 0; eye < 2; eye++)
+				{
+					VkImageBlit blit{};
+					blit.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+					blit.srcOffsets[1] = {(int32_t)eyeSwapchains[eye]->width, (int32_t)eyeSwapchains[eye]->height, 1};
+					blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+					blit.dstOffsets[1] = {(int32_t)kEyeWidth, (int32_t)kEyeHeight, 1};
+					vk.vkCmdBlitImage(commands, eyeImages[eye], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, session->fastEyes[eye],
+						VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
+				}
+				for (int eye = 0; eye < 2; eye++)
+					ImageBarrier(commands, session->fastEyes[eye], VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+						VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT,
+						VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+			}
+			const VkImage* composed = fastCompose ? session->fastEyes : eyeImages;
 			// the buffer's rows are the side-by-side image's own; each eye's copy fills half of every row
 			for (int eye = 0; eye < 2; eye++)
 			{
@@ -3487,7 +3649,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInf
 				copy.bufferRowLength = 2 * kEyeWidth;
 				copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
 				copy.imageExtent = {kEyeWidth, kEyeHeight, 1};
-				vk.vkCmdCopyImageToBuffer(commands, eyeImages[eye], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, session->eyeBuffers[index], 1, &copy);
+				vk.vkCmdCopyImageToBuffer(commands, composed[eye], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, session->eyeBuffers[index], 1, &copy);
 			}
 			if (hudDispatch)
 			{
@@ -3501,11 +3663,10 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInf
 				copied.size = VK_WHOLE_SIZE;
 				vk.vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 1, &copied,
 					0, nullptr);
-				for (VkImage image : sampledEyes)
-					if (image)
-						ImageBarrier(commands, image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-							VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_SHADER_READ_BIT,
-							VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+				for (int eye = 0; eye < 2; eye++)
+					ImageBarrier(commands, composed[eye], VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+						VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_SHADER_READ_BIT,
+						VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
 			}
 		}
 		if (hudImage && hudMips)
@@ -3545,7 +3706,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInf
 				VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
 		vk.vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_COMPUTE, session->pipeline);
 		vk.vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_COMPUTE, session->pipelineLayout, 0, 1, &session->set, 0, nullptr);
-		if (!eyeCopy)
+		if (!composeCopy)
 		{
 			vk.vkCmdPushConstants(commands, session->pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(params), &params);
 			vk.vkCmdDispatch(commands, (2 * kEyeWidth + 7) / 8, (kEyeHeight + 7) / 8, 1);
@@ -3576,12 +3737,12 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInf
 		// half: Hmd2 samples the buffer on the GPU, nothing on the host reads it, and the host-read
 		// access only asks the barrier for a write-back to a reader that is not there)
 		VkBufferMemoryBarrier toHmd2{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
-		toHmd2.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT | (eyeCopy ? VK_ACCESS_TRANSFER_WRITE_BIT : 0);
+		toHmd2.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT | (composeCopy ? VK_ACCESS_TRANSFER_WRITE_BIT : 0);
 		toHmd2.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT;
 		toHmd2.srcQueueFamilyIndex = toHmd2.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 		toHmd2.buffer = session->eyeBuffers[index];
 		toHmd2.size = VK_WHOLE_SIZE;
-		vk.vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | (eyeCopy ? VK_PIPELINE_STAGE_TRANSFER_BIT : 0),
+		vk.vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | (composeCopy ? VK_PIPELINE_STAGE_TRANSFER_BIT : 0),
 			VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 1, &toHmd2, 0, nullptr);
 	});
 	if (!ok)

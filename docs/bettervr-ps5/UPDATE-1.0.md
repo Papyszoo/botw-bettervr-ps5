@@ -899,12 +899,23 @@ v06's, unchanged; 0055 is the only Cemu patch added. `VERSION` stays 0.5.0.
   eye's own 1984x2048 with its whole rect, so `xrEndFrame` copies both halves into Hmd2's side-by-side eye buffer
   (`vkCmdCopyImageToBuffer`; the buffer's rows are already 3968 pixels wide) and dispatches the compute shader only
   over the HUD quad's box in each eye: the eye rect clipped by the quad's homography, a pixel or two wider than what
-  the shader blends. A higher VR Resolution, the mono picture on the quad and an image that is not R8G8B8A8 keep the
-  full dispatch. The 3D present writes the eye pictures opaque (patch bettervr 0023), so the copied bytes, alpha
-  included, are the ones the shader wrote before; the flat screen's picture keeps its source alpha, since that quad
-  blends by it. The shader takes the dispatch's first output pixel in its push constants (`origin`, 128 bytes now),
-  so the box blends exactly as the full frame did. One `[vr-xr] the 1x compose copies each eye into hmd2's buffer and
-  dispatches only the HUD's box (N and N pixels this frame)` line says when the path first runs.
+  the shader blends. A VR Resolution above 1.25x, the mono picture on the quad and an image that is not R8G8B8A8 keep
+  the full dispatch; 1.25x takes the blit path below. The 3D present writes the eye pictures opaque (patch bettervr
+  0023), so the copied bytes, alpha included, are the ones the shader wrote before; the flat screen's picture keeps
+  its source alpha, since that quad blends by it. The shader takes the dispatch's first output pixel in its push
+  constants (`origin`, 128 bytes now), so the box blends exactly as the full frame did. One `[vr-xr] the 1x compose
+  copies each eye into hmd2's buffer and dispatches only the HUD's box (N and N pixels this frame)` line says when the
+  path first runs.
+- **At 1.25x the compose blits each eye and copies it, instead of a full-frame shader (v0.9, `fastCompose`, on).**
+  The console measured the compose at 7.9-9.0 ms at 1.25x against 4.4-4.6 ms at 1x; the extra work was a compute
+  dispatch over all 8.1 M output pixels, with `compose.comp`'s four-tap box scaling each 2480x2560 eye image. Now
+  `xrEndFrame` blits each eye once with `vkCmdBlitImage` (linear) into a 1984x2048 image, copies both into hmd2's
+  buffer with the same `vkCmdCopyImageToBuffer` calls as 1x, and dispatches the shader only over the HUD's box. The
+  four-tap box remains for 1.5x and above, the mono picture, a source rect that is not the whole image and a format
+  without a linear blit. `bettervr.json`'s `"fastCompose": 0` keeps the old path for an A/B; no key is the new one.
+  The startup log says `compose above 1x: ... (bettervr.json's fastCompose)`, and the 5 s `[draws]` line names the
+  path in its `compose X.XX ms (scaled blit | full shader | 1x copy)` field. Test request 96 in `STATUS.md` measures
+  the two paths in Zora's rain at 1.25x.
 - **The compose buffer's last barrier has no host half.** Hmd2 samples the side-by-side buffer on the GPU (its
   texture descriptor points at the mapped image) and nothing on the host reads those pixels, so the barrier asks only
   for memory reads at the end of all commands instead of a host-read write-back.
