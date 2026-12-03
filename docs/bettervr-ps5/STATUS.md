@@ -16,25 +16,26 @@ own XR latch; the shadows are not.
 shadow UV`) in `calcGPUDrawBackGround`, a `gsys::ModelSceneGI` pass, from the camera the block is built with. That
 camera is the one the record hook wrote at the stage post-calc (`stereo_view.cpp:961`), so the rows are fitted to
 the record latch while block 22's view is rebuilt at the replay from the scene's latch
-(`hook_PrepareBackgroundGpuView`, `stereo_view.cpp:1481-1500`). The head moves between the two latches, so the
+(`hook_PrepareBackgroundGpuView`, `stereo_view.cpp:1492-1511`). The head moves between the two latches, so the
 shadow lookup trails the mountains by that difference and settles when the head stops. The main eye's own rows are
 the ones the pack rewrites per eye (`recalcShadowUniforms`), and patch 0053 empties that list for the background
 recalc, so the background recalc never wrote the background block's rows; they stayed on the record pose.
 
-**The fix.** `hook_PrepareBackdropShadowRows` (`stereo_view.cpp:1334-1410`) reads the background block's slot 17
+**The fix.** `hook_PrepareBackdropShadowRows` (`stereo_view.cpp:1335-1421`) reads the background block's slot 17
 rows the game wrote (`[shaderCtx+4]` entry, descriptor table and type, as `ReadUniformBlockView` reads slot 0),
 matches the captured slot-17 entries whose row addresses lie in that block's rows (the `ShadowMat4Entry` list
 `s_shadowMats`), and retimes each matrix to the view the block is drawn with: `S' = S * V_record * inv(V_live)`,
 the same `shadowPV * inv(view)` adaptation `recalcShadowUniforms` writes for the main eye. Only block 22's rows are
 written; the interior's, the environment block's and the shadow pre-pass's rows are untouched, so no other draw
-changes. The rows go into a codecave table after the timeline memory (`shared.h`, `pack_shared_memory.h`) and
-`emit_backdropShadowRows` (`patch_RND_StereoReplay.asm`) writes them with the same ordered little-endian packets
-`gpuWriteWordsLE` builds, after the main recalc's write so the background block's rows are this frame's. The right
-eye's emit runs inside the existing `gpuWriteSetRightView` bracket, so the slot keeps per-eye variants as slots 0-7
-do. No draw, pass, readback, allocation or lock is added; outside a Beast the hooks are the same atomic load as
-before, and with the row's Main view the hook returns before reading anything. One line per entry says whether the
-rows were found: `[bgcam] backdrop shadow rows: 16 rows in block 22 retimed to the replay view`, or `none found in
-block 22's slot 17`, which is the one case where this fix cannot be the visible path.
+changes. The rows are staged in the tail of the captured-entry array (`s_shadowMats`'s last five entries, which a
+list this size never reaches) and `emit_backdropShadowRows` (`patch_RND_StereoReplay.asm`) writes them with the same
+ordered little-endian packets `gpuWriteWordsLE` builds, after the main recalc's write so the background block's
+rows are this frame's. The right eye's emit runs inside the existing `gpuWriteSetRightView` bracket, so the slot
+keeps per-eye variants as slots 0-7 do. No draw, pass, readback, allocation or lock is added; outside a Beast the
+hooks are the same atomic load as before, and with the row's Main view the hook returns before reading anything.
+One line per entry says whether the rows were found: `[bgcam] backdrop shadow rows: 16 rows in block 22 retimed to
+the replay view`, or `none found in block 22's slot 17`, which is the one case where this fix cannot be the visible
+path.
 
 **The row.** System, Advanced, "Divine Beast Backdrop (Debug)" gains "Backdrop shadows" with Backdrop view (the
 default, this fix) and Main view (the previous build, the game's recorded rows). It has its own reset, is part of

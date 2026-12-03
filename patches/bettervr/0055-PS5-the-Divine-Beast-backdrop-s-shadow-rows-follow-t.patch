@@ -32,14 +32,12 @@ build), with its own reset, part of Reset All Backdrop Values, saved, and in
 the five-second summary's debug suffix. No draw, pass, readback, allocation or
 lock is added.
 ---
- .../patch_RND_StereoReplay.asm                |  44 ++++++-
- .../BreathOfTheWild_BetterVR/src/shared.h     |  16 +++
- src/game/botw/camera/stereo_view.cpp          | 117 +++++++++++++++++-
- src/game/botw/pack_shared_memory.h            |  15 +++
+ .../patch_RND_StereoReplay.asm                |  44 +++++-
+ src/game/botw/camera/stereo_view.cpp          | 128 +++++++++++++++++-
  src/rendering/imgui_menus.cpp                 |   3 +
  src/utils/mod_settings.cpp                    |   2 +
  src/utils/mod_settings.h                      |   3 +
- 7 files changed, 198 insertions(+), 2 deletions(-)
+ 5 files changed, 178 insertions(+), 2 deletions(-)
 
 diff --git a/resources/BreathOfTheWild_BetterVR/patch_RND_StereoReplay.asm b/resources/BreathOfTheWild_BetterVR/patch_RND_StereoReplay.asm
 index 00c6e24..c26ad91 100644
@@ -110,38 +108,8 @@ index 00c6e24..c26ad91 100644
  lwz r6, 0x28(r1)
  stw r6, 0x208(r31)
  lis r3, _ab8a815a3d735ad3_ZL16s_shadowMatCount@ha
-diff --git a/resources/BreathOfTheWild_BetterVR/src/shared.h b/resources/BreathOfTheWild_BetterVR/src/shared.h
-index 3c9e835..ca75c2a 100644
---- a/resources/BreathOfTheWild_BetterVR/src/shared.h
-+++ b/resources/BreathOfTheWild_BetterVR/src/shared.h
-@@ -41,9 +41,25 @@ struct VRGpuTimelineMemory {
-     uint32 monoCapture;
- };
- 
-+// the background block's shadow rows for this display list, retimed to the view it is drawn with: the DLL fills the
-+// table before recalcBackgroundGpuView and emit_backdropShadowRows writes each row (patch_RND_StereoReplay.asm).
-+// After the timeline memory, so the offsets the compiled pack code uses do not move.
-+#define BACKDROP_SHADOW_ROWS 32
-+
-+struct BackdropShadowRow {
-+    uint32 dst;
-+    float words[4];
-+};
-+
-+struct BackdropShadowRows {
-+    uint32 count;
-+    BackdropShadowRow rows[BACKDROP_SHADOW_ROWS];
-+};
-+
- struct VRSharedMemoryRoot {
-     VRSharedMemory shared;
-     VRGpuTimelineMemory gpuTimeline;
-+    BackdropShadowRows backdropShadow;
- };
- 
- // has to match PackHostEvent in pack_shared_memory.h
 diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
-index 7e21922..f7c5734 100644
+index 7e21922..c6fb1d1 100644
 --- a/src/game/botw/camera/stereo_view.cpp
 +++ b/src/game/botw/camera/stereo_view.cpp
 @@ -130,6 +130,8 @@ static std::atomic<float> s_backgroundPoseLagFramesMax{ 0.0f };
@@ -200,7 +168,7 @@ index 7e21922..f7c5734 100644
          settings.backdropDepthPush.load(), near,
          settings.backdropPitchFollow.load(), settings.backdropPitchOffset.load(), settings.backdropYawFollow.load(),
          settings.backdropRollFollow.load(),
-@@ -1297,6 +1306,109 @@ static float ApplyBackgroundDebugToProjection(BEMatrix44& proj, const Background
+@@ -1297,6 +1306,120 @@ static float ApplyBackgroundDebugToProjection(BEMatrix44& proj, const Background
      return nearZ;
  }
  
@@ -226,29 +194,40 @@ index 7e21922..f7c5734 100644
 +// wrote, while the block's view is this frame's, so the mountains' shadows slide with the head. This retimes them to
 +// the view the block is drawn with: S' = S * V_record * inv(V_live), the same adaptation recalcShadowUniforms does
 +// for the main eye, and only block 22's rows are written, so the interior's own shadow rows are untouched. The rows
-+// go into the codecave table and emit_backdropShadowRows writes them after the main recalc's shadow write.
++// are staged in the tail of the captured-entry array (its last five entries are never live) and
++// emit_backdropShadowRows writes them after the main recalc's shadow write.
 +// Called from recalcBackgroundGpuView (patch_RND_StereoReplay.asm) with r3 = the captured matrices, r4 = their count
-+// and f1 = the eye offset; returns the table's address in r3.
++// and f1 = the eye offset; returns the staged rows' address in r3.
 +static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
 +    hCPU->instructionPointer = hCPU->sprNew.LR;
 +
 +    const uint32_t shadowMatsAddress = hCPU->gpr[3];
 +    uint32_t shadowCount = hCPU->gpr[4];
-+    if (shadowCount > 24) shadowCount = 24;
 +    const bool left = hCPU->fpr[1].fp0 < 0.0f;
 +
-+    const uint32_t sharedAddress = StereoView::GetSharedMemoryAddress();
-+    const uint32_t tableAddress = sharedAddress + offsetof(VRSharedMemoryRoot, backdropShadow);
-+    if (sharedAddress == 0 || !IsCodecaveRange(tableAddress, sizeof(BackdropShadowRows)) || tableAddress == 0) {
++    // the staging area: five entries of the 24, so the live entries (indices 0 to count-1) never overlap it
++    constexpr uint32_t kShadowEntryBytes = 80;
++    constexpr uint32_t kShadowEntries = 24;
++    constexpr uint32_t kStagedEntries = 5;
++    constexpr uint32_t kMaxStagedRows = (kStagedEntries * kShadowEntryBytes - sizeof(uint32_t)) / 20;
++    constexpr uint32_t kStagingEntry = kShadowEntries - kStagedEntries;
++    const uint32_t tableAddress = shadowMatsAddress + kStagingEntry * kShadowEntryBytes;
++
++    if (shadowMatsAddress == 0 || shadowCount > kStagingEntry || !IsCodecaveRange(tableAddress, kStagedEntries * kShadowEntryBytes)) {
 +        hCPU->gpr[3] = 0;
 +        return;
 +    }
 +
-+    BackdropShadowRows table = {};
++    struct StagedRow {
++        BEType<uint32_t> dst;
++        BEType<float> words[4];
++    };
++
++    StagedRow rows[kMaxStagedRows] = {};
 +    uint32_t rowCount = 0;
 +    const BackgroundGpuViewState& state = s_backgroundGpuViewState;
 +    const bool fromBackdrop = state.prepared && GetSettings().backdropShadowFrame.load();
-+    if (fromBackdrop && shadowCount > 0 && shadowMatsAddress != 0 && IsCodecaveRange(shadowMatsAddress, shadowCount * 80)) {
++    if (fromBackdrop && shadowCount > 0 && IsCodecaveRange(shadowMatsAddress, shadowCount * kShadowEntryBytes)) {
 +        const uint32_t backgroundBlock = state.blockEntry + 4;
 +        uint32_t slotBase = 0;
 +        uint32_t slotStride = 0;
@@ -264,8 +243,8 @@ index 7e21922..f7c5734 100644
 +        const glm::mat4 liveView = glm::mat4(live.getLEMatrix());
 +        const glm::mat4 correction = recordView * glm::inverse(liveView);
 +
-+        for (uint32_t i = 0; i < shadowCount && i < 24 && rowCount + 4 <= BACKDROP_SHADOW_ROWS; i++) {
-+            const uint32_t entryAddress = shadowMatsAddress + i * 80;  // ShadowMat4Entry: rowAddr[4], then m[16]
++        for (uint32_t i = 0; i < shadowCount && rowCount + 4 <= kMaxStagedRows; i++) {
++            const uint32_t entryAddress = shadowMatsAddress + i * kShadowEntryBytes;
 +            const uint32_t row0 = ReadGuestU32(entryAddress);
 +            const uint32_t row1 = ReadGuestU32(entryAddress + 4);
 +            if (row0 == 0 || row1 <= row0) continue;
@@ -279,10 +258,10 @@ index 7e21922..f7c5734 100644
 +                matrix[k] = ReadGuestFloat(entryAddress + 16 + k * 4);
 +            }
 +            const glm::mat4 retimed = glm::transpose(glm::make_mat4(matrix)) * correction;
-+            const glm::mat4 rows = glm::transpose(retimed);
-+            const float* words = glm::value_ptr(rows);
++            const glm::mat4 transposed = glm::transpose(retimed);
++            const float* words = glm::value_ptr(transposed);
 +            for (uint32_t row = 0; row < 4; row++) {
-+                BackdropShadowRow& out = table.rows[rowCount++];
++                StagedRow& out = rows[rowCount++];
 +                out.dst = ReadGuestU32(entryAddress + row * 4);
 +                for (uint32_t column = 0; column < 4; column++) {
 +                    out.words[column] = words[row * 4 + column];
@@ -291,16 +270,16 @@ index 7e21922..f7c5734 100644
 +        }
 +    }
 +
-+    if (GetSettings().backdropShadowFrame.load() && state.prepared && rowCount > 0) {
-+        table.count = rowCount;
-+        Guest::Write(tableAddress, &table);
++    if (fromBackdrop && rowCount > 0) {
++        Guest::Set(tableAddress, rowCount);
++        Guest::Write(tableAddress + sizeof(uint32_t), rows);
 +        if (!s_backdropShadowRowsLogged.exchange(true, std::memory_order_relaxed)) {
 +            Log::print<INFO>("[bgcam] backdrop shadow rows: {} rows in block {} retimed to the replay view", rowCount, (state.blockEntry - state.shaderCtxField4) / 48);
 +        }
 +        hCPU->gpr[3] = tableAddress;
 +        return;
 +    }
-+    if (GetSettings().backdropShadowFrame.load() && state.prepared && !s_backdropShadowRowsLogged.exchange(true, std::memory_order_relaxed)) {
++    if (fromBackdrop && !s_backdropShadowRowsLogged.exchange(true, std::memory_order_relaxed)) {
 +        Log::print<INFO>("[bgcam] backdrop shadow rows: none found in block {}'s slot 17: the background keeps the game's recorded rows",
 +            (state.blockEntry - state.shaderCtxField4) / 48);
 +    }
@@ -310,7 +289,7 @@ index 7e21922..f7c5734 100644
  // the replay's per-view recalc, redirected to the background pass's block: the host finds the block whose slot 0 is
  // the background camera's view (a view this hook wrote is proof enough, because it only ever writes the block it
  // found), swaps the eye's shared matrices for the background view and that eye's projection, and recalcBackgroundGpuView
-@@ -1456,6 +1568,8 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
+@@ -1456,6 +1579,8 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
              s_backgroundGpuViewState.mainFovy = mainFovy;
              s_backgroundGpuViewState.mainAspect = mainAspect;
              s_backgroundGpuViewState.mainStuff5 = mainStuff5;
@@ -319,7 +298,7 @@ index 7e21922..f7c5734 100644
  
              // the shared view is what both eyes see unless Eye Separation moved them apart. Latest uses the view
              // rebuilt from the scene's own latch above; Game camera uses the one the record wrote, one latch older.
-@@ -1771,6 +1885,7 @@ void StereoView::RegisterHooks() {
+@@ -1771,6 +1896,7 @@ void StereoView::RegisterHooks() {
      CemuHost::RegisterHook("hook_ModifyProjectionUsingCamera", &hook_ModifyProjectionUsingCamera);
      CemuHost::RegisterHook("hook_ProbeBackgroundShadowContext", &hook_ProbeBackgroundShadowContext);
      CemuHost::RegisterHook("hook_PrepareBackgroundGpuView", &hook_PrepareBackgroundGpuView);
@@ -327,35 +306,6 @@ index 7e21922..f7c5734 100644
      CemuHost::RegisterHook("hook_RestoreBackgroundGpuView", &hook_RestoreBackgroundGpuView);
      CemuHost::RegisterHook("hook_GetRenderProjection", &hook_GetRenderProjection);
      CemuHost::RegisterHook("hook_CheckIfCameraCanSeePos", &hook_CheckIfCameraCanSeePos);
-diff --git a/src/game/botw/pack_shared_memory.h b/src/game/botw/pack_shared_memory.h
-index ea896ae..6674f82 100644
---- a/src/game/botw/pack_shared_memory.h
-+++ b/src/game/botw/pack_shared_memory.h
-@@ -28,9 +28,24 @@ struct VRGpuTimelineMemory {
-     BEType<uint32_t> monoCapture;
- };
- 
-+// has to match shared.h in the pack: the background block's retimed shadow rows, filled by
-+// hook_PrepareBackdropShadowRows and written by emit_backdropShadowRows at the replay
-+#define BACKDROP_SHADOW_ROWS 32
-+
-+struct BackdropShadowRow {
-+    BEType<uint32_t> dst;
-+    BEType<float> words[4];
-+};
-+
-+struct BackdropShadowRows {
-+    BEType<uint32_t> count;
-+    BackdropShadowRow rows[BACKDROP_SHADOW_ROWS];
-+};
-+
- struct VRSharedMemoryRoot {
-     VRSharedMemory shared;
-     VRGpuTimelineMemory gpuTimeline;
-+    BackdropShadowRows backdropShadow;
- };
- #pragma pack(pop)
- 
 diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
 index 501715f..719e7e6 100644
 --- a/src/rendering/imgui_menus.cpp
