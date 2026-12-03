@@ -6,6 +6,68 @@ tested.
 Test request 77 (v0.8 haptics) is withdrawn with the haptics work; the requests after it move up one, so
 the console keyboard is 77, the tutorial shrine 78 and the cutscene height 79.
 
+## 2026-12-03: the Divine Beast backdrop takes the head's roll, and the tested near plane is the default; built, untested on console
+
+Test request 90 was run on firmware 13.60 with every backdrop row at its default except Near Plane Override =
+0.10. That near plane looked much better and is now the default: 0 still uses the game's own near plane, and a
+settings file that already has the key keeps the value it saved. The pitch and yaw rows were right. One fault
+remained: rolling the head (the left ear toward the left shoulder, then the right ear toward the right shoulder)
+tilted the backdrop the other way, so its horizon no longer lined up with the Beast's own geometry.
+
+**The cause.** The main scene's view is the game's yaw with the headset's middle rotation on top, so it takes the
+head's full rotation, roll included (`Camera::BuildMiddlePose`, `camera.cpp:441-449`; the per-eye views build the
+same rotation at `:451-459`). The Divine Beasts' background camera is a look-at the game builds with the world up:
+its view direction follows the main camera (the console has printed `bgPitch` equal to `headPitch` on every line),
+but a world-up look-at has no roll, so that camera carried the head's pitch and yaw and not its roll. The patch kept
+the game's rotation and wrote it back, so the replay wrote a view without roll into the background block. The head
+rolled the scene and left the backdrop level; the rc6 session's frames show it, with the Beast's deck clearly tilted
+while the distant cliffs' base stays horizontal. The value that reproduces rc6's behaviour is **Roll Follow 0**.
+
+**The fix.** The record hook measures the head's roll the way it measures pitch and yaw, as the up vector's lean
+off the vertical plane through the camera's forward (`CameraRollDegrees`, `stereo_view.cpp:189-204`), and turns the
+background camera about its own forward until its roll is the head's (`:679, 764, 775, 792`). A rotation about the
+view axis leaves pitch and yaw exactly where they were, so the defaults of those rows do not change. The roll is a
+target, not a delta: a rotation that already has it adds nothing, so a frame that kept the last written pose cannot
+get it twice.
+
+**Roll Follow, -1 to 2 in steps of 0.01.** 1 is the fix, the scene's own roll; 0 keeps the backdrop's horizon level
+(rc6's behaviour), -1 mirrors it. The row has its own reset, is part of Reset All Backdrop Values, is saved with the
+other keys (`DivineBeastBackdropRollFollow`), counts in `IsBackdropDebugDefault` and appears in the summary's
+`debug:` suffix.
+
+**The log.** The five-second `[bgcam] summary` now carries `bgRoll` and `headRoll` in degrees beside `bgPitch` and
+`headPitch`. While the head is rolled the game's look-at should read `bgRoll 0.0`; the picture is a code statement
+until the next session reports it.
+
+**Test request 91 (Divine Beast backdrop roll, 13.60 console).** Install the `BotW-VR-v...zip` from the green
+"BetterVR build" run on this head; VR on, first person, every backdrop row at its default (Near Plane 0.10, Roll
+Follow 1).
+
+1. **Vah Ruta's deck, roll both ways.** Stand on the deck where the outside cliffs are visible. Roll the head
+   slowly from upright to the left ear over the left shoulder and back, then to the right ear over the right
+   shoulder and back. The backdrop's horizon must lean with the Beast's deck and the rest of the scene, not against
+   them, and must come back level with them.
+2. **Pitch and yaw.** Pitch the head from down to up and turn it left and right at the defaults: they must move the
+   backdrop as they did in Test request 90.
+3. **If the roll is still wrong.** Open the card and try Roll Follow 0.5, 0, -0.5 and -1. Note the value whose
+   horizon lines up with the Beast's geometry, then put it back to 1 and say whether 1 was the right one.
+4. **Leave and re-enter.** Leave Vah Ruta and enter it again: step 1 holds on the new entry.
+5. **Send.** The build, what each step did, the Roll Follow value that looked right (if not 1), and from
+   `/data/ps5cemu/logs/boot.log` `LC_ALL=C grep -a "\[bgcam\]" boot.log`: two or three `summary` lines with the
+   head rolled and with it level (`bgPitch`, `headPitch`, `bgRoll`, `headRoll`), and the `entry`, `entry depth`
+   and `confirmed` lines of the entry.
+
+**What it decides.** A backdrop that leans with the deck in step 1 means the roll reaches the draw. In the log,
+`headRoll` moving away from 0 while the head is rolled and `bgRoll` staying near 0 is the game's world-up look-at;
+the correction itself is the rotation the log cannot show. A Roll Follow value other than 1 that lines up better
+means the look-at's roll is not exactly zero, and that value is the next build's default. Steps 2 and 4 decide that
+pitch, yaw and a new entry are unchanged.
+
+**Checks.** The patch check applies all 54 patches from the 1.0.2 pin with `git am` in a clean worktree, and the
+resulting tree is the one they were made from. `tools/tests/test-bettervr-triggers.sh`,
+`tools/tests/test-bettervr-nids.py` and `python3 -B tools/lang.py check` pass. No host test compiles BetterVR, so
+the "BetterVR build" run is the compile check. Built, untested on console.
+
 ## 2026-12-02: the Divine Beast backdrop has a debug menu with live values; built, untested on console
 
 The backdrop's upstream issue has no fixed answer, so this build puts the values that shape it in the VR menu: the
@@ -94,6 +156,8 @@ are the ones to put in the next build. The summary's write/prepare counts must s
 per-eye projection is On; a `debug:` suffix appears exactly when a row differs from its default, and the live line
 names the missing part if the block is not confirmed. The overworld, a shrine, a stable or a town must look and
 behave exactly as before, and a restart must load the saved values.
+
+**Test request 90 was run on firmware 13.60; the result and the follow-up are in the 2026-12-03 entry at the top.**
 
 ## 2026-11-29 (fourth attempt): the Divine Beasts' backdrop is written for both eyes again and keeps the game's own pose; built, untested on console
 

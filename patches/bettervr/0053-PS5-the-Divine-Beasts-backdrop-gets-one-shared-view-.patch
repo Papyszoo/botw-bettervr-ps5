@@ -13,13 +13,18 @@ check now accepts the codecave for the shared block and keeps the guest range
 for the game's pointers, and the earlier silent path, a block found but not
 written, logs one line per entry.
 
-The background camera's rotation is the game's own: its pitch is the head's on
-every line, so the hook composes nothing, and the pose-mode state machine, its
-settle and ratio rules and the pose line are gone. The hook writes that one
-rotation and the camera's own position to the matrix and to pos/at/up together,
-the way hook_GetRenderCamera writes the main camera, so the recorded view and
-the draw's view are one pose. The entry line still prints the game's pitch next
-to the head's, and the summary keeps both.
+The background camera's rotation carries the head's pitch and yaw (its pitch is
+the head's on every line) but not its roll: the game builds that look-at with
+the world up, so the head's roll is the one part the main view has and the
+backdrop does not. The hook now composes nothing in pitch or yaw, and turns the
+camera about its own forward by the difference between the game's roll and the
+head's, so the backdrop's horizon rolls with the Beast's own geometry. The
+pose-mode state machine, its settle and ratio rules and the pose line are gone.
+The hook writes that one rotation and the camera's own position to the matrix
+and to pos/at/up together, the way hook_GetRenderCamera writes the main camera,
+so the recorded view and the draw's view are one pose. The entry line still
+prints the game's pitch next to the head's, and the summary keeps both pitches
+and now both rolls.
 
 The background projection keeps the game's own near/far: the main projection
 hook writes its 0.1/25000 only into its own codecave copy, and the wrapper at
@@ -45,8 +50,8 @@ drops the flag and the entry state within about six frames.
  .../patch_RND_StereoReplay.asm                | 136 +++
  src/game/botw/camera/camera.cpp               |  14 +-
  src/game/botw/camera/camera.h                 |   8 +-
- src/game/botw/camera/stereo_view.cpp          | 797 ++++++++++++++++++
- 5 files changed, 1033 insertions(+), 4 deletions(-)
+ src/game/botw/camera/stereo_view.cpp          | 835 ++++++++++++++++++
+ 5 files changed, 1071 insertions(+), 4 deletions(-)
 
 diff --git a/resources/BreathOfTheWild_BetterVR/patch_RND_StereoRendering_CameraAndProjection.asm b/resources/BreathOfTheWild_BetterVR/patch_RND_StereoRendering_CameraAndProjection.asm
 index 017f934..46b283a 100644
@@ -366,26 +371,28 @@ index f789d74..b48e962 100644
      void LatchEventCameraHold(std::string_view eventName);
      void BeginThirdPersonEventLift(std::string_view eventName);
 diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
-index ff781cc..a4fc6d5 100644
+index ff781cc..70f8107 100644
 --- a/src/game/botw/camera/stereo_view.cpp
 +++ b/src/game/botw/camera/stereo_view.cpp
-@@ -17,6 +17,299 @@ static std::atomic<float> s_flatCameraFovYRadians = glm::radians(90.0f);
+@@ -17,6 +17,320 @@ static std::atomic<float> s_flatCameraFovYRadians = glm::radians(90.0f);
  static std::mutex s_gameCameraMutex;
  static std::optional<glm::mat4> s_gameCameraWorld;
  
 +// the Divine Beasts draw the outside world with a background camera of their own, away from the dungeon and Link.
-+// The record hook keeps that camera's own position and the rotation the game gave it, and the background
-+// projection's depth rows; the replay writes them into the background pass's per-view block once for each eye, so
-+// both eyes share one viewpoint and differ only in projection. The replay writes a block only when its own slot 0
-+// holds the recorded view, which is the code's proof that it is the background pass's block; any other block is
-+// left alone.
++// The record hook keeps that camera's own position and the pitch and yaw the game gave it, adds the head's roll, and
++// keeps the background projection's depth rows; the replay writes them into the background pass's per-view block
++// once for each eye, so both eyes share one viewpoint and differ only in projection. The replay writes a block only
++// when its own slot 0 holds the recorded view, which is the code's proof that it is the background pass's block; any
++// other block is left alone.
 +//
-+// The rotation is the game's own and is never composed, because the game derives that camera from the gameplay
-+// camera that hook_UpdateCameraForGameplay has already posed: its pitch follows the head's exactly (the console
-+// session on 50d582f printed the same value for both on every line), so it is the main view's rotation with the
-+// game's own background relation applied once. The record hook writes that one pose back to the matrix and to
-+// pos/at/up together, the way hook_GetRenderCamera writes the main camera, so the draw cannot get a matrix and a
-+// look-at that disagree; the view block's slot 0 then holds the recorded view and the replay can write it per eye.
++// The rotation's pitch and yaw are the game's own and are never composed, because the game derives that camera from
++// the gameplay camera that hook_UpdateCameraForGameplay has already posed: its pitch follows the head's exactly (the
++// console session on 50d582f printed the same value for both on every line), so they are the main view's with the
++// game's own background relation applied once. The game builds this look-at with the world up, though, so its
++// rotation has no roll; the head's roll is applied here about the camera's own forward, which keeps the backdrop's
++// horizon on the main scene's. The record hook writes that one pose back to the matrix and to pos/at/up together, the
++// way hook_GetRenderCamera writes the main camera, so the draw cannot get a matrix and a look-at that disagree; the
++// view block's slot 0 then holds the recorded view and the replay can write it per eye.
 +struct BackgroundRecord {
 +    uint32_t cameraPtr = 0;
 +    uint32_t projectionPtr = 0;
@@ -430,6 +437,8 @@ index ff781cc..a4fc6d5 100644
 +static uint64_t s_backgroundLastSummaryNs = 0;
 +static std::atomic<float> s_backgroundLastGamePitch{ 0.0f };
 +static std::atomic<float> s_backgroundLastHeadPitch{ 0.0f };
++static std::atomic<float> s_backgroundLastGameRoll{ 0.0f };
++static std::atomic<float> s_backgroundLastHeadRoll{ 0.0f };
 +static uint32_t s_backgroundLastBlockIndex = 0;
 +static uint32_t s_backgroundLeftPrepares = 0;
 +static uint32_t s_backgroundLeftWrites = 0;
@@ -523,6 +532,21 @@ index ff781cc..a4fc6d5 100644
 +    yawDegrees = glm::degrees(atan2f(forward.x, -forward.z));
 +}
 +
++// how far a camera's up leans out of the vertical plane through its forward, degrees: the roll the headset gives the
++// main view, which a world-up look-at has none of. Positive is the camera's up leaning to its right; a camera looking
++// straight up or down has no horizon to measure and reports no roll.
++static float CameraRollDegrees(const glm::mat4& cameraWorld) {
++    const glm::fvec3 forward = -glm::vec3(cameraWorld[2]);
++    const glm::fvec3 flat(forward.x, 0.0f, forward.z);
++    if (glm::length(flat) <= 1.0e-6f) {
++        return 0.0f;
++    }
++    const glm::fvec3 right = glm::normalize(glm::cross(forward, glm::fvec3(0.0f, 1.0f, 0.0f)));
++    const glm::fvec3 levelUp = glm::cross(right, forward);
++    const glm::fvec3 up = glm::normalize(glm::vec3(cameraWorld[1]));
++    return glm::degrees(atan2f(glm::dot(glm::cross(levelUp, up), forward), glm::dot(levelUp, up)));
++}
++
 +// the view at slot 0 of an agl::UniformBlock, when the block and its slot are readable and the slot is a mat3x4
 +// (the game's resolveSlot: block -> descriptor table -> slot offset and type, rows four words wide). The descriptor
 +// is big endian like the game's own structures; the rows are read as little endian with the row stride, as
@@ -561,6 +585,8 @@ index ff781cc..a4fc6d5 100644
 +    s_backgroundConfirmedBlockIndex.store(0, std::memory_order_relaxed);
 +    s_backgroundLastGamePitch.store(0.0f, std::memory_order_relaxed);
 +    s_backgroundLastHeadPitch.store(0.0f, std::memory_order_relaxed);
++    s_backgroundLastGameRoll.store(0.0f, std::memory_order_relaxed);
++    s_backgroundLastHeadRoll.store(0.0f, std::memory_order_relaxed);
 +    s_backgroundRecord = BackgroundRecord{};
 +    s_backgroundLastSummaryNs = 0;
 +    s_backgroundLastBlockIndex = 0;
@@ -669,16 +695,17 @@ index ff781cc..a4fc6d5 100644
  std::optional<glm::mat4> StereoView::GetGameCameraWorld() {
      std::scoped_lock lock(s_gameCameraMutex);
      return s_gameCameraWorld;
-@@ -211,6 +504,506 @@ static void hook_GetRenderCamera(PPCInterpreter_t* hCPU) {
+@@ -211,6 +525,523 @@ static void hook_GetRenderCamera(PPCInterpreter_t* hCPU) {
      Camera::UpdateDebugEyeViews(views, gameplayPos, gameplayRot);
  }
  
 +// the Divine Beasts draw the outside world with a background camera of their own; the wrapper at 0x02C43450 runs
-+// after the game has set that camera's projection. It keeps the camera's own position and the rotation the game gave
-+// it (that rotation is derived from the gameplay camera the pack has already posed, so it is the main view's rotation
-+// with the game's own background relation applied exactly once) and writes that one pose to the matrix and to
-+// pos/at/up together, and it gives the record's culling the combined eye FOV. The replay writes one shared view and
-+// each eye's projection into the background pass's own view block (see hook_PrepareBackgroundGpuView).
++// after the game has set that camera's projection. It keeps the camera's own position and the pitch and yaw the game
++// gave it (derived from the gameplay camera the pack has already posed, so they are the main view's with the game's
++// own background relation applied exactly once), adds the head's roll about the camera's own forward, and writes that
++// one pose to the matrix and to pos/at/up together; it also gives the record's culling the combined eye FOV. The
++// replay writes one shared view and each eye's projection into the background pass's own view block (see
++// hook_PrepareBackgroundGpuView).
 +static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
 +    hCPU->instructionPointer = hCPU->sprNew.LR;
 +
@@ -714,10 +741,11 @@ index ff781cc..a4fc6d5 100644
 +    const glm::fquat worldRot = glm::quat_cast(worldGame);
 +    float gamePitch = 0.0f;
 +    float gameYaw = 0.0f;
++    const float gameRoll = CameraRollDegrees(worldGame);
 +    CameraPitchYawDegrees(worldGame, gamePitch, gameYaw);
 +
-+    // the head's middle pitch and yaw are only the evidence for the entry and summary lines: the pose below is the
-+    // game's own rotation, so the draw uses it whether or not this sample exists
++    // the head's middle pitch, roll and yaw: the pitch and yaw are only the evidence for the entry and summary lines,
++    // while the roll is the part the game's world-up look-at drops, so it is applied to the camera below
 +    const std::optional<std::pair<glm::fvec3, glm::fquat>> gameplayPose = Camera::GetFreshGameplayPose();
 +    float headPitch = 0.0f;
 +    float headYaw = 0.0f;
@@ -726,14 +754,23 @@ index ff781cc..a4fc6d5 100644
 +        (void)middlePos;
 +        CameraPitchYawDegrees(glm::mat4_cast(middleRot), headPitch, headYaw);
 +    }
++    const float headRoll = CameraRollDegrees(views->MiddlePose());
 +
-+    // One pose, the game's own. The game derives this camera from the gameplay camera that
-+    // hook_UpdateCameraForGameplay has already posed, so its rotation is the main view's rotation with the game's
-+    // background relation applied once: the head is in it already and is not composed again. Writing the matrix and
-+    // pos/at/up from that one rotation, exactly as hook_GetRenderCamera writes the main camera, makes the four
-+    // fields one pose: whether the draw reads the matrix or rebuilds the look-at, it gets the view recorded below,
-+    // so the view block's slot 0 matches and the replay can write it for each eye.
-+    SetCameraWorld(camera, glm::translate(glm::identity<glm::fmat4>(), basePos) * glm::mat4_cast(worldRot));
++    // The game's rotation in pitch and yaw, the head's roll. The game derives this camera from the gameplay camera
++    // that hook_UpdateCameraForGameplay has already posed, so its view direction is the main view's with the game's
++    // own background relation applied once; the look-at's world up leaves the head's roll out, though, and the main
++    // view has it. Turning the camera about its own forward by the difference puts the backdrop's horizon where the
++    // Beast's own geometry puts it. The target is the head's roll, which a world-Y base yaw leaves unchanged, so the
++    // correction is idempotent: a camera that still holds the pose written here does not get the roll a second time.
++    // Writing the matrix and pos/at/up from that one rotation, exactly as hook_GetRenderCamera writes the main
++    // camera, makes the four fields one pose: whether the draw reads the matrix or rebuilds the look-at, it gets the
++    // view recorded below, so the view block's slot 0 matches and the replay can write it for each eye.
++    glm::fquat adjustedRot = worldRot;
++    const float rollDeltaDegrees = gameRoll - headRoll;
++    if (rollDeltaDegrees != 0.0f) {
++        adjustedRot = adjustedRot * glm::angleAxis(glm::radians(rollDeltaDegrees), glm::fvec3(0.0f, 0.0f, 1.0f));
++    }
++    SetCameraWorld(camera, glm::translate(glm::identity<glm::fmat4>(), basePos) * glm::mat4_cast(adjustedRot));
 +
 +    BESeadPerspectiveProjection perspectiveProjection = {};
 +    Guest::Read(projectionPtr, &perspectiveProjection);
@@ -775,6 +812,8 @@ index ff781cc..a4fc6d5 100644
 +            s_backgroundConfirmedBlockIndex.store(0, std::memory_order_relaxed);
 +            s_backgroundLastGamePitch.store(0.0f, std::memory_order_relaxed);
 +            s_backgroundLastHeadPitch.store(0.0f, std::memory_order_relaxed);
++            s_backgroundLastGameRoll.store(0.0f, std::memory_order_relaxed);
++            s_backgroundLastHeadRoll.store(0.0f, std::memory_order_relaxed);
 +            s_backgroundLastBlockIndex = 0;
 +            s_backgroundLastSummaryNs = 0;
 +            s_backgroundLeftPrepares = s_backgroundLeftWrites = 0;
@@ -789,6 +828,8 @@ index ff781cc..a4fc6d5 100644
 +        }
 +        s_backgroundLastGamePitch.store(gamePitch, std::memory_order_relaxed);
 +        s_backgroundLastHeadPitch.store(headPitch, std::memory_order_relaxed);
++        s_backgroundLastGameRoll.store(gameRoll, std::memory_order_relaxed);
++        s_backgroundLastHeadRoll.store(headRoll, std::memory_order_relaxed);
 +        s_backgroundRecordedAtNs.store(record.recordedAtNs, std::memory_order_relaxed);
 +
 +        s_backgroundRecord = record;
@@ -945,11 +986,13 @@ index ff781cc..a4fc6d5 100644
 +    if (now - s_backgroundLastSummaryNs < kBackgroundSummaryIntervalNs) {
 +        return;
 +    }
-+    // the two pitches say whether the game's camera still carries the head; equal values are the working case
-+    Log::print<INFO>("[bgcam] summary: block {}, left {}/{} right {}/{} (written/prepared), bgPitch {:.1f} headPitch {:.1f}",
++    // the two pitches say whether the game's camera still carries the head; equal values are the working case. The
++    // two rolls are the game's own (zero from its world-up look-at) beside the head's, which is what the hook adds.
++    Log::print<INFO>("[bgcam] summary: block {}, left {}/{} right {}/{} (written/prepared), bgPitch {:.1f} headPitch {:.1f} bgRoll {:.1f} headRoll {:.1f}",
 +        s_backgroundLastBlockIndex, s_backgroundLeftWrites, s_backgroundLeftPrepares,
 +        s_backgroundRightWrites, s_backgroundRightPrepares,
-+        s_backgroundLastGamePitch.load(std::memory_order_relaxed), s_backgroundLastHeadPitch.load(std::memory_order_relaxed));
++        s_backgroundLastGamePitch.load(std::memory_order_relaxed), s_backgroundLastHeadPitch.load(std::memory_order_relaxed),
++        s_backgroundLastGameRoll.load(std::memory_order_relaxed), s_backgroundLastHeadRoll.load(std::memory_order_relaxed));
 +    s_backgroundLeftPrepares = s_backgroundLeftWrites = 0;
 +    s_backgroundRightPrepares = s_backgroundRightWrites = 0;
 +    s_backgroundLastSummaryNs = now;
@@ -1176,7 +1219,7 @@ index ff781cc..a4fc6d5 100644
  static void hook_GetRenderProjection(PPCInterpreter_t* hCPU) {
      hCPU->instructionPointer = hCPU->sprNew.LR;
  
-@@ -392,6 +1185,10 @@ static void hook_FixCameraSaveFilesAndInventory(PPCInterpreter_t* hCPU) {
+@@ -392,6 +1223,10 @@ static void hook_FixCameraSaveFilesAndInventory(PPCInterpreter_t* hCPU) {
  void StereoView::RegisterHooks() {
      CemuHost::RegisterHook("hook_RegisterVRSharedMemory", &hook_RegisterVRSharedMemory);
      CemuHost::RegisterHook("hook_GetRenderCamera", &hook_GetRenderCamera);
