@@ -568,6 +568,13 @@ extern "C" const char* BetterVR_PS5_AppDir()
 	return ps5paths::AppDir().c_str();
 }
 
+// BetterVR's menu footer: whether the launcher's A and B put A on Cross for the DualSense (app/emulator.h's
+// FaceLayout), else A is on Circle, Cemu's default for it. 1 with A on Cross, 0 otherwise.
+extern "C" int BetterVR_PS5_PadAOnCross()
+{
+	return ps5emu::GetFaceLayout(0) == ps5emu::FaceLayout::PlayStation ? 1 : 0;
+}
+
 // Cemu's export for BetterVR, which Cemu defines in src/main.cpp: the PS5's entry point is
 // port/main_ps5.cpp, so it is here, as Cemu has it
 extern "C" uint64_t gameMeta_getTitleId()

@@ -57,43 +57,55 @@ were made from. The same 0090 also applies after the v0.9 deps patches 0070-0073
 
 ## 2026-12-03: the menus name the Sense controllers' buttons and draw PlayStation marks; built, untested on console
 
-The overlay's footer, its cutscene prompt, the mod-menu prompt and the four How To Play pages described the
-Touch/Steam Frame controllers: A, B, X and Y, LT and RT, "Click the left stick", X/START for the menu, and
-pictures of Steam Frame controllers with a grip button. On the PS5 they now use the Sense controllers' own
-buttons: Cross, Circle, Square and Triangle, L1/L2/R1/R2 for the grips and triggers, L3 for the stick click,
-and the words Options and Sense grip where the icon font has no mark. The marks are the Kenney icon font
-already merged into the menu atlas (`dependencies/font_kenney.h`); no font or image file is added.
+The overlay's footer, its cutscene prompt and the four How To Play pages described the Touch/Steam Frame
+controllers: A, B, X and Y, LT and RT, "Click the left stick", and pictures of Steam Frame controllers with a
+grip button. On the PS5 they now use the Sense controllers' own buttons: Cross, Circle, Square and Triangle,
+L1/L2/R1/R2 for the grips and triggers, L3 for the stick click, and the words Options and Sense grip where the
+icon font has no mark. The marks are the Kenney icon font already merged into the menu atlas
+(`dependencies/font_kenney.h`); no font or image file is added.
+
+The footer names the controller that is there: with a Sense connected, L2/R2 turn the pages; with only the
+DualSense, L1/R1 do, and Select and Exit are its A and B as the launcher's A and B setting maps them (A on
+Circle by default). The guide's gear rows name the hand that owns the item: R1 equips the weapon at the right
+shoulder, L1 the bow at the left shoulder and the runes at the left hip, and R1 drops the weapon at the right
+hip. The whistle row writes "L1 + R1" because both grips are needed. The third-person notes on Play Style and
+Controls send the player to the launcher's Settings > Controls, where the DualSense is set up, not to a Cemu
+toolbar the console build does not have. The mod-menu prompt keeps its upstream text: its popup does not draw
+on the PS5, so the PS5-only string was removed rather than left dead.
 
 The How To Play pages are drawn as text cards on the PS5, because the four pictures are the only controller
 pictures in the tree and they show a Steam Frame controller. The pictures stay for the other platforms. The
 pages keep their sidebar names and use the same cards as the Settings pages. The bundled controller-layout
 pack was the one Xbox-named entry in the launcher's Graphic packs page; its name and description are now
 "Alternate Button Layout" and a PC gamepad layout, with no GameBanana pointer. The launcher itself already
-draws Cross, Circle, Square, Triangle, Options, Touchpad, L1/L2/R1/R2 and the sticks through
-`port/ui/canvas.cpp` and `port/app/menu_canvas.h`; it needed no other player-visible replacement.
+draws Cross, Circle, Square, Triangle, Options, Touchpad and L1/L2/R1/R2 through `port/ui/canvas.cpp` and
+`port/app/menu_canvas.h`, and its hints use the left/right pair for Change and Move; it needed no other
+player-visible replacement.
 
 **Test request 94 (PlayStation button names and marks, 13.60 console; new in this build).** Install the
 `BotW-VR-v...zip` from the green "BetterVR build" run on this head; start Breath of the Wild in VR, first
 person, with both Sense controllers charged and the DualSense connected as player 1. Open BetterVR's menu
 by holding Square on the left Sense (or the DualSense's touchpad click with Options), then check each screen:
 
-1. **The menu footer.** It should read left stick, Cross (Select), Circle (Exit), L2 (Previous Page) and R2
-   (Next Page), not the letter or shoulder glyphs it showed before.
+1. **The menu footer.** With both Sense controllers connected it should read left stick, Cross (Select), Circle
+   (Exit), L2 (Previous Page) and R2 (Next Page). With only the DualSense, L1/R1 should page, and Select and
+   Exit should be its A and B (Circle and Cross, swapped if A is on Cross in the launcher). Not the letter or
+   trigger glyphs it showed before.
 2. **How To Play: The Controls.** It should be a card page, not a picture. Left Sense: L2 lock-on/raise
    shield, Triangle equip rune (hold for the quick rune menu), L3 crouch/scope/switch view, Square BetterVR
    menu. Right Sense: R2 use weapon/bow/rune, Cross interact/run, Circle jump/paraglider, right stick camera,
    R1 grab. Say whether every mark is the right PlayStation shape and whether any label or detail is cut off.
 3. **How To Play: Weapons & Runes, Swinging & Blocking, Whistle & Magnesis.** Each should be a card page with
-   the same PlayStation marks: L1/R1 Sense grip for equipping, dropping and the quick menu, R2 throw, L1 and
-   R1 together for the whistle, R1 for Magnesis, L2 lock-on. Check each page for clipping and say if a row
-   still names a grip, trigger or stick generically.
+   the same PlayStation marks: R1 equips the weapon, L1 the bow, L1 the runes, R1 drops, L1/R1 the quick menu,
+   R2 throw, the whistle row "L1 + R1", R1 for Magnesis, L2 lock-on. Check each page for clipping and say if a
+   row still names a grip, trigger or stick generically.
 4. **A switchable cutscene.** With Cutscene Camera Mixed, let a cutscene that offers the switch play: the
    prompt should say L3 ("Click L3"), and the small follow-up prompt should show the stick mark and L3, not
    "left stick". Switch the view once and say whether L3 did it.
-5. **Controls and Play Style pages.** Third person should say the DualSense is set up in Cemu's toolbar; Eye
-   Magnesis should say the Sense grip turns the object; Advanced > Sticks should say "Sticks", not
-   "Thumbsticks". The Vibration and Adaptive Triggers pages should still say Sense controllers, DualSense, L2
-   and R2.
+5. **Controls and Play Style pages.** Third person should say the DualSense is set up in the launcher's
+   Settings > Controls; Eye Magnesis should say the Sense grip turns the object; Advanced > Sticks should say
+   "Sticks", not "Thumbsticks". The Vibration and Adaptive Triggers pages should still say Sense controllers,
+   DualSense, L2 and R2.
 6. **The launcher.** On the BotW VR home, Graphic packs should list "Alternate Button Layout" with a PC gamepad
    description: no "Xbox" and no GameBanana. On the TV path, the in-game menu's hints should still show Cross
    Choose, Circle Back and the touchpad/Options marks as before.
@@ -104,10 +116,11 @@ button where a shape belongs) or a clipped row is a font/row-width problem, not 
 and row. Step 4 separates the prompt text from the L3 binding. Step 6 says whether the pack listing and the
 launcher's own hints survived the changed resource.
 
-**Checks.** The patch check applies all 55 patches from the 1.0.2 pin with `git am` in a clean worktree, and
-the resulting tree is the one they were made from. `tools/tests/test-bettervr-triggers.sh`,
-`tools/tests/test-bettervr-nids.py` and `python3 -B tools/lang.py check` pass. No host test compiles BetterVR,
-so the "BetterVR build" run is the compile check. Built, untested on console.
+**Checks.** The patch check applies all 56 patches from the 1.0.2 pin with `git am` in a clean worktree; the
+resulting tree is the same as the patch stack's own head (a diff of the two is empty).
+`tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
+`python3 -B tools/lang.py check` pass. No host test compiles BetterVR, so the "BetterVR build" run is the
+compile check. Built, untested on console.
 
 ## 2026-12-03: the Divine Beast backdrop is written from the scene's own XR latch; built, untested on console
 
