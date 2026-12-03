@@ -1,0 +1,312 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Exzap <13877693+Exzap@users.noreply.github.com>
+Date: Fri, 20 Nov 2026 23:05:28 +0100
+Subject: [PATCH] Cemu: attachments use an identity view (cemu-project/Cemu@2f49c079)
+
+Fixes cemu-project/Cemu#1856, BotW's VK_ERROR_DEVICE_LOST. The snd_core hunks the upstream commit
+carries belong with its AX accuracy work and are not part of this fix, so they are left out.
+
+(cherry picked from commit 2f49c079da1d50b85cea0ed99aedda58846b3523)
+---
+ .../HW/Latte/Renderer/Vulkan/CachedFBOVk.cpp  |  8 +--
+ .../Renderer/Vulkan/LatteTextureViewVk.cpp    | 63 ++++++++++---------
+ .../Renderer/Vulkan/LatteTextureViewVk.h      | 11 ++--
+ .../Latte/Renderer/Vulkan/VulkanRenderer.cpp  | 12 ++--
+ .../Renderer/Vulkan/VulkanSurfaceCopy.cpp     | 17 ++---
+ 5 files changed, 54 insertions(+), 57 deletions(-)
+
+diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/CachedFBOVk.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/CachedFBOVk.cpp
+index ab6ba90..87f89f9 100644
+--- a/src/Cafe/HW/Latte/Renderer/Vulkan/CachedFBOVk.cpp
++++ b/src/Cafe/HW/Latte/Renderer/Vulkan/CachedFBOVk.cpp
+@@ -16,7 +16,7 @@ void CachedFBOVk::CreateRenderPass()
+ 			continue;
+ 		}
+ 		// setup color attachment
+-		auto viewObj = textureViewVk->GetViewRGBA();
++		auto viewObj = textureViewVk->GetIdentityView();
+ 		attachmentInfo.colorAttachment[i].viewObj = viewObj;
+ 		attachmentInfo.colorAttachment[i].format = textureViewVk->GetFormat();
+ 	}
+@@ -25,7 +25,7 @@ void CachedFBOVk::CreateRenderPass()
+ 	if (depthBuffer.texture)
+ 	{
+ 		LatteTextureViewVk* depthTexVk = static_cast<LatteTextureViewVk*>(depthBuffer.texture);
+-		auto depthBufferViewObj = depthTexVk->GetViewRGBA();
++		auto depthBufferViewObj = depthTexVk->GetIdentityView();
+ 		attachmentInfo.depthAttachment.viewObj = depthBufferViewObj;
+ 		attachmentInfo.depthAttachment.format = depthTexVk->GetFormat();
+ 		attachmentInfo.depthAttachment.hasStencil = depthTexVk->baseTexture->hasStencil;
+@@ -66,7 +66,7 @@ VKRObjectTextureView* CachedFBOVk::GetColorBufferImageView(uint32 index)
+ 	auto viewDim = textureViewVk->dim;
+ 	if (viewDim == Latte::E_DIM::DIM_3D)
+ 		viewDim = Latte::E_DIM::DIM_2D; // bind 3D texture slices as 2D images
+-	return textureViewVk->GetViewRGBA();
++	return textureViewVk->GetIdentityView();
+ }
+ 
+ VKRObjectTextureView* CachedFBOVk::GetDepthStencilBufferImageView(bool& hasStencil)
+@@ -77,7 +77,7 @@ VKRObjectTextureView* CachedFBOVk::GetDepthStencilBufferImageView(bool& hasStenc
+ 		return nullptr;
+ 	cemu_assert_debug(textureViewVk->numMip == 1);
+ 	hasStencil = textureViewVk->baseTexture->hasStencil;
+-	return textureViewVk->GetViewRGBA();
++	return textureViewVk->GetIdentityView();
+ }
+ 
+ void CachedFBOVk::CreateFramebuffer()
+diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/LatteTextureViewVk.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/LatteTextureViewVk.cpp
+index de76f76..22453cb 100644
+--- a/src/Cafe/HW/Latte/Renderer/Vulkan/LatteTextureViewVk.cpp
++++ b/src/Cafe/HW/Latte/Renderer/Vulkan/LatteTextureViewVk.cpp
+@@ -82,6 +82,8 @@ LatteTextureViewVk::~LatteTextureViewVk()
+ 		VulkanRenderer::GetInstance()->ReleaseDestructibleObject(m_smallCacheView0);
+ 	if (m_smallCacheView1)
+ 		VulkanRenderer::GetInstance()->ReleaseDestructibleObject(m_smallCacheView1);
++	if (m_identityView)
++		VulkanRenderer::GetInstance()->ReleaseDestructibleObject(m_identityView);
+ 
+ 	if (m_fallbackCache)
+ 	{
+@@ -92,17 +94,8 @@ LatteTextureViewVk::~LatteTextureViewVk()
+ 	}
+ }
+ 
+-VKRObjectTextureView* LatteTextureViewVk::CreateView(uint32 gpuSamplerSwizzle)
++VKRObjectTextureView* LatteTextureViewVk::CreateView(VkComponentSwizzle r, VkComponentSwizzle g, VkComponentSwizzle b, VkComponentSwizzle a)
+ {
+-	uint32 compSelR = (gpuSamplerSwizzle >> 16) & 0x7;
+-	uint32 compSelG = (gpuSamplerSwizzle >> 19) & 0x7;
+-	uint32 compSelB = (gpuSamplerSwizzle >> 22) & 0x7;
+-	uint32 compSelA = (gpuSamplerSwizzle >> 25) & 0x7;
+-	compSelR = LatteTextureVk_AdjustTextureCompSel(format, compSelR);
+-	compSelG = LatteTextureVk_AdjustTextureCompSel(format, compSelG);
+-	compSelB = LatteTextureVk_AdjustTextureCompSel(format, compSelB);
+-	compSelA = LatteTextureVk_AdjustTextureCompSel(format, compSelA);
+-
+ 	VkImageViewCreateInfo viewInfo{};
+ 	viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+ 	viewInfo.image = GetBaseImage()->GetImageObj()->m_image;
+@@ -126,22 +119,7 @@ VKRObjectTextureView* LatteTextureViewVk::CreateView(uint32 gpuSamplerSwizzle)
+ 		viewInfo.subresourceRange.layerCount = this->numSlice;
+ 	}
+ 
+-	static const VkComponentSwizzle swizzle[] =
+-	{
+-		VK_COMPONENT_SWIZZLE_R,
+-		VK_COMPONENT_SWIZZLE_G,
+-		VK_COMPONENT_SWIZZLE_B,
+-		VK_COMPONENT_SWIZZLE_A,
+-		VK_COMPONENT_SWIZZLE_ZERO,
+-		VK_COMPONENT_SWIZZLE_ONE,
+-		VK_COMPONENT_SWIZZLE_ZERO,
+-		VK_COMPONENT_SWIZZLE_ZERO
+-	};
+-
+-	viewInfo.components.r = swizzle[compSelR];
+-	viewInfo.components.g = swizzle[compSelG];
+-	viewInfo.components.b = swizzle[compSelB];
+-	viewInfo.components.a = swizzle[compSelA];
++	viewInfo.components = { r, g, b, a };
+ 
+ 	VkImageView view;
+ 	if (vkCreateImageView(m_device, &viewInfo, nullptr, &view) != VK_SUCCESS)
+@@ -150,9 +128,17 @@ VKRObjectTextureView* LatteTextureViewVk::CreateView(uint32 gpuSamplerSwizzle)
+ 	return new VKRObjectTextureView(GetBaseImage()->GetImageObj(), view);
+ }
+ 
+-VKRObjectTextureView* LatteTextureViewVk::GetViewRGBA()
+-{ 
+-	return GetSamplerView(0x06880000); // RGBA swizzle
++VKRObjectTextureView* LatteTextureViewVk::GetIdentityView()
++{
++	if (LatteTextureVk_AdjustTextureCompSel(format, 0) == 0 &&
++		LatteTextureVk_AdjustTextureCompSel(format, 1) == 1 &&
++		LatteTextureVk_AdjustTextureCompSel(format, 2) == 2 &&
++		LatteTextureVk_AdjustTextureCompSel(format, 3) == 3)
++		return GetSamplerView(LATTE_RGBA_SWIZZLE);
++	if (m_identityView)
++		return m_identityView;
++	m_identityView = CreateView(VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY);
++	return m_identityView;
+ }
+ 
+ VKRObjectTextureView* LatteTextureViewVk::GetSamplerView(uint32 gpuSamplerSwizzle)
+@@ -172,7 +158,22 @@ VKRObjectTextureView* LatteTextureViewVk::GetSamplerView(uint32 gpuSamplerSwizzl
+ 			return it->second;
+ 	}
+ 	// not cached, create new view and store in cache
+-	auto viewObj = CreateView(gpuSamplerSwizzle);
++	static constexpr VkComponentSwizzle swizzle[] =
++	{
++		VK_COMPONENT_SWIZZLE_R,
++		VK_COMPONENT_SWIZZLE_G,
++		VK_COMPONENT_SWIZZLE_B,
++		VK_COMPONENT_SWIZZLE_A,
++		VK_COMPONENT_SWIZZLE_ZERO,
++		VK_COMPONENT_SWIZZLE_ONE,
++		VK_COMPONENT_SWIZZLE_ZERO,
++		VK_COMPONENT_SWIZZLE_ZERO
++	};
++	const uint32 compSelR = LatteTextureVk_AdjustTextureCompSel(format, (gpuSamplerSwizzle >> 16) & 0x7);
++	const uint32 compSelG = LatteTextureVk_AdjustTextureCompSel(format, (gpuSamplerSwizzle >> 19) & 0x7);
++	const uint32 compSelB = LatteTextureVk_AdjustTextureCompSel(format, (gpuSamplerSwizzle >> 22) & 0x7);
++	const uint32 compSelA = LatteTextureVk_AdjustTextureCompSel(format, (gpuSamplerSwizzle >> 25) & 0x7);
++	auto viewObj = CreateView(swizzle[compSelR], swizzle[compSelG], swizzle[compSelB], swizzle[compSelA]);
+ 	if (m_smallCacheSwizzle0 == CACHE_EMPTY_ENTRY)
+ 	{
+ 		m_smallCacheSwizzle0 = gpuSamplerSwizzle;
+@@ -194,7 +195,7 @@ VKRObjectTextureView* LatteTextureViewVk::GetSamplerView(uint32 gpuSamplerSwizzl
+ 
+ VkSampler LatteTextureViewVk::GetDefaultTextureSampler(bool useLinearTexFilter)
+ {
+-	VkSampler& sampler = GetViewRGBA()->m_textureDefaultSampler[useLinearTexFilter ? 1 : 0];
++	VkSampler& sampler = GetSamplerView(LATTE_RGBA_SWIZZLE)->m_textureDefaultSampler[useLinearTexFilter ? 1 : 0];
+ 
+ 	if (sampler != VK_NULL_HANDLE)
+ 		return sampler;
+diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/LatteTextureViewVk.h b/src/Cafe/HW/Latte/Renderer/Vulkan/LatteTextureViewVk.h
+index 0680206..dba5b26 100644
+--- a/src/Cafe/HW/Latte/Renderer/Vulkan/LatteTextureViewVk.h
++++ b/src/Cafe/HW/Latte/Renderer/Vulkan/LatteTextureViewVk.h
+@@ -10,8 +10,10 @@ public:
+ 	LatteTextureViewVk(VkDevice device, class LatteTextureVk* texture, Latte::E_DIM dim, Latte::E_GX2SURFFMT format, sint32 firstMip, sint32 mipCount, sint32 firstSlice, sint32 sliceCount);
+ 	~LatteTextureViewVk();
+ 
++	static constexpr uint32 LATTE_RGBA_SWIZZLE = 0x06880000;
++
+ 	uint64 GetUniqueId() const { return m_uniqueId; };
+-	VKRObjectTextureView* GetViewRGBA();
++	VKRObjectTextureView* GetIdentityView(); // for attachments
+ 	VKRObjectTextureView* GetSamplerView(uint32 gpuSamplerSwizzle);
+ 	VkSampler GetDefaultTextureSampler(bool useLinearTexFilter);
+ 	VkFormat GetFormat() const { return m_format; }
+@@ -23,9 +25,9 @@ public:
+ 
+ private:
+ 	VkImageViewType GetImageViewTypeFromGX2Dim(Latte::E_DIM dim);
+-	VKRObjectTextureView* CreateView(uint32 gpuSamplerSwizzle);
++	VKRObjectTextureView* CreateView(VkComponentSwizzle r, VkComponentSwizzle g, VkComponentSwizzle b, VkComponentSwizzle a);
+ 
+-	// each texture view holds one Vulkan image view per swizzle mask. Image views are only instantiated when requested via GetViewRGBA/GetSamplerView
++	// sampler views are created lazily and are cached by their GPU component swizzle mask
+ 	// since a large majority of texture views will only have 1 or 2 instantiated image views, we use a small fixed-size cache
+ 	// and only allocate the larger map (m_fallbackCache) if necessary
+ 	inline static const uint32 CACHE_EMPTY_ENTRY = 0xFFFFFFFF;
+@@ -35,7 +37,8 @@ private:
+ 	VKRObjectTextureView* m_smallCacheView0 = {};
+ 	VKRObjectTextureView* m_smallCacheView1 = {};
+ 	std::unordered_map<uint32, VKRObjectTextureView*>* m_fallbackCache{};
+-	
++	VKRObjectTextureView* m_identityView{}; // attachment view when the default Latte RGBA sampler view is not a valid Vulkan identity view
++
+ 	VkDevice m_device;
+ 	VkFormat m_format;
+ 	std::vector<struct VkDescriptorSetInfo*> list_descriptorSets; // list of descriptors sets referencing this view
+diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
+index 622efe9..b1507cc 100644
+--- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
++++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
+@@ -103,8 +103,6 @@ VKAPI_ATTR VkBool32 VKAPI_CALL DebugUtilsCallback(VkDebugUtilsMessageSeverityFla
+ 	// validation errors which are difficult to fix
+ 	if (pCallbackData->messageIdNumber == 0x6c3b517c || pCallbackData->messageIdNumber == 0xffffffffa6b17cdf || pCallbackData->messageIdNumber == 0xffffffffc406fcb7)
+ 		return VK_FALSE; // its illegal to render to and sample from same texture
+-	if (pCallbackData->messageIdNumber == 0x6e633069)
+-		return VK_FALSE; // framebuffer attachments should have identity swizzle
+ 	if (pCallbackData->messageIdNumber == 0xffffffffb408bc0b)
+ 		return VK_FALSE; // too many samplers
+ 
+@@ -3813,9 +3811,11 @@ VkDescriptorPool VulkanRenderer::PS5_CreateDescriptorPool()
+ 
+ VkDescriptorSet VulkanRenderer::backbufferBlit_createDescriptorSet(VkDescriptorSetLayout descriptor_set_layout, LatteTextureViewVk* texViewVk, bool useLinearTexFilter)
+ {
++	auto* view = texViewVk->GetSamplerView(LatteTextureViewVk::LATTE_RGBA_SWIZZLE);
++	VkSampler sampler = texViewVk->GetDefaultTextureSampler(useLinearTexFilter);
+ 	uint64 hash = 0;
+-	hash += (uint64)texViewVk->GetViewRGBA();
+-	hash += (uint64)texViewVk->GetDefaultTextureSampler(useLinearTexFilter);
++	hash += (uint64)view;
++	hash += (uint64)sampler;
+ 
+ 	const auto it = m_backbufferBlitDescriptorSetCache.find(hash);
+ 	if (it != m_backbufferBlitDescriptorSetCache.cend())
+@@ -3834,8 +3834,8 @@ VkDescriptorSet VulkanRenderer::backbufferBlit_createDescriptorSet(VkDescriptorS
+ 
+ 	VkDescriptorImageInfo imageInfo = {};
+ 	imageInfo.imageLayout = static_cast<LatteTextureVk*>(texViewVk->baseTexture)->GetDefaultLayout();
+-	imageInfo.imageView = texViewVk->GetViewRGBA()->m_textureImageView;
+-	imageInfo.sampler = texViewVk->GetDefaultTextureSampler(useLinearTexFilter);
++	imageInfo.imageView = view->m_textureImageView;
++	imageInfo.sampler = sampler;
+ 
+ 	VkWriteDescriptorSet descriptorWrites[2]{};
+ 
+diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanSurfaceCopy.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanSurfaceCopy.cpp
+index 9f9ba99..6ccc47e 100644
+--- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanSurfaceCopy.cpp
++++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanSurfaceCopy.cpp
+@@ -69,7 +69,6 @@ struct CopySurfacePipelineInfo
+ 	struct FramebufferValue
+ 	{
+ 		VKRObjectFramebuffer* vkObjFramebuffer;
+-		VKRObjectTextureView* vkObjImageView;
+ 	};
+ 
+ 	struct DescriptorValue
+@@ -93,7 +92,6 @@ struct CopySurfacePipelineInfo
+ 			for(auto& fb : i.second.m_array)
+ 			{
+ 				renderer->ReleaseDestructibleObject(fb->vkObjFramebuffer);
+-				renderer->ReleaseDestructibleObject(fb->vkObjImageView);
+ 			}
+ 		}
+ 
+@@ -234,13 +232,13 @@ VKRObjectRenderPass* VulkanRenderer::copySurface_createRenderpass(VkCopySurfaceS
+ 
+ 	if (state.destinationTexture->isDepth)
+ 	{
+-		attachmentInfo.depthAttachment.viewObj = ((LatteTextureViewVk*)state.destinationTexture->baseView)->GetViewRGBA();
++		attachmentInfo.depthAttachment.viewObj = ((LatteTextureViewVk*)state.destinationTexture->baseView)->GetIdentityView();
+ 		attachmentInfo.depthAttachment.format = state.destinationTexture->GetFormat();
+ 		attachmentInfo.depthAttachment.hasStencil = state.destinationTexture->hasStencil;
+ 	}
+ 	else
+ 	{
+-		attachmentInfo.colorAttachment[0].viewObj = ((LatteTextureViewVk*)state.destinationTexture->baseView)->GetViewRGBA();
++		attachmentInfo.colorAttachment[0].viewObj = ((LatteTextureViewVk*)state.destinationTexture->baseView)->GetIdentityView();
+ 		attachmentInfo.colorAttachment[0].format = state.destinationTexture->GetFormat();
+ 	}
+ 
+@@ -490,7 +488,8 @@ VKRObjectFramebuffer* VulkanRenderer::surfaceCopy_getOrCreateFramebuffer(VkCopyS
+ 	}
+ 
+ 	// create view
+-	VKRObjectTextureView* vkObjTextureView = surfaceCopy_createImageView(state.destinationTexture, state.dstSlice, state.dstMip);
++	auto* textureView = static_cast<LatteTextureViewVk*>(state.destinationTexture->GetOrCreateView(Latte::E_DIM::DIM_2D, state.destinationTexture->format, state.dstMip, 1, state.dstSlice, 1));
++	VKRObjectTextureView* vkObjTextureView = textureView->GetIdentityView();
+ 
+ 	// create new framebuffer
+ 	sint32 effectiveWidth, effectiveHeight;
+@@ -505,8 +504,7 @@ VKRObjectFramebuffer* VulkanRenderer::surfaceCopy_getOrCreateFramebuffer(VkCopyS
+ 	auto insertResult = pipelineInfo->map_framebuffers.try_emplace(state.destinationTexture, state.destinationTexture);
+ 	CopySurfacePipelineInfo::FramebufferValue* framebufferVal = insertResult.first->second.create(state.dstSlice, state.dstMip);
+ 	framebufferVal->vkObjFramebuffer = vkObjFramebuffer;
+-	framebufferVal->vkObjImageView = vkObjTextureView;
+-	
++
+ 	return vkObjFramebuffer;
+ }
+ 
+@@ -867,12 +865,7 @@ void VulkanRenderer::surfaceCopy_notifyTextureRelease(LatteTextureVk* hostTextur
+ 			for (auto p : itrFramebuffers->second.m_array)
+ 			{
+ 				if (p)
+-				{
+ 					VulkanRenderer::GetInstance()->ReleaseDestructibleObject(p->vkObjFramebuffer);
+-					p->vkObjFramebuffer = nullptr;
+-					VulkanRenderer::GetInstance()->ReleaseDestructibleObject(p->vkObjImageView);
+-					p->vkObjImageView = nullptr;
+-				}
+ 			}
+ 			pipelineInfo->map_framebuffers.erase(itrFramebuffers);
+ 		}
