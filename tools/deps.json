@@ -64,12 +64,12 @@
     },
     {
       "name": "libzip",
-      "about": "libzip 1.11.4",
+      "about": "libzip 1.12.1",
       "kind": "archive",
-      "url": "https://github.com/nih-at/libzip/releases/download/v1.11.4/libzip-1.11.4.tar.xz",
-      "sha256": "8a247f57d1e3e6f6d11413b12a6f28a9d388de110adc0ec608d893180ed7097b",
+      "url": "https://github.com/nih-at/libzip/releases/download/v1.12.1/libzip-1.12.1.tar.xz",
+      "sha256": "c40062022a1963c80573d48f6070792297cecd7c6bffe3aefcac0d8b9bee8913",
       "extract": ".deps",
-      "creates": ".deps/libzip-1.11.4/CMakeLists.txt"
+      "creates": ".deps/libzip-1.12.1/CMakeLists.txt"
     },
     {
       "name": "glslang",
