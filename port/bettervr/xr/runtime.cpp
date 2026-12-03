@@ -3507,7 +3507,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInf
 
 	// 1x: each eye's image is the eye's own pixels and rect, in the byte order Hmd2's buffer takes, so
 	// the copy engine can fill the two halves and the shader only has to blend the HUD's box over
-	// them. A higher VR Resolution keeps the shader's scaled sample, and the mono picture keeps the
+	// them. A VR Resolution above 1.25x keeps the shader's scaled sample, and the mono picture keeps the
 	// black outside its quad. These bytes are the same ones the shader wrote before, alpha included:
 	// the 3D present writes the eye pictures opaque (patch bettervr 0023).
 	bool eyeCopy = !(params.flags & 16u) && (params.flags & 3u) == 3u && eyeImages[0] && eyeImages[0] != eyeImages[1]
