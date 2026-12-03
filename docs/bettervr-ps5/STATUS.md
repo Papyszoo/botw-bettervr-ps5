@@ -6,6 +6,91 @@ tested.
 Test request 77 (v0.8 haptics) is withdrawn with the haptics work; the requests after it move up one, so
 the console keyboard is 77, the tutorial shrine 78 and the cutscene height 79.
 
+## 2026-12-03: the Divine Beast backdrop is written from the scene's own XR latch; built, untested on console
+
+Tested on firmware 13.60: the roll and pitch direction are right and the cutscene and event fixes hold, but the
+backdrop still lags the head by one frame when turning (yaw); the lag is about twice as long during a terminal
+activation, when the frame rate drops to about 31 fps. The debug row made no visible difference because both of its
+choices used the same record-time pose.
+
+**The one-frame cause.** The head pose is latched once per Cemu frame by `RND_Renderer::StartFrame`
+(`renderer.cpp:99-191`) when the Latte thread processes the previous frame's swap. The scene's own eye views are
+built later, at the display-list replay, in `hook_GetRenderCamera` (`stereo_view.cpp:631-718`), so they see that
+latch. The background camera's record hook runs earlier, at the stage post-calc (`hook_ModifyProjectionUsingCamera`,
+`stereo_view.cpp:726-1010`), before the latch advances: the view it recorded, and therefore block 22 until the
+replay overwrote it, was one latch old. No amount of composing at the record hook could close that gap, because the
+newer pose did not exist there yet. That is one guest frame: 16.7 ms at 60 fps and about 32 ms at the terminal's
+31 fps. The old `yawDiff` compared the record's own head yaw with the yaw of the pose built from that same record,
+so it read 0.00 in every Latest summary and could not see this.
+
+**The fix.** The record hook now stores what is not a head pose: the game's own background position, the base yaw
+the scene's view starts from (its gameplay or held base plus the game's world relation), and the entry's unwrapped
+head yaw. At the replay, `hook_PrepareBackgroundGpuView` rebuilds the rotation for Head pose Latest from
+`Tracking::Views()` — the same latch `hook_GetRenderCamera` has just used for the scene — and writes that one pose
+through `SetCameraWorld` (`BuildBackgroundPose`, `stereo_view.cpp:613-629`; the rebuild is at `:1361-1389`). The
+matrix and `pos`/`at`/`up` stay one pose, the Eye Separation views are rebuilt from the same rotation, and pitch,
+roll, the debug follow rows and the game's world relation are the values the record already had. Nothing compounds:
+the rebuild always starts from the game's own base and this latch's head, never from the last written view. Head
+pose Game camera keeps the recorded pose, which is the previous build's behaviour, so the row is now a real
+comparison.
+
+**Block confirmation.** Block 22's slot 0 is the game's own view block, built from the camera this hook wrote at
+the post-calc, so the first prepare of an entry still matches the recorded view exactly and logs the `confirmed`
+line. After a replay write the slot can hold the view that was just written, on a frame where the game does not
+refresh it from the camera, so the match accepts either the recorded view or the view this hook last wrote
+(`FindBackgroundBlock`, `stereo_view.cpp:1047-1180`). It is still the same safe rule: the hook only ever writes the
+one block it found, so a block holding that written view is a block this hook wrote. The per-eye writes, the
+`shaderCtx` field write and the codecave range check are unchanged; the shared block at `0x01800000` stays writable
+through `IsCodecaveRange`.
+
+**The check that replaces `yawDiff`.** The five-second summary now prints
+`poseLag mean M max X frames (M/X ms)`: the serial and predicted-display-time difference between the XR latch the
+backdrop's written view came from and the latch `hook_GetRenderCamera` used for the scene's eye draw
+(`stereo_view.cpp:1472-1495`, summary at `:1231`). With Latest it should read 0.00/0.00, which is the same views;
+with Game camera it should read about -1 frame and one display period. A non-zero Latest value means a `StartFrame`
+landed between the scene's recalc and the backdrop write, which is the only remaining race and is now visible.
+`Tracking::HeadViews` carries the latch's serial and predicted time from `GetPoses` under its existing lock
+(`tracking.h:7-14`; `tracking.cpp:27-37`; `renderer.h:134-145`); no lock, draw, pass, readback or allocation is
+added. The write itself is still the same display-list replay write on the PPC thread; the Latte thread reads the
+view block at draw time through `LatteBufferCache_syncGPUUniformBuffers`, after the replay's ordered PM4 write.
+
+**Test request 92 (Divine Beast backdrop head pose, 13.60 console; revised for this build).** Install the
+`BotW-VR-v...zip` from the green "BetterVR build" run on this head; VR on, first person, every backdrop row at its
+default (Near Plane 0.10, Roll Follow 1, Head pose Latest).
+
+1. **Quick turns and pitches in Vah Ruta.** Stand where the outside is visible. Turn the head quickly left and right
+   a few times, then pitch it quickly up and down. The backdrop must stay with the scene: no lag behind the turn and
+   no jump when the turn stops. Say whether either axis still lags.
+2. **Activate a terminal.** Activate a terminal/pillar inside Vah Ruta and dismiss its message popups. The backdrop
+   must stay with the scene while the event camera and the popups are up, not swing away or jump. The lower frame
+   rate there is where the old lag was longest.
+3. **The toggle.** Open System, Advanced, "Divine Beast Backdrop (Debug)" and switch Head pose to Game camera while
+   turning: the previous build's lag should come back. Put it back to Latest; the lag should go. Then Reset All
+   Backdrop Values.
+4. **A cutscene that holds the camera.** With Cutscene Camera Third and the black bars off, open a chest in Vah Ruta
+   (the first-time pick-up demo) or let the Vah Ruta battle respawn play: turn the head while the demo walks the
+   event camera around Link. The backdrop must stay with the held view, not swing with the event camera, and must not
+   jump when the demo ends. Repeat once with Cutscene Camera First: the view keeps the gameplay pose there, and the
+   backdrop must stay with it through the whole demo.
+5. **Leave and re-enter.** Leave Vah Ruta and enter it again: steps 1 and 2 hold on the new entry.
+6. **Send.** The build, what each step did, and from `/data/ps5cemu/logs/boot.log`
+   `LC_ALL=C grep -a "\[bgcam\]" boot.log`: two or three `summary` lines from the quick turns, one from the
+   terminal event, one from a held cutscene and one from Game camera (`bgPitch`, `headPitch`, `bgViewPitch`,
+   `bgRoll`, `headRoll`, `poseLag mean` and `max`), and the `entry`, `entry depth` and `confirmed` lines of each
+   entry.
+
+**What it decides.** `poseLag mean 0.00 max 0.00 frames (0.0/0.0 ms)` with Latest means the backdrop and the scene
+used the same XR latch; a mean near -1 frame in Game camera is the previous behaviour, and a non-zero Latest max is
+a latch that changed between the scene's recalc and the write. In the event's summaries `bgPitch` may differ from
+`headPitch` (the game camera is the event camera there) while `bgViewPitch` stays with `headPitch`; that is the event
+camera's own base with the head on top, not the old jump. The picture in steps 1-4 is the final check: the log can
+prove the latch, not that the base and the picture agree.
+
+**Checks.** The patch check applies all 54 patches from the 1.0.2 pin with `git am` in a clean worktree, and the
+resulting tree is the one they were made from. `tools/tests/test-bettervr-triggers.sh`,
+`tools/tests/test-bettervr-nids.py` and `python3 -B tools/lang.py check` pass. No host test compiles BetterVR, so
+the "BetterVR build" run is the compile check. Built, untested on console.
+
 ## 2026-12-03: the Divine Beast backdrop uses the render frame's head pose, and the event camera's own view; built, untested on console
 
 Tested on firmware 13.60: the roll fix is right and the picture is almost perfect, but the backdrop lags a little
@@ -56,7 +141,7 @@ pitch actually written to the background camera: at the pose rows' defaults it e
 the `entry` line's `headPitch`/`headYaw` are the held view, so the gap to `bgPitch`/`bgYaw` there is the event
 camera's own view, not the head's.
 
-**Test request 92 (Divine Beast backdrop head pose, 13.60 console).** Install the `BotW-VR-v...zip` from the green
+**Test request 92 (superseded by the revised request in the entry above).** Install the `BotW-VR-v...zip` from the green
 "BetterVR build" run on this head; VR on, first person, every backdrop row at its default (Near Plane 0.10, Roll
 Follow 1, Head pose Latest).
 
