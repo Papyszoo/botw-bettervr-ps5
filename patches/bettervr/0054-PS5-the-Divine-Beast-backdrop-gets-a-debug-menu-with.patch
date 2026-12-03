@@ -31,13 +31,21 @@ The game derives the background camera from the gameplay camera the pack posed a
 update, so the head pose baked into it is one game update older than the pose the scene's views
 use: the backdrop lagged the head on a turn, and a cutscene's event camera, which never got the
 head, was followed instead of the scene, so a terminal or pillar activation turned the backdrop
-away from the head until the event ended. The record hook now takes the update's head yaw back
-off the camera's own base and applies this render frame's middle pose to it, keeping the game's
-position and background-world yaw relation; with no fresh gameplay pose nothing is taken off, so
-the event camera's own base gets this frame's pose. Pitch and roll at their defaults are the
-scene's. Head pose Latest is the fix and the default; Game camera writes the game's own rotation,
-the previous build bit for bit. The row has its own reset, is part of Reset All, is saved, counts
-in IsBackdropDebugDefault and appears in the summary's debug suffix.
+away from the head until the event ended. Two cutscene states were wrong as well. In first person
+the camera hold does not apply and the gameplay camera keeps writing the head, so taking nothing
+off added the render pose to a base that already had the update's; in third person a cutscene that
+holds the camera keeps the scene at the pre-event pose, but the backdrop followed the event camera
+and jumped back at the event's end. The record hook now builds the backdrop's base from the base
+rotation the scene's own view uses this render frame: the gameplay pose while its write is fresh,
+or the held pre-event pose of a third-person cutscene. It adds the game's own background-world yaw
+relation, measured on every frame where the background camera's source is that same pose, so the
+outside world keeps the game's relation to the Beast and the backdrop's base is the scene's in
+every state. Where the scene's base is the game's own render camera (an event, the terminal and
+pillar state), the background camera is that camera plus the relation, so its own yaw is the base
+and nothing is added, as before. Pitch and roll at their defaults are the scene's. Head pose
+Latest is the fix and the default; Game camera writes the game's own rotation, the previous build
+bit for bit. The row has its own reset, is part of Reset All, is saved, counts in
+IsBackdropDebugDefault and appears in the summary's debug suffix.
 
 The five-second summary carries both rolls, the game camera's pitch and the head's and the written
 view's beside them, and the per-frame yaw difference between the backdrop and the scene as a mean
@@ -47,17 +55,17 @@ read-only line with the Beast state, both pitches, near/far, the confirmed block
 eye. Outside a Beast the overworld path is still one atomic flag check, and every guest and codecave
 write keeps its existing range check.
 ---
- src/game/botw/camera/camera.cpp      |  29 +-
- src/game/botw/camera/camera.h        |   4 +
- src/game/botw/camera/stereo_view.cpp | 498 ++++++++++++++++++++++-----
+ src/game/botw/camera/camera.cpp      |  46 ++-
+ src/game/botw/camera/camera.h        |  14 +-
+ src/game/botw/camera/stereo_view.cpp | 543 ++++++++++++++++++++++-----
  src/game/botw/camera/stereo_view.h   |  15 +
  src/rendering/imgui_menus.cpp        |  95 +++++
  src/utils/mod_settings.cpp           |  26 ++
  src/utils/mod_settings.h             |  24 ++
- 7 files changed, 600 insertions(+), 91 deletions(-)
+ 7 files changed, 655 insertions(+), 108 deletions(-)
 
 diff --git a/src/game/botw/camera/camera.cpp b/src/game/botw/camera/camera.cpp
-index d74ab65..90f8614 100644
+index d74ab65..7252b26 100644
 --- a/src/game/botw/camera/camera.cpp
 +++ b/src/game/botw/camera/camera.cpp
 @@ -20,6 +20,10 @@ static std::atomic<glm::mat4> s_referenceMtx = glm::mat4(1.0f);
@@ -86,24 +94,43 @@ index d74ab65..90f8614 100644
  // arrival events after a warp ignore the camera, so the view keeps the facing it took instead of following the chase camera around
  static bool IsEventTurningCamera() {
      const auto eventSettings = Events::GetFirstPersonSettings();
-@@ -533,6 +545,16 @@ std::optional<std::pair<glm::fvec3, glm::fquat>> Camera::GetFreshGameplayPose()
-     return std::make_pair(s_wsCameraPosition, s_wsCameraRotation);
+@@ -523,14 +535,29 @@ std::pair<glm::fvec3, glm::fquat> Camera::ResolveGameplayBasePose(const BESeadLo
+     return { glm::vec3(worldGame[3]), glm::quat_cast(worldGame) };
  }
  
-+std::optional<float> Camera::GetFreshGameplayHeadYaw() {
-+    // the same rule as GetFreshGameplayPose: the sample belongs to the camera the scene's view is built from only
-+    // while the gameplay camera hook is the one that posed it. Without it the game's camera is the event camera and
-+    // carried no head pose.
-+    if (Events::IsEventCameraHoldActive() || !s_hasGameplayCameraTarget || GetFramesSinceLastUpdate() > 4) {
-+        return std::nullopt;
+-std::optional<std::pair<glm::fvec3, glm::fquat>> Camera::GetFreshGameplayPose() {
+-    // the same rule ResolveGameplayBasePose uses for its cached target: older than a few frames is the game's camera
+-    // (an event, a menu or a screen), not the pose this frame's render camera is built from, and a held event camera
+-    // is not it either
+-    if (Events::IsEventCameraHoldActive() || !s_hasGameplayCameraTarget || GetFramesSinceLastUpdate() > 4) {
++std::optional<glm::fquat> Camera::GetSceneBaseRotation() {
++    // the same choice ResolveGameplayBasePose makes, without the camera it would fall back to: a third-person event
++    // that holds the camera keeps the pose it had on the last frame before the event, and while the gameplay camera
++    // hook's write is fresh the scene's view starts from that pose. Otherwise the scene's base is the game's own
++    // render camera, which no stored pose can stand in for.
++    if (Events::IsEventCameraHoldActive() && GameState::IsThirdPerson()) {
++        return RenderUtils::swingTwistY(s_heldEventCameraRotation).second;
 +    }
-+    return s_lastGameplayHeadYaw.load(std::memory_order_relaxed);
++    if (s_hasGameplayCameraTarget && GetFramesSinceLastUpdate() <= 4) {
++        return RenderUtils::swingTwistY(s_wsCameraRotation).second;
++    }
++    return std::nullopt;
 +}
 +
- static void hook_UpdateCameraForGameplay(PPCInterpreter_t* hCPU) {
-     hCPU->instructionPointer = hCPU->sprNew.LR;
++std::optional<float> Camera::GetFreshGameplayHeadYaw() {
++    // the sample belongs to the camera the game's background camera is derived from only while the gameplay camera
++    // hook is the one that posed it. A held third-person event is the one case where it is not: that event's camera
++    // never had the head, and the scene's base is the held pose. In first person the hold does not apply (the event
++    // camera is skipped and the gameplay hook keeps posing), so the sample is still the camera's.
++    if ((Events::IsEventCameraHoldActive() && GameState::IsThirdPerson()) || !s_hasGameplayCameraTarget || GetFramesSinceLastUpdate() > 4) {
+         return std::nullopt;
+     }
+-    return std::make_pair(s_wsCameraPosition, s_wsCameraRotation);
++    return s_lastGameplayHeadYaw.load(std::memory_order_relaxed);
+ }
  
-@@ -613,7 +635,12 @@ static void hook_UpdateCameraForGameplay(PPCInterpreter_t* hCPU) {
+ static void hook_UpdateCameraForGameplay(PPCInterpreter_t* hCPU) {
+@@ -613,7 +640,12 @@ static void hook_UpdateCameraForGameplay(PPCInterpreter_t* hCPU) {
          Log::print<ERROR>("hook_UpdateCameraForGameplay: No views available for the middle pose.");
          return;
      }
@@ -118,22 +145,32 @@ index d74ab65..90f8614 100644
      glm::fvec3 camPos = glm::fvec3(finalPose[3]);
      glm::fvec3 forward = -glm::normalize(glm::fvec3(finalPose[2]));
 diff --git a/src/game/botw/camera/camera.h b/src/game/botw/camera/camera.h
-index b48e962..2dddbc1 100644
+index b48e962..e94e114 100644
 --- a/src/game/botw/camera/camera.h
 +++ b/src/game/botw/camera/camera.h
-@@ -20,6 +20,10 @@ namespace Camera {
-     // own: a caller that must not fall back to a camera of its own (the Divine Beasts' background camera) gets
-     // nullopt after an event, a menu or a screen, where the game's camera is the only source and it is not this
-     std::optional<std::pair<glm::fvec3, glm::fquat>> GetFreshGameplayPose();
-+    // the yaw that pose's head rotation added over the gameplay base, in the same degrees as the backdrop's lines:
-+    // the game's background camera carries it, and the backdrop hook replaces it with the render frame's own. nullopt
-+    // under the same rule as GetFreshGameplayPose: the game camera (an event, a menu, a screen) did not get it.
+@@ -16,10 +16,16 @@ namespace Camera {
+     // logAfterScreen is the "[camera] first frame after a screen" diagnostic; a second caller of the same frame
+     // passes false so it neither advances the window nor prints the line twice
+     std::pair<glm::fvec3, glm::fquat> ResolveGameplayBasePose(const BESeadLookAtCamera& camera, bool logAfterScreen = true);
+-    // the pose the main camera's own view is built from on the frame the hook runs, and only when it is that frame's
+-    // own: a caller that must not fall back to a camera of its own (the Divine Beasts' background camera) gets
+-    // nullopt after an event, a menu or a screen, where the game's camera is the only source and it is not this
+-    std::optional<std::pair<glm::fvec3, glm::fquat>> GetFreshGameplayPose();
++    // the base rotation the scene's own view is built on this render frame, the one BuildMiddlePose puts the frame's
++    // head pose on: the held pre-event pose in a third-person event, or the gameplay pose the hook wrote while its
++    // write is fresh. nullopt when the scene's base is the game's own render camera (an event, a menu or a screen),
++    // which the game also derives its background camera from, so that camera's own rotation is the scene's base there.
++    std::optional<glm::fquat> GetSceneBaseRotation();
++    // the yaw that the gameplay update's head pose added over that base, in the same degrees as the backdrop's lines:
++    // the game's background camera carries it. nullopt when the gameplay camera is not the camera the game derived
++    // the background camera from, i.e. a held third-person event (its event camera carries no head) or a camera the
++    // gameplay hook did not pose (an event, a menu, a screen).
 +    std::optional<float> GetFreshGameplayHeadYaw();
      void UpdateReferenceMtx(const glm::fvec3& gameplayPos, const glm::fquat& gameplayRot);
      void LatchEventCameraHold(std::string_view eventName);
      void BeginThirdPersonEventLift(std::string_view eventName);
 diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
-index 70f8107..7491eaf 100644
+index 70f8107..9742f6b 100644
 --- a/src/game/botw/camera/stereo_view.cpp
 +++ b/src/game/botw/camera/stereo_view.cpp
 @@ -18,20 +18,21 @@ static std::mutex s_gameCameraMutex;
@@ -189,7 +226,7 @@ index 70f8107..7491eaf 100644
      float projA22 = 0.0f;
      float projA23 = 0.0f;
      float projA32 = 0.0f;
-@@ -76,13 +88,21 @@ static constexpr uint64_t kBackgroundSummaryIntervalNs = 5'000'000'000;
+@@ -76,13 +88,27 @@ static constexpr uint64_t kBackgroundSummaryIntervalNs = 5'000'000'000;
  static uint64_t s_backgroundLastSummaryNs = 0;
  static std::atomic<float> s_backgroundLastGamePitch{ 0.0f };
  static std::atomic<float> s_backgroundLastHeadPitch{ 0.0f };
@@ -213,10 +250,16 @@ index 70f8107..7491eaf 100644
 +static std::atomic<float> s_backgroundYawDifferenceSum{ 0.0f };
 +static std::atomic<float> s_backgroundYawDifferenceMax{ 0.0f };
 +static std::atomic<uint32_t> s_backgroundYawDifferenceCount{ 0 };
++// the yaw the game's background camera carries over the base the scene's own view is built on. It is the outside
++// world's placement for the Beast, not the entry's, so it is kept across entries: a cutscene that holds the camera
++// can follow a loading screen (a respawn) and still needs the relation of the Beast the player is in. It is measured
++// again on every frame where the background camera's source is the pose the scene uses. Guarded by the record lock.
++static float s_backgroundWorldRelationDegrees = 0.0f;
++static bool s_hasBackgroundWorldRelation = false;
  
  // one display list's prepared write, consumed by hook_RestoreBackgroundGpuView
  struct BackgroundGpuViewState {
-@@ -224,13 +244,21 @@ static void ClearBackgroundEntryState() {
+@@ -224,13 +250,21 @@ static void ClearBackgroundEntryState() {
      s_backgroundConfirmedBlockIndex.store(0, std::memory_order_relaxed);
      s_backgroundLastGamePitch.store(0.0f, std::memory_order_relaxed);
      s_backgroundLastHeadPitch.store(0.0f, std::memory_order_relaxed);
@@ -241,7 +284,7 @@ index 70f8107..7491eaf 100644
  }
  
  static void ClearBackgroundCamera() {
-@@ -340,6 +368,21 @@ uint32_t StereoView::GetSharedMemoryAddress() {
+@@ -340,6 +374,21 @@ uint32_t StereoView::GetSharedMemoryAddress() {
      return s_sharedMemoryAddress.load(std::memory_order_relaxed);
  }
  
@@ -263,7 +306,7 @@ index 70f8107..7491eaf 100644
  void StereoView::ResetFlatCameraFov() {
      s_flatCameraFovYRadians.store(glm::radians(90.0f), std::memory_order_relaxed);
  }
-@@ -444,6 +487,65 @@ static void SetCameraWorld(BESeadLookAtCamera& camera, const glm::mat4& cameraWo
+@@ -444,6 +493,65 @@ static void SetCameraWorld(BESeadLookAtCamera& camera, const glm::mat4& cameraWo
      camera.up = glm::vec3(view[1]);
  }
  
@@ -329,7 +372,7 @@ index 70f8107..7491eaf 100644
  static void hook_GetRenderCamera(PPCInterpreter_t* hCPU) {
      hCPU->instructionPointer = hCPU->sprNew.LR;
      uint32_t cameraIn = hCPU->gpr[3];
-@@ -526,11 +628,12 @@ static void hook_GetRenderCamera(PPCInterpreter_t* hCPU) {
+@@ -526,11 +634,12 @@ static void hook_GetRenderCamera(PPCInterpreter_t* hCPU) {
  }
  
  // the Divine Beasts draw the outside world with a background camera of their own; the wrapper at 0x02C43450 runs
@@ -347,7 +390,7 @@ index 70f8107..7491eaf 100644
  // hook_PrepareBackgroundGpuView).
  static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
      hCPU->instructionPointer = hCPU->sprNew.LR;
-@@ -562,16 +665,13 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+@@ -562,41 +671,48 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
      BESeadLookAtCamera camera = {};
      Guest::Read(cameraPtr, &camera);
  
@@ -358,20 +401,34 @@ index 70f8107..7491eaf 100644
      float gameYaw = 0.0f;
 -    const float gameRoll = CameraRollDegrees(worldGame);
 -    CameraPitchYawDegrees(worldGame, gamePitch, gameYaw);
-+    glm::fvec3 basePos = glm::vec3(0.0f);
- 
+-
 -    // the head's middle pitch, roll and yaw: the pitch and yaw are only the evidence for the entry and summary lines,
 -    // while the roll is the part the game's world-up look-at drops, so it is applied to the camera below
-+    // the scene's own view, i.e. the gameplay base with this render frame's head pose on it, for the entry line: the
-+    // record is built from the game camera's base plus the head pose below, so this sample is the log's evidence of
-+    // how far the game camera was from it
-     const std::optional<std::pair<glm::fvec3, glm::fquat>> gameplayPose = Camera::GetFreshGameplayPose();
+-    const std::optional<std::pair<glm::fvec3, glm::fquat>> gameplayPose = Camera::GetFreshGameplayPose();
++    glm::fvec3 basePos = glm::vec3(0.0f);
++
++    // the head's own middle pose: the rotation the scene's own view is built on, and the contribution the follow rows
++    // scale
++    const glm::mat4 headPose = views->MiddlePose();
++    float headOnlyPitch = 0.0f;
++    float headOnlyYaw = 0.0f;
++    CameraPitchYawDegrees(headPose, headOnlyPitch, headOnlyYaw);
++    // the head's own roll, which a world-Y base yaw leaves unchanged: the main view has it and the game's look-at does not
++    const float headRoll = CameraRollDegrees(headPose);
++
++    // The base the scene's own view starts from this frame: the held pre-event pose of a third-person cutscene, or the
++    // gameplay pose the hook wrote. The scene's view is that base with this render frame's head pose on it, which is
++    // also what the entry line's headPitch/headYaw report. Without one the scene's base is the game's own render
++    // camera, which the game derives the background camera from, so no stored base is the scene's in that state.
++    const std::optional<glm::fquat> sceneBase = Camera::GetSceneBaseRotation();
++    float sceneBaseYaw = 0.0f;
      float headPitch = 0.0f;
      float headYaw = 0.0f;
-@@ -580,23 +680,30 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
-         (void)middlePos;
-         CameraPitchYawDegrees(glm::mat4_cast(middleRot), headPitch, headYaw);
-     }
+-    if (gameplayPose.has_value()) {
+-        auto [middlePos, middleRot] = Camera::BuildMiddlePose(views, gameplayPose->first, gameplayPose->second);
+-        (void)middlePos;
+-        CameraPitchYawDegrees(glm::mat4_cast(middleRot), headPitch, headYaw);
+-    }
 -    const float headRoll = CameraRollDegrees(views->MiddlePose());
 -
 -    // The game's rotation in pitch and yaw, the head's roll. The game derives this camera from the gameplay camera
@@ -389,18 +446,15 @@ index 70f8107..7491eaf 100644
 -        adjustedRot = adjustedRot * glm::angleAxis(glm::radians(rollDeltaDegrees), glm::fvec3(0.0f, 0.0f, 1.0f));
 -    }
 -    SetCameraWorld(camera, glm::translate(glm::identity<glm::fmat4>(), basePos) * glm::mat4_cast(adjustedRot));
++    if (sceneBase.has_value()) {
++        float basePitch = 0.0f;
++        CameraPitchYawDegrees(glm::mat4_cast(*sceneBase), basePitch, sceneBaseYaw);
++        CameraPitchYawDegrees(glm::mat4_cast(*sceneBase) * headPose, headPitch, headYaw);
++    }
 +
-+    // the head's own middle pose, the contribution the follow rows scale; headPitch/headYaw above are the scene's
-+    // full view, base included, for the entry line
-+    const glm::mat4 headPose = views->MiddlePose();
-+    float headOnlyPitch = 0.0f;
-+    float headOnlyYaw = 0.0f;
-+    CameraPitchYawDegrees(headPose, headOnlyPitch, headOnlyYaw);
-+    // the head's own roll, which a world-Y base yaw leaves unchanged: the main view has it and the game's look-at does not
-+    const float headRoll = CameraRollDegrees(headPose);
-+    // the yaw the game update added to the gameplay base, which the game's background camera therefore carries. It is
-+    // absent when the game camera is the event camera of a cutscene or a screen: that camera never had the head, so
-+    // there is nothing to take back off.
++    // the yaw the gameplay update's head pose added over the gameplay base, which the game's background camera
++    // therefore carries. It is absent when the camera is a third-person cutscene's held pose (its event camera has no
++    // head) or one the gameplay hook did not pose: the scene's base above is not that pose then.
 +    const std::optional<float> gameplayHeadYaw = Camera::GetFreshGameplayHeadYaw();
 +    const float appliedHeadYaw = gameplayHeadYaw.value_or(0.0f);
 +    const ModSettings& settings = GetSettings();
@@ -416,7 +470,7 @@ index 70f8107..7491eaf 100644
  
      BESeadPerspectiveProjection perspectiveProjection = {};
      Guest::Read(projectionPtr, &perspectiveProjection);
-@@ -612,7 +719,6 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+@@ -612,7 +728,6 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
      record.cameraPtr = cameraPtr;
      record.projectionPtr = projectionPtr;
      record.recordedAtNs = GetTimeStamp();
@@ -424,7 +478,7 @@ index 70f8107..7491eaf 100644
      record.projA22 = perspectiveProjection.matrix.a22.getLE();
      record.projA23 = perspectiveProjection.matrix.a23.getLE();
      record.projA32 = perspectiveProjection.matrix.a32.getLE();
-@@ -638,12 +744,20 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+@@ -638,12 +753,20 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
              s_backgroundConfirmedBlockIndex.store(0, std::memory_order_relaxed);
              s_backgroundLastGamePitch.store(0.0f, std::memory_order_relaxed);
              s_backgroundLastHeadPitch.store(0.0f, std::memory_order_relaxed);
@@ -448,7 +502,7 @@ index 70f8107..7491eaf 100644
          }
          else {
              record.loggedViewProbe = s_backgroundRecord.loggedViewProbe;
-@@ -652,10 +766,105 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+@@ -652,10 +775,127 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
              record.loggedWriteSkip = s_backgroundRecord.loggedWriteSkip;
              record.entryStartNs = s_backgroundRecord.entryStartNs;
          }
@@ -481,28 +535,50 @@ index 70f8107..7491eaf 100644
 +            headYawContinuous = s_backgroundRecord.headYawContinuous + ShortestAngleDegrees(s_backgroundRecord.headYaw, headOnlyYaw);
 +        }
 +
-+        // The game's background camera is derived from the gameplay camera this pack posed at the game update, so its
-+        // pitch and yaw are that update's head pose, while the scene's own views use the pose latched for this render
-+        // frame. Take the update's head yaw back off the camera's own base and put this frame's pose on it: the
-+        // backdrop then turns, pitches and rolls with the scene instead of one update behind it. The base keeps the
-+        // camera's position and the game's own background-world yaw relation, so the outside world stays where the
-+        // game placed it. Without a fresh gameplay pose (a cutscene's event camera, a menu or a screen) the game's
-+        // camera never had the head, so nothing is taken off and this is the whole rotation; that is the state the
-+        // terminal and pillar events showed. The game-camera choice keeps the previous behaviour bit for bit.
++        // The scene's own view is this render frame's head pose on the base above, and the game's background camera is
++        // that same base seen through the outside world's fixed yaw relation. Building the backdrop's base from the
++        // scene's base plus that relation puts its rotation on the scene's in every camera state the scene handles:
++        // the gameplay pose, the held pre-event pose of a third-person cutscene, and the first-person cutscene where
++        // the hold does not apply. When the scene's base is the game's render camera (an event), the background
++        // camera is that camera plus the relation, so its own yaw is the backdrop's base and nothing is added. The
++        // relation is measured on every frame where the background camera's source is the pose the scene uses; a
++        // held cutscene's camera carries no head, so it uses the relation measured before it started. The game-camera
++        // choice keeps the previous behaviour bit for bit.
 +        const bool latestHeadPose = settings.backdropLatestHeadPose.load();
-+        const float backdropBaseYaw = (latestHeadPose ? gameOwnYaw : gameYaw) - appliedHeadYaw;
++        // the game-camera choice's base for the yaw line is the game camera's own, the pose it wrote before this
++        // hook's roll row; the latest choice replaces it below with the scene's base
++        float backdropBaseYaw = gameYaw - appliedHeadYaw;
++        // the background camera is the gameplay pose plus the relation: its yaw, less that pose's head yaw, less the
++        // scene's base yaw, leaves the relation alone. Only a frame with no game frame since the gameplay write is
++        // measured, so the head yaw taken off is the one that camera was derived with; a new Beast's relation then
++        // replaces the last one. Measured in both head-pose choices, so switching back to Latest has it at once.
++        if (sceneBase.has_value() && gameplayHeadYaw.has_value() && Camera::GetFramesSinceLastUpdate() == 0) {
++            s_backgroundWorldRelationDegrees = NormalizeDegrees(gameOwnYaw - appliedHeadYaw - sceneBaseYaw);
++            s_hasBackgroundWorldRelation = true;
++        }
 +        if (latestHeadPose) {
++            if (!sceneBase.has_value()) {
++                backdropBaseYaw = gameOwnYaw;
++            }
++            else if (s_hasBackgroundWorldRelation) {
++                backdropBaseYaw = NormalizeDegrees(sceneBaseYaw + s_backgroundWorldRelationDegrees);
++            }
++            else {
++                // an entry whose first frames are a held third-person cutscene, before any gameplay frame measured the
++                // relation: the game camera's own base is all there is
++                backdropBaseYaw = NormalizeDegrees(gameOwnYaw - appliedHeadYaw);
++            }
 +            worldRot = glm::angleAxis(glm::radians(-backdropBaseYaw), glm::fvec3(0.0f, 1.0f, 0.0f)) * glm::quat_cast(headPose);
 +        }
 +
 +        // the debug menu's pose rows. Pitch and yaw at their defaults keep the pose built above (the render frame's
-+        // head on the game's base), and the roll row at 1 is the head's own roll; the follow and offset values only
++        // head on the scene's base), and the roll row at 1 is the head's own roll; the follow and offset values only
 +        // run when they differ from those values.
 +        worldRot = AdjustBackgroundRotation(worldRot, headOnlyPitch, headRoll, headYawContinuous);
 +
 +        // the yaw the backdrop adds over its base, beside the yaw the scene adds over its own: with the latest pose
-+        // the two agree, and with the game camera the game update's head yaw is what is left, the lag this removes.
-+        // The game's own background-world yaw relation is in both bases, so it cancels.
++        // the two bases are the scene's, so the two agree, and with the game camera the game update's head yaw is what
++        // is left, the lag this removes. The game's own background-world yaw relation is in both bases, so it cancels.
 +        float backdropPitch = 0.0f;
 +        float backdropYaw = 0.0f;
 +        CameraPitchYawDegrees(glm::mat4_cast(worldRot), backdropPitch, backdropYaw);
@@ -555,19 +631,19 @@ index 70f8107..7491eaf 100644
          s_backgroundRecordedAtNs.store(record.recordedAtNs, std::memory_order_relaxed);
  
          s_backgroundRecord = record;
-@@ -667,8 +876,9 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+@@ -667,8 +907,9 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
      Guest::Write(cameraPtr, &camera);
  
      // one line per Beast entry, including a return to the same Beast: the loading screen reset the marker above.
 -    // bgPitch is the game's own camera and headPitch the head's middle pitch, both before any composition (there is
 -    // none): equal values say the head reaches the background camera exactly once.
-+    // bgPitch is the game's own camera and headPitch the scene's own view (the gameplay base with this frame's head
-+    // pose), so a difference is the game camera's head pose being a game update old; bgYaw and headYaw are the same
-+    // pair in the background world's own yaw relation.
++    // bgPitch is the game's own camera and headPitch the scene's own view (the scene's base with this frame's head
++    // pose), so a difference is the game camera's view being a different camera, or its head pose being a game update
++    // old; bgYaw and headYaw are the same pair in the background world's own yaw relation.
      if (logEntry) {
          Log::print<INFO>("[bgcam] entry: camera {:08X} projection {:08X} lr {:08X} near {:.3f} far {:.0f} fov {:.1f}deg basePos ({:.1f}, {:.1f}, {:.1f}) bgPitch {:.1f} bgYaw {:.1f} headPitch {:.1f} headYaw {:.1f}",
              cameraPtr, projectionPtr, returnAddress, record.nearZ, record.farZ,
-@@ -701,7 +911,25 @@ struct BackgroundBlockLookup {
+@@ -701,7 +942,25 @@ struct BackgroundBlockLookup {
  // the model scene's view array holds the background camera's view; the per-view uniform blocks are 48 bytes apart
  // and the block is at +4 of its entry (the layout hook_recalcGpuView and the shadow capture already use). A block is
  // only returned once its slot 0 holds the recorded view exactly: that is the only proof the code has that it is the
@@ -594,7 +670,7 @@ index 70f8107..7491eaf 100644
  static bool FindBackgroundBlock(uint32_t ctx, const BackgroundRecord& record, BackgroundBlockLookup& lookup, bool diagnose) {
      const uint32_t shaderCtx = ReadGuestU32(ctx + 0x1A8);
      lookup.shaderCtx = shaderCtx;
-@@ -724,11 +952,14 @@ static bool FindBackgroundBlock(uint32_t ctx, const BackgroundRecord& record, Ba
+@@ -724,11 +983,14 @@ static bool FindBackgroundBlock(uint32_t ctx, const BackgroundRecord& record, Ba
          return false;
      }
  
@@ -614,7 +690,7 @@ index 70f8107..7491eaf 100644
  
      const uint32_t scanCount = vfcCount < 32 ? vfcCount : 32;
  
-@@ -759,14 +990,11 @@ static bool FindBackgroundBlock(uint32_t ctx, const BackgroundRecord& record, Ba
+@@ -759,14 +1021,11 @@ static bool FindBackgroundBlock(uint32_t ctx, const BackgroundRecord& record, Ba
          if (!ReadUniformBlockView(entry + 4, blockView)) {
              return false;
          }
@@ -633,7 +709,7 @@ index 70f8107..7491eaf 100644
      };
  
      // the block a previous display list confirmed, when it still holds this frame's view
-@@ -793,17 +1021,38 @@ static bool FindBackgroundBlock(uint32_t ctx, const BackgroundRecord& record, Ba
+@@ -793,17 +1052,38 @@ static bool FindBackgroundBlock(uint32_t ctx, const BackgroundRecord& record, Ba
      return false;
  }
  
@@ -677,7 +753,7 @@ index 70f8107..7491eaf 100644
  
      if (s_backgroundLastSummaryNs == 0) {
          s_backgroundLastSummaryNs = now;
-@@ -814,16 +1063,82 @@ static void LogBackgroundSummary(bool left, bool wrote, uint32_t blockIndex) {
+@@ -814,16 +1094,82 @@ static void LogBackgroundSummary(bool left, bool wrote, uint32_t blockIndex) {
      }
      // the two pitches say whether the game's camera still carries the head; equal values are the working case. The
      // two rolls are the game's own (zero from its world-up look-at) beside the head's, which is what the hook adds.
@@ -766,7 +842,7 @@ index 70f8107..7491eaf 100644
  // the replay's per-view recalc, redirected to the background pass's block: the host finds the block whose slot 0 is
  // the background camera's view (the only proof that it is that pass's block), swaps the eye's shared matrices for
  // the background view and that eye's projection, and recalcBackgroundGpuView (patch_RND_StereoReplay.asm) writes
-@@ -904,7 +1219,10 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
+@@ -904,7 +1250,10 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
      }
  
      bool wrote = false;
@@ -778,7 +854,7 @@ index 70f8107..7491eaf 100644
          const uint32_t sharedAddress = StereoView::GetSharedMemoryAddress();
          const uint32_t sharedMemAddress = sharedAddress + offsetof(VRSharedMemoryRoot, shared);
          // the shared block is the pack's own data in Cemu's codecave (0x01800000, below the game's range), so it is
-@@ -926,12 +1244,10 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
+@@ -926,12 +1275,10 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
              // the eye's own projection, with the background projection's depth rows. The background's near/far are
              // the game's own values for that camera, and the interior's are the main projection's; at equal distance a
              // larger background near plane puts the background nearer in (1-z), so the entry depth line records the
@@ -794,7 +870,7 @@ index 70f8107..7491eaf 100644
  
              const float proj11 = backgroundProj.a11.getLE();
              const float proj00 = backgroundProj.a00.getLE();
-@@ -951,7 +1267,9 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
+@@ -951,7 +1298,9 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
              s_backgroundGpuViewState.mainAspect = mainAspect;
              s_backgroundGpuViewState.mainStuff5 = mainStuff5;
  
@@ -805,7 +881,7 @@ index 70f8107..7491eaf 100644
              Guest::Write(sharedMemAddress, &sharedMem);
              WriteGuestU32(lookup.shaderCtx + 4, lookup.blockEntry);
              wrote = true;
-@@ -960,7 +1278,7 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
+@@ -960,7 +1309,7 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
  
      // the entry's one line about the block, logged after the write above. A block that was found but could not be
      // written says so once instead of leaving the entry without any line: that silent path (a shared block outside
@@ -814,7 +890,7 @@ index 70f8107..7491eaf 100644
      bool logProbe = false;
      bool logConfirmed = false;
      bool logWriteSkip = false;
-@@ -977,7 +1295,7 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
+@@ -977,7 +1326,7 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
              s_backgroundRecord.loggedNoMatchProbe = true;
              logProbe = true;
          }
