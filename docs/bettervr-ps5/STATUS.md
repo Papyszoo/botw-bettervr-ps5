@@ -1,10 +1,79 @@
 # Status
 
-Newest entries first. Every console result here was reported by Patryk. Nothing else counts as
+Newest entries first. Every console result here was reported by the owner on the console. Nothing else counts as
 tested.
 
 Test request 77 (v0.8 haptics) is withdrawn with the haptics work; the requests after it move up one, so
 the console keyboard is 77, the tutorial shrine 78 and the cutscene height 79.
+
+## 2026-12-03: the Divine Beast backdrop uses the render frame's head pose, and the event camera's own view; built, untested on console
+
+Tested on firmware 13.60: the roll fix is right and the picture is almost perfect, but the backdrop lags a little
+behind the head when turning left and right (it is unclear whether it also lags when pitching). Translation is not
+the issue. After activating a terminal/pillar inside Vah Ruta the backdrop went wrong, and it came back to the small
+lag after the terminal's two message popups were dismissed.
+
+**The two poses.** The game derives the background camera from the gameplay camera the mod posed in
+`hook_UpdateCameraForGameplay`, so the head pose baked into the camera the background hook reads is that game
+update's (`camera.cpp:639-643`; the camera is written at `:656-659`). The scene's own view and its two eye views are
+built later, in `hook_GetRenderCamera`, from the pose the renderer latched for the render frame
+(`stereo_view.cpp:549-620`; `Camera::BuildMiddlePose`, `camera.cpp:453-461`). The gameplay update is latched before
+the render frame, so the backdrop turned with the previous render frame's head yaw: that is the lag. During the
+terminal/pillar event (`Demo044_0` at `Access04` and `ClearRemainsWater`) the gameplay camera the hook poses is more
+than four frames old, so `Camera::GetFreshGameplayPose` returns nothing (`camera.cpp:538-546`) and the game camera
+is the event camera, which never had the head; the scene still gets the render frame's pose. The `headPitch 0.0` on
+the 13:42:03 and 13:42:18 summaries is that gate leaving the sample at zero, and `bgPitch -2.0`/`-11.9` is the event
+camera's pitch, not the head's: the backdrop followed the event camera while the scene followed the head. The
+~160/300 write counts are the event's lower frame rate, not a failed write: both eyes wrote what they prepared.
+
+**The fix.** The record hook takes the game update's head yaw back off the game's own base and applies this render
+frame's middle pose to it (`stereo_view.cpp:798-810`; `Camera::GetFreshGameplayHeadYaw`, `camera.cpp:548-556`). The
+base keeps the camera's position and the game's own background-world yaw relation, so the outside world stays where
+the game placed it; pitch and roll at their defaults are the scene's. With no fresh gameplay pose nothing is taken
+off, so the event camera's own base gets the render frame's pose, which is the same mechanism for the terminal and
+pillar state. The written view is still recorded and matched against block 22's slot 0, and every guest and codecave
+check is unchanged.
+
+**Head pose, Latest or Game camera.** Latest (the default) is the fix; Game camera writes the game's own rotation,
+the previous build bit for bit. The row has its own reset, is part of Reset All Backdrop Values, is saved as
+`DivineBeastBackdropLatestHeadPose`, counts in `IsBackdropDebugDefault` and appears in the summary's `debug:` suffix
+(`mod_settings.h:700`; `mod_settings.cpp:17, 28`; `imgui_menus.cpp:1699`; `stereo_view.cpp:1031`).
+
+**The log.** The five-second `[bgcam] summary` now ends with `yawDiff mean M max X`: the per-frame difference between
+the yaw the backdrop adds over its base and the yaw the scene adds over its own, so the game's background-world
+relation cancels and 0 is the two turning together (`stereo_view.cpp:1064-1080`). With Latest it should read 0.00
+and 0.00; with Game camera it shows the game update's lag. The summary's `headPitch` is now the head's own middle
+pitch in every mode, so an event line no longer prints 0 for a head that is not level, and `bgViewPitch` is the
+pitch actually written to the background camera: at the pose rows' defaults it equals `headPitch`, and beside
+`bgPitch` (the game camera's own input) it says which one the backdrop followed.
+
+**Test request 92 (Divine Beast backdrop head pose, 13.60 console).** Install the `BotW-VR-v...zip` from the green
+"BetterVR build" run on this head; VR on, first person, every backdrop row at its default (Near Plane 0.10, Roll
+Follow 1, Head pose Latest).
+
+1. **Quick turns and pitches in Vah Ruta.** Stand where the outside is visible. Turn the head quickly left and right
+   a few times, then pitch it quickly up and down. The backdrop must stay with the scene: no lag behind the turn and
+   no jump when the turn stops. Say whether either axis still lags.
+2. **Activate a terminal.** Activate a terminal/pillar inside Vah Ruta and dismiss its message popups. The backdrop
+   must stay with the scene while the event camera and the popups are up, not swing away or jump.
+3. **The toggle.** Open System, Advanced, "Divine Beast Backdrop (Debug)" and switch Head pose to Game camera while
+   turning: the previous build's lag should come back. Put it back to Latest, then Reset All Backdrop Values.
+4. **Leave and re-enter.** Leave Vah Ruta and enter it again: steps 1 and 2 hold on the new entry.
+5. **Send.** The build, what each step did, and from `/data/ps5cemu/logs/boot.log`
+   `LC_ALL=C grep -a "\[bgcam\]" boot.log`: two or three `summary` lines from the quick turns and one from the
+   terminal event (`bgPitch`, `headPitch`, `bgViewPitch`, `bgRoll`, `headRoll`, `yawDiff mean` and `max`), and the
+   `entry`, `entry depth` and `confirmed` lines of each entry.
+
+**What it decides.** `yawDiff mean 0.00 max 0.00` with Latest means the backdrop and the scene used the same head
+pose at the same time; a max that rises during a quick turn is lag that is left. In the event's summaries `bgPitch`
+may differ from `headPitch` (the game camera is the event camera there) while `bgViewPitch` stays with `headPitch`
+and `yawDiff` stays near zero: that is the event camera's own base with the head on top, not the old jump. The Game
+camera step is the check that the row still reproduces the previous build.
+
+**Checks.** The patch check applies all 54 patches from the 1.0.2 pin with `git am` in a clean worktree, and the
+resulting tree is the one they were made from. `tools/tests/test-bettervr-triggers.sh`,
+`tools/tests/test-bettervr-nids.py` and `python3 -B tools/lang.py check` pass. No host test compiles BetterVR, so
+the "BetterVR build" run is the compile check. Built, untested on console.
 
 ## 2026-12-03: the Divine Beast backdrop takes the head's roll, and the tested near plane is the default; built, untested on console
 
@@ -15,8 +84,8 @@ remained: rolling the head (the left ear toward the left shoulder, then the righ
 tilted the backdrop the other way, so its horizon no longer lined up with the Beast's own geometry.
 
 **The cause.** The main scene's view is the game's yaw with the headset's middle rotation on top, so it takes the
-head's full rotation, roll included (`Camera::BuildMiddlePose`, `camera.cpp:441-449`; the per-eye views build the
-same rotation at `:451-459`). The Divine Beasts' background camera is a look-at the game builds with the world up:
+head's full rotation, roll included (`Camera::BuildMiddlePose`, `camera.cpp:453-461`; the per-eye views build the
+same rotation at `:462-470`). The Divine Beasts' background camera is a look-at the game builds with the world up:
 its view direction follows the main camera (the console has printed `bgPitch` equal to `headPitch` on every line),
 but a world-up look-at has no roll, so that camera carried the head's pitch and yaw and not its roll. The patch kept
 the game's rotation and wrote it back, so the replay wrote a view without roll into the background block. The head
@@ -24,8 +93,8 @@ rolled the scene and left the backdrop level; the rc6 session's frames show it, 
 while the distant cliffs' base stays horizontal. The value that reproduces rc6's behaviour is **Roll Follow 0**.
 
 **The fix.** The record hook measures the head's roll the way it measures pitch and yaw, as the up vector's lean
-off the vertical plane through the camera's forward (`CameraRollDegrees`, `stereo_view.cpp:189-204`), and turns the
-background camera about its own forward until its roll is the head's (`:679, 764, 775, 792`). A rotation about the
+off the vertical plane through the camera's forward (`CameraRollDegrees`, `stereo_view.cpp:197-207`), and turns the
+background camera about its own forward until its roll is the head's (`:691, 789, 815, 845`). A rotation about the
 view axis leaves pitch and yaw exactly where they were, so the defaults of those rows do not change. The roll is a
 target, not a delta: a rotation that already has it adds nothing, so a frame that kept the last written pose cannot
 get it twice.
@@ -59,9 +128,10 @@ Follow 1).
 
 **What it decides.** A backdrop that leans with the deck in step 1 means the roll reaches the draw. In the log,
 `headRoll` moving away from 0 while the head is rolled and `bgRoll` staying near 0 is the game's world-up look-at;
-the correction itself is the rotation the log cannot show. A Roll Follow value other than 1 that lines up better
-means the look-at's roll is not exactly zero, and that value is the next build's default. Steps 2 and 4 decide that
-pitch, yaw and a new entry are unchanged.
+the correction itself is the rotation the log cannot show. Roll Follow 1 is the value that matches the scene's
+roll: the correction is absolute (the target is `rollFollow * headRoll`), so a nonzero game roll is replaced at 1
+as well, and another value is a check for a sign or handedness error rather than a calibration of the look-at's
+roll. Steps 2 and 4 decide that pitch, yaw and a new entry are unchanged.
 
 **Checks.** The patch check applies all 54 patches from the 1.0.2 pin with `git am` in a clean worktree, and the
 resulting tree is the one they were made from. `tools/tests/test-bettervr-triggers.sh`,
