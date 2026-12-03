@@ -17,6 +17,7 @@
 #include "../ps5/kernel.h"
 #include "../ps5/log.h"
 #include "../ps5/pad.h"
+#include "../cemu/PromptDiag.h"
 
 #include "audio/IAudioAPI.h"
 #include "Cafe/CafeSystem.h"
@@ -360,6 +361,10 @@ namespace
 		}});
 		// tr: the remote touch screen's row: which screen a phone or a tablet shows
 		rows.push_back(ps5menu::RemoteRow(Tr("The GamePad's screen")));
+		// the button-prompt diagnostic (patches/cemu 0090): only while bettervr.json's promptDiag is on
+		if (ps5promptdiag::Enabled())
+			rows.push_back({"promptdiag-mark", Tr("Mark prompt visible"), "", false,
+				Tr("Cemu's log lists the textures drawn since the last mark. Set promptDiag to 1 in bettervr.json and restart the game to record them.")});
 		// a home screen tile's game closes the app instead, as the row says (#48)
 		Row library = ps5emu::ExitAfterGame() ?
 			Row{"library", Tr("Quit to the home screen"), "", false,
@@ -465,6 +470,12 @@ namespace
 		else if (id == "volume")
 			// Cross goes up by 10, and from 100 back to 0
 			SetVolume(chosen && config.tv_volume >= 100 ? 0 : config.tv_volume + change * 10);
+		else if (id == "promptdiag-mark")
+		{
+			// the button-prompt diagnostic: the textures sampled since the last mark, in Cemu's log.txt
+			ps5promptdiag::Mark("in-game menu", LatteGPUState.frameCounter);
+			ps5log::Line("[promptdiag] mark asked from the in-game menu (frame {})", LatteGPUState.frameCounter);
+		}
 		else if (id == "library")
 			s_libraryRequested = true; // held to here
 		else if (id == ps5menu::kRemoteRow)

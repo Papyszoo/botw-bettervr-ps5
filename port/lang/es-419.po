@@ -36,42 +36,42 @@ msgctxt "genre"
 msgid "Skateboarding"
 msgstr "Patineta"
 
-#: port/app/ingame.cpp:144 port/frontend/actions.cpp:369
+#: port/app/ingame.cpp:176 port/frontend/actions.cpp:369
 #, menu
 msgid "Wii U Pro Controller"
 msgstr "Control Pro de Wii U"
 
-#: port/app/ingame.cpp:145 port/frontend/actions.cpp:370
+#: port/app/ingame.cpp:177 port/frontend/actions.cpp:370
 #, menu
 msgid "Classic Controller"
 msgstr "Control Clásico"
 
-#: port/app/ingame.cpp:146 port/frontend/actions.cpp:371
+#: port/app/ingame.cpp:178 port/frontend/actions.cpp:371
 #, menu
 msgid "Wii Remote"
 msgstr "Control remoto Wii"
 
-#: port/app/ingame.cpp:147 port/frontend/actions.cpp:372
+#: port/app/ingame.cpp:179 port/frontend/actions.cpp:372
 #, menu
 msgid "Wii Remote + Nunchuk"
 msgstr "Control remoto Wii + Nunchuk"
 
-#: port/app/ingame.cpp:150 port/frontend/actions.cpp:375
+#: port/app/ingame.cpp:182 port/frontend/actions.cpp:375
 #, menu
 msgid "No controller"
 msgstr "Sin control"
 
-#: port/app/ingame.cpp:309
+#: port/app/ingame.cpp:341
 #, menu
 msgid "Each player's controller, motion, vibration, deadzones and A and B."
 msgstr "El control de cada jugador, movimiento, vibración, zonas muertas, y A y B."
 
-#: port/app/ingame.cpp:311
+#: port/app/ingame.cpp:343
 #, menu
 msgid "Whose controller the settings below are: Left and Right choose the player."
 msgstr "De quién es el control de los ajustes de abajo: Izquierda y Derecha eligen el jugador."
 
-#: port/app/ingame.cpp:312 port/frontend/shell/pages.cpp:451 port/frontend/shell/pages.cpp:489 port/frontend/shell/pages.cpp:596
+#: port/app/ingame.cpp:344 port/frontend/shell/pages.cpp:451 port/frontend/shell/pages.cpp:489 port/frontend/shell/pages.cpp:596
 #, menu
 msgid "Emulated controller"
 msgstr "Control emulado"
@@ -95,7 +95,7 @@ msgid "A phone or tablet on the PS5's network. Sound stays on the PS5."
 msgstr "Un celular o una tableta en la red de la PS5. El sonido se queda en la PS5."
 
 #. Breath of the Wild's page in BotW VR: start the game on the TV, without the headset
-#: port/bettervr/VrPS5.cpp:659 port/frontend/shell/home.cpp:194 port/frontend/shell/hub.cpp:257
+#: port/bettervr/VrPS5.cpp:680 port/frontend/shell/home.cpp:194 port/frontend/shell/hub.cpp:257
 msgid "Play on TV"
 msgstr "Jugar en la TV"
 

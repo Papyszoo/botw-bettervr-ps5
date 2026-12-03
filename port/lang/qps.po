@@ -96,54 +96,54 @@ msgctxt "status"
 msgid "Won't start"
 msgstr "⟦Wöñ't stàrt~~~~⟧"
 
-#: port/app/emulator.cpp:389
+#: port/app/emulator.cpp:412
 msgid "the PS5 Vulkan driver did not start"
 msgstr "⟦thé PS5 Vûlkàñ drîvér dîd ñöt stàrt~~~~~~~~~~~~~~⟧"
 
-#: port/app/emulator.cpp:587 port/frontend/shell/shell.cpp:2007
+#: port/app/emulator.cpp:630 port/frontend/shell/shell.cpp:2007
 msgid "BotW VR cannot write to {0}. Is the HEN loaded?"
 msgstr "⟦BötW VR çàññöt wrîté tö ~~~~~~~~~{0}. Îs thé HÉÑ löàdéd?~~~~~~~~⟧"
 
-#: port/app/emulator.cpp:613
+#: port/app/emulator.cpp:656
 msgid "BotW VR cannot create the MLC folder {0}"
 msgstr "⟦BötW VR çàññöt çréàté thé MLÇ földér ~~~~~~~~~~~~~~{0}⟧"
 
 #. why a Wii U game did not start
-#: port/app/emulator.cpp:824
+#: port/app/emulator.cpp:867
 msgid "The game's base files were not found."
 msgstr "⟦Thé gàmé's bàsé fîlés wéré ñöt föûñd.~~~~~~~~~~~~~~⟧"
 
-#: port/app/emulator.cpp:830
+#: port/app/emulator.cpp:873
 msgid "The game could not be mounted. Check that its files are still in the game files folder."
 msgstr "⟦Thé gàmé çöûld ñöt bé möûñtéd. Çhéçk thàt îts fîlés àré stîll îñ thé gàmé fîlés földér.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/app/emulator.cpp:835 port/azahar/core.cpp:627 port/retro/launch.cpp:57
+#: port/app/emulator.cpp:878 port/azahar/core.cpp:627 port/retro/launch.cpp:57
 #, menu
 msgid "The game could not be started."
 msgstr "⟦Thé gàmé çöûld ñöt bé stàrtéd.~~~~~~~~~~~~⟧"
 
-#: port/app/emulator.cpp:844
+#: port/app/emulator.cpp:887
 msgid "This is not a Wii U game BotW VR can start."
 msgstr "⟦Thîs îs ñöt à Wîî Ü gàmé BötW VR çàñ stàrt.~~~~~~~~~~~~~~~~~⟧"
 
 #. {0} is the app's data folder: /data/ps5cemu, or the PS5CEMU-HAR-data folder on the drive the app is installed on
-#: port/app/emulator.cpp:847
+#: port/app/emulator.cpp:890
 msgid "Its disc key is missing from {0}/keys.txt."
 msgstr "⟦Îts dîsç kéÿ îs mîssîñg fröm ~~~~~~~~~~~{0}/kéÿs.txt.~~~~⟧"
 
-#: port/app/emulator.cpp:849
+#: port/app/emulator.cpp:892
 msgid "Its title.tik is missing."
 msgstr "⟦Îts tîtlé.tîk îs mîssîñg.~~~~~~~~~~⟧"
 
-#: port/app/emulator.cpp:854
+#: port/app/emulator.cpp:897
 msgid "The executable could not be started."
 msgstr "⟦Thé éxéçûtàblé çöûld ñöt bé stàrtéd.~~~~~~~~~~~~~~⟧"
 
-#: port/app/emulator.cpp:871 port/melonds/core.cpp:1039
+#: port/app/emulator.cpp:914 port/melonds/core.cpp:1039
 msgid "The Vulkan renderer did not start: {0}"
 msgstr "⟦Thé Vûlkàñ réñdérér dîd ñöt stàrt: ~~~~~~~~~~~~~~{0}⟧"
 
-#: port/app/emulator.cpp:1176
+#: port/app/emulator.cpp:1231
 msgid "BotW VR could not start itself again to show the library: start it again from the home screen."
 msgstr "⟦BötW VR çöûld ñöt stàrt îtsélf àgàîñ tö shöw thé lîbràrÿ: stàrt ît àgàîñ fröm thé hömé sçrééñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
@@ -663,39 +663,39 @@ msgid "Wrestling"
 msgstr "⟦Wréstlîñg~~~⟧"
 
 #. the Wii U's controllers, by the names Nintendo gave them in the language
-#: port/app/ingame.cpp:143 port/frontend/actions.cpp:368
+#: port/app/ingame.cpp:175 port/frontend/actions.cpp:368
 #, menu
 msgid "Wii U GamePad"
 msgstr "⟦Wîî Ü GàméPàd~~~~~⟧"
 
-#: port/app/ingame.cpp:144 port/frontend/actions.cpp:369
+#: port/app/ingame.cpp:176 port/frontend/actions.cpp:369
 #, menu
 msgid "Wii U Pro Controller"
 msgstr "⟦Wîî Ü Prö Çöñtröllér~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:145 port/frontend/actions.cpp:370
+#: port/app/ingame.cpp:177 port/frontend/actions.cpp:370
 #, menu
 msgid "Classic Controller"
 msgstr "⟦Çlàssîç Çöñtröllér~~~~~~~⟧"
 
-#: port/app/ingame.cpp:146 port/frontend/actions.cpp:371
+#: port/app/ingame.cpp:178 port/frontend/actions.cpp:371
 #, menu
 msgid "Wii Remote"
 msgstr "⟦Wîî Rémöté~~~~⟧"
 
-#: port/app/ingame.cpp:147 port/frontend/actions.cpp:372
+#: port/app/ingame.cpp:179 port/frontend/actions.cpp:372
 #, menu
 msgid "Wii Remote + Nunchuk"
 msgstr "⟦Wîî Rémöté + Ñûñçhûk~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:150 port/frontend/actions.cpp:375
+#: port/app/ingame.cpp:182 port/frontend/actions.cpp:375
 #, menu
 msgid "No controller"
 msgstr "⟦Ñö çöñtröllér~~~~~⟧"
 
 #. how a game's picture is scaled: the methods' names
 #. the Switch side's upscaling filters, as the launcher names them (Eden's order: bilinear, FSR 1, bicubic, nearest)
-#: port/app/ingame.cpp:173 port/eden/ingame.cpp:77 port/frontend/shell/settings.cpp:74
+#: port/app/ingame.cpp:205 port/eden/ingame.cpp:77 port/frontend/shell/settings.cpp:74
 #, menu
 msgid "Bilinear"
 msgstr "⟦Bîlîñéàr~~~⟧"
@@ -703,34 +703,34 @@ msgstr "⟦Bîlîñéàr~~~⟧"
 #. how a game's picture is scaled: the methods' names
 #. texture filters: None, then the filters' own names
 #. the Switch side's upscaling filters, as the launcher names them (Eden's order: bilinear, FSR 1, bicubic, nearest)
-#: port/app/ingame.cpp:173 port/app/ingame3ds.cpp:142 port/eden/ingame.cpp:77 port/frontend/shell/settings.cpp:61 port/frontend/shell/settings.cpp:74
+#: port/app/ingame.cpp:205 port/app/ingame3ds.cpp:142 port/eden/ingame.cpp:77 port/frontend/shell/settings.cpp:61 port/frontend/shell/settings.cpp:74
 #, menu
 msgid "Bicubic"
 msgstr "⟦Bîçûbîç~~⟧"
 
 #. how a game's picture is scaled: the methods' names
-#: port/app/ingame.cpp:173 port/frontend/shell/settings.cpp:74
+#: port/app/ingame.cpp:205 port/frontend/shell/settings.cpp:74
 #, menu
 msgid "Bicubic Hermite"
 msgstr "⟦Bîçûbîç Hérmîté~~~~~~⟧"
 
 #. how a game's picture is scaled: the methods' names
 #. the Switch side's upscaling filters, as the launcher names them (Eden's order: bilinear, FSR 1, bicubic, nearest)
-#: port/app/ingame.cpp:173 port/eden/ingame.cpp:77 port/frontend/shell/settings.cpp:74
+#: port/app/ingame.cpp:205 port/eden/ingame.cpp:77 port/frontend/shell/settings.cpp:74
 #, menu
 msgid "Nearest neighbour"
 msgstr "⟦Ñéàrést ñéîghböûr~~~~~~⟧"
 
 #. how a game's picture is scaled: the methods' names
 #. the Switch side's upscaling filters, as the launcher names them (Eden's order: bilinear, FSR 1, bicubic, nearest)
-#: port/app/ingame.cpp:173 port/eden/ingame.cpp:77 port/frontend/shell/settings.cpp:74
+#: port/app/ingame.cpp:205 port/eden/ingame.cpp:77 port/frontend/shell/settings.cpp:74
 #, menu
 msgid "AMD FSR 1"
 msgstr "⟦ÅMD FSR 1~~~⟧"
 
 #. the quick action that puts a gap between the two screens, and its state
 #. a row that opens the remote touch screen's page: the game's second screen in a phone's browser, and its code to scan
-#: port/app/ingame.cpp:187 port/app/ingame.cpp:259 port/app/ingame.cpp:259 port/app/ingame3ds.cpp:476 port/app/ingame3ds.cpp:690 port/app/remote_menu.h:29 port/eden/ingame.cpp:562 port/frontend/shell/pages.cpp:597 port/frontend/shell/settings.cpp:487 port/frontend/shell/settings.cpp:1594 port/frontend/shell/switch_extras.cpp:54 port/frontend/shell/vr_settings.cpp:283
+#: port/app/ingame.cpp:219 port/app/ingame.cpp:291 port/app/ingame.cpp:291 port/app/ingame3ds.cpp:476 port/app/ingame3ds.cpp:690 port/app/remote_menu.h:29 port/eden/ingame.cpp:562 port/frontend/shell/pages.cpp:597 port/frontend/shell/settings.cpp:487 port/frontend/shell/settings.cpp:1594 port/frontend/shell/switch_extras.cpp:54 port/frontend/shell/vr_settings.cpp:283
 #, menu
 msgid "On"
 msgstr "⟦Öñ⟧"
@@ -740,443 +740,443 @@ msgstr "⟦Öñ⟧"
 #. Settings > Online: a row that opens the box art's settings (GameTDB on or off, downloading the cover again)
 #. Settings > System on the Wii U side: a row that opens Cemu's emulated portals (Skylanders, Disney Infinity, LEGO Dimensions)
 #. a row that opens the remote touch screen's page: the game's second screen in a phone's browser, and its code to scan
-#: port/app/ingame.cpp:187 port/app/ingame.cpp:259 port/app/ingame.cpp:259 port/app/ingame.cpp:285 port/app/ingame3ds.cpp:476 port/app/ingame3ds.cpp:690 port/app/remote_menu.h:29 port/eden/ingame.cpp:81 port/eden/ingame.cpp:562 port/frontend/shell/pages.cpp:597 port/frontend/shell/pages.cpp:605 port/frontend/shell/settings.cpp:75 port/frontend/shell/settings.cpp:487 port/frontend/shell/settings.cpp:696 port/frontend/shell/settings.cpp:1273 port/frontend/shell/settings.cpp:1566 port/frontend/shell/settings.cpp:1594 port/frontend/shell/settings.cpp:1624 port/frontend/shell/settings.cpp:1632 port/frontend/shell/switch_extras.cpp:54 port/frontend/shell/switch_extras.cpp:74 port/frontend/shell/vr_settings.cpp:283 port/ps5/display.h:47
+#: port/app/ingame.cpp:219 port/app/ingame.cpp:291 port/app/ingame.cpp:291 port/app/ingame.cpp:317 port/app/ingame3ds.cpp:476 port/app/ingame3ds.cpp:690 port/app/remote_menu.h:29 port/eden/ingame.cpp:81 port/eden/ingame.cpp:562 port/frontend/shell/pages.cpp:597 port/frontend/shell/pages.cpp:605 port/frontend/shell/settings.cpp:75 port/frontend/shell/settings.cpp:487 port/frontend/shell/settings.cpp:696 port/frontend/shell/settings.cpp:1273 port/frontend/shell/settings.cpp:1566 port/frontend/shell/settings.cpp:1594 port/frontend/shell/settings.cpp:1624 port/frontend/shell/settings.cpp:1632 port/frontend/shell/switch_extras.cpp:54 port/frontend/shell/switch_extras.cpp:74 port/frontend/shell/vr_settings.cpp:283 port/ps5/display.h:47
 #, menu
 msgid "Off"
 msgstr "⟦Öff~⟧"
 
 #. the screens in the Wii U's menu: the TV's picture and the GamePad's
-#: port/app/ingame.cpp:189
+#: port/app/ingame.cpp:221
 #, menu
 msgid "TV"
 msgstr "⟦TV⟧"
 
 #. the screens in the Wii U's menu: the TV's picture and the GamePad's
-#: port/app/ingame.cpp:189
+#: port/app/ingame.cpp:221
 #, menu
 msgid "GamePad"
 msgstr "⟦GàméPàd~~⟧"
 
 #. the quick actions: big tiles at the top of the in-game menu, a word each
-#: port/app/ingame.cpp:190 port/app/ingame.cpp:349 port/app/ingame3ds.cpp:688 port/frontend/shell/settings.cpp:228
+#: port/app/ingame.cpp:222 port/app/ingame.cpp:385 port/app/ingame3ds.cpp:688 port/frontend/shell/settings.cpp:228
 #, menu
 msgid "Screens"
 msgstr "⟦Sçrééñs~~⟧"
 
-#: port/app/ingame.cpp:190 port/app/ingame.cpp:196
+#: port/app/ingame.cpp:222 port/app/ingame.cpp:228
 #, menu
 msgid "Stretched"
 msgstr "⟦Strétçhéd~~~⟧"
 
-#: port/app/ingame.cpp:190
+#: port/app/ingame.cpp:222
 #, menu
 msgid "Its shape"
 msgstr "⟦Îts shàpé~~~⟧"
 
-#: port/app/ingame.cpp:191
+#: port/app/ingame.cpp:223
 #, menu
 msgid "The TV's and the GamePad's pictures, and how they fill the screen."
 msgstr "⟦Thé TV's àñd thé GàméPàd's pîçtûrés, àñd höw théÿ fîll thé sçrééñ.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
 #. the 3DS's top and bottom screens
-#: port/app/ingame.cpp:192 port/app/ingame3ds.cpp:488
+#: port/app/ingame.cpp:224 port/app/ingame3ds.cpp:488
 #, menu
 msgid "Main screen"
 msgstr "⟦Màîñ sçrééñ~~~~⟧"
 
-#: port/app/ingame.cpp:193
+#: port/app/ingame.cpp:225
 #, menu
 msgid "Which picture fills the TV: the TV's or the GamePad's. In the game, touchpad click + L1 swaps them."
 msgstr "⟦Whîçh pîçtûré fîlls thé TV: thé TV's ör thé GàméPàd's. Îñ thé gàmé, töûçhpàd çlîçk + L1 swàps thém.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:194
+#: port/app/ingame.cpp:226
 #, menu
 msgid "TV in a corner"
 msgstr "⟦TV îñ à çörñér~~~~~⟧"
 
-#: port/app/ingame.cpp:194
+#: port/app/ingame.cpp:226
 #, menu
 msgid "GamePad in a corner"
 msgstr "⟦GàméPàd îñ à çörñér~~~~~~~⟧"
 
-#: port/app/ingame.cpp:195
+#: port/app/ingame.cpp:227
 #, menu
 msgid "The other screen, small in the bottom right corner. In the game, touchpad click + R1."
 msgstr "⟦Thé öthér sçrééñ, smàll îñ thé böttöm rîght çörñér. Îñ thé gàmé, töûçhpàd çlîçk + R1.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:196
+#: port/app/ingame.cpp:228
 #, menu
 msgid "Picture"
 msgstr "⟦Pîçtûré~~⟧"
 
-#: port/app/ingame.cpp:196
+#: port/app/ingame.cpp:228
 #, menu
 msgid "Its own shape"
 msgstr "⟦Îts öwñ shàpé~~~~~⟧"
 
-#: port/app/ingame.cpp:197
+#: port/app/ingame.cpp:229
 #, menu
 msgid "Its own shape keeps the picture's proportions, with bars where they differ from the screen's; Stretched fills it."
 msgstr "⟦Îts öwñ shàpé kééps thé pîçtûré's pröpörtîöñs, wîth bàrs whéré théÿ dîffér fröm thé sçrééñ's; Strétçhéd fîlls ît.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:199 port/app/ingame3ds.cpp:510 port/app/ingame3ds.cpp:518 port/app/ingame3ds.cpp:527 port/eden/ingame.cpp:564 port/frontend/shell/settings.cpp:208 port/frontend/shell/settings.cpp:226
+#: port/app/ingame.cpp:231 port/app/ingame3ds.cpp:510 port/app/ingame3ds.cpp:518 port/app/ingame3ds.cpp:527 port/eden/ingame.cpp:564 port/frontend/shell/settings.cpp:208 port/frontend/shell/settings.cpp:226
 #, menu
 msgid "Graphics"
 msgstr "⟦Gràphîçs~~~⟧"
 
-#: port/app/ingame.cpp:200
+#: port/app/ingame.cpp:232
 #, menu
 msgid "Upscaling, Cemu's accuracy settings and the performance overlay. Kept for the next games."
 msgstr "⟦Üpsçàlîñg, Çémû's àççûràçÿ séttîñgs àñd thé pérförmàñçé övérlàÿ. Képt för thé ñéxt gàmés.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:201 port/eden/ingame.cpp:566 port/frontend/shell/settings.cpp:569 port/frontend/shell/settings.cpp:690
+#: port/app/ingame.cpp:233 port/eden/ingame.cpp:566 port/frontend/shell/settings.cpp:569 port/frontend/shell/settings.cpp:690
 #, menu
 msgid "Upscaling to 4K"
 msgstr "⟦Üpsçàlîñg tö 4K~~~~~~⟧"
 
-#: port/app/ingame.cpp:202
+#: port/app/ingame.cpp:234
 #, menu
 msgid "How the picture is scaled to the screen: Bicubic is sharp, Hermite softer, Bilinear softer still."
 msgstr "⟦Höw thé pîçtûré îs sçàléd tö thé sçrééñ: Bîçûbîç îs shàrp, Hérmîté söftér, Bîlîñéàr söftér stîll.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:203
+#: port/app/ingame.cpp:235
 #, menu
 msgid "Accurate barriers"
 msgstr "⟦Åççûràté bàrrîérs~~~~~~⟧"
 
-#: port/app/ingame.cpp:204
+#: port/app/ingame.cpp:236
 #, menu
 msgid "Off can raise the frame rate, but some games then flicker or show wrong shadows. It changes at once."
 msgstr "⟦Öff çàñ ràîsé thé fràmé ràté, bût sömé gàmés théñ flîçkér ör shöw wröñg shàdöws. Ît çhàñgés àt öñçé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:205 port/frontend/shell/settings.cpp:615 port/frontend/shell/settings.cpp:662 port/frontend/shell/settings.cpp:1015
+#: port/app/ingame.cpp:237 port/frontend/shell/settings.cpp:615 port/frontend/shell/settings.cpp:662 port/frontend/shell/settings.cpp:1015
 #, menu
 msgid "Async shader compile"
 msgstr "⟦Åsÿñç shàdér çömpîlé~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:206
+#: port/app/ingame.cpp:238
 #, menu
 msgid "On, new shaders build while the game carries on: no stutter, but things may be missing for a moment."
 msgstr "⟦Öñ, ñéw shàdérs bûîld whîlé thé gàmé çàrrîés öñ: ñö stûttér, bût thîñgs màÿ bé mîssîñg för à möméñt.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:207 port/frontend/shell/settings.cpp:590
+#: port/app/ingame.cpp:239 port/frontend/shell/settings.cpp:590
 #, menu
 msgid "Frame pacing"
 msgstr "⟦Fràmé pàçîñg~~~~⟧"
 
-#: port/app/ingame.cpp:208
+#: port/app/ingame.cpp:240
 #, menu
 msgid "Holds the game to an even rate: 60 fps for 4K at 120 Hz, 30 for 8K at 60 Hz. Off shows each frame when it is done."
 msgstr "⟦Hölds thé gàmé tö àñ évéñ ràté: 60 fps för 4K àt 120 Hz, 30 för 8K àt 60 Hz. Öff shöws éàçh fràmé whéñ ît îs döñé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
 #. What's new: Lossless Scaling's frame generation for Switch games; Lossless.dll and MihawkGen are names, left as they are
-#: port/app/ingame.cpp:209 port/app/ingame3ds.cpp:533 port/eden/ingame.cpp:576 port/frontend/shell/settings.cpp:578 port/frontend/shell/settings.cpp:596 port/frontend/shell/settings.cpp:667 port/frontend/shell/settings.cpp:730 port/frontend/shell/settings.cpp:743 port/frontend/shell/whatsnew.cpp:36
+#: port/app/ingame.cpp:241 port/app/ingame3ds.cpp:533 port/eden/ingame.cpp:576 port/frontend/shell/settings.cpp:578 port/frontend/shell/settings.cpp:596 port/frontend/shell/settings.cpp:667 port/frontend/shell/settings.cpp:730 port/frontend/shell/settings.cpp:743 port/frontend/shell/whatsnew.cpp:36
 #, menu
 msgid "Frame generation"
 msgstr "⟦Fràmé géñéràtîöñ~~~~~~⟧"
 
-#: port/app/ingame.cpp:210 port/app/ingame3ds.cpp:534 port/eden/ingame.cpp:577
+#: port/app/ingame.cpp:242 port/app/ingame3ds.cpp:534 port/eden/ingame.cpp:577
 #, menu
 msgid "A picture made between each two frames of a game at 30 fps, so it is shown at 60. It changes at once."
 msgstr "⟦Å pîçtûré màdé bétwééñ éàçh twö fràmés öf à gàmé àt 30 fps, sö ît îs shöwñ àt 60. Ît çhàñgés àt öñçé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:211 port/frontend/shell/settings.cpp:603 port/frontend/shell/switch_extras.cpp:72
+#: port/app/ingame.cpp:243 port/frontend/shell/settings.cpp:603 port/frontend/shell/switch_extras.cpp:72
 #, menu
 msgid "ReShade"
 msgstr "⟦RéShàdé~~⟧"
 
-#: port/app/ingame.cpp:212
+#: port/app/ingame.cpp:244
 #, menu
 msgid "Your ReShade preset over the game's picture (Settings > Graphics says where it goes). It changes at once."
 msgstr "⟦Yöûr RéShàdé prését övér thé gàmé's pîçtûré (Séttîñgs > Gràphîçs sàÿs whéré ît göés). Ît çhàñgés àt öñçé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:213 port/app/ingame3ds.cpp:514 port/app/ingame3ds.cpp:522 port/app/ingame3ds.cpp:535 port/eden/ingame.cpp:578 port/frontend/shell/settings.cpp:609 port/frontend/shell/settings.cpp:677 port/frontend/shell/settings.cpp:751 port/frontend/shell/settings.cpp:769
+#: port/app/ingame.cpp:245 port/app/ingame3ds.cpp:514 port/app/ingame3ds.cpp:522 port/app/ingame3ds.cpp:535 port/eden/ingame.cpp:578 port/frontend/shell/settings.cpp:609 port/frontend/shell/settings.cpp:677 port/frontend/shell/settings.cpp:751 port/frontend/shell/settings.cpp:769
 #, menu
 msgid "Performance overlay"
 msgstr "⟦Pérförmàñçé övérlàÿ~~~~~~~⟧"
 
-#: port/app/ingame.cpp:214
+#: port/app/ingame.cpp:246
 #, menu
 msgid "Frames per second, CPU and memory use in the top left corner, as Cemu shows them."
 msgstr "⟦Fràmés pér séçöñd, ÇPÜ àñd mémörÿ ûsé îñ thé töp léft çörñér, às Çémû shöws thém.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:215 port/frontend/shell/settings.cpp:619
+#: port/app/ingame.cpp:247 port/frontend/shell/settings.cpp:619
 #, menu
 msgid "Shader notices"
 msgstr "⟦Shàdér ñötîçés~~~~~⟧"
 
-#: port/app/ingame.cpp:216
+#: port/app/ingame.cpp:248
 #, menu
 msgid "Cemu's notes in a corner while the game builds shaders. Off hides them; they are built either way."
 msgstr "⟦Çémû's ñötés îñ à çörñér whîlé thé gàmé bûîlds shàdérs. Öff hîdés thém; théÿ àré bûîlt éîthér wàÿ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:229 port/app/ingame.cpp:259
+#: port/app/ingame.cpp:261 port/app/ingame.cpp:291
 #, menu
 msgid "{0} (next start)"
 msgstr "⟦{0} (ñéxt stàrt)~~~~~⟧"
 
-#: port/app/ingame.cpp:230
+#: port/app/ingame.cpp:262
 #, menu
 msgid "This pack replaces textures: the game shows the change when it starts again."
 msgstr "⟦Thîs pàçk réplàçés téxtûrés: thé gàmé shöws thé çhàñgé whéñ ît stàrts àgàîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:231
+#: port/app/ingame.cpp:263
 #, menu
 msgid "Cross turns it on or off; the game shows it at once."
 msgstr "⟦Çröss tûrñs ît öñ ör öff; thé gàmé shöws ît àt öñçé.~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:239 port/frontend/shell/pages.cpp:281 port/frontend/shell/pages.cpp:370
+#: port/app/ingame.cpp:271 port/frontend/shell/pages.cpp:281 port/frontend/shell/pages.cpp:370
 #, menu
 msgid "Preset"
 msgstr "⟦Prését~~⟧"
 
-#: port/app/ingame.cpp:241
+#: port/app/ingame.cpp:273
 #, menu
 msgid "Left and Right choose another; the game shows it at once."
 msgstr "⟦Léft àñd Rîght çhöösé àñöthér; thé gàmé shöws ît àt öñçé.~~~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:245
+#: port/app/ingame.cpp:277
 #, menu
 msgid "None for this game"
 msgstr "⟦Ñöñé för thîs gàmé~~~~~~~⟧"
 
-#: port/app/ingame.cpp:245
+#: port/app/ingame.cpp:277
 #, menu
 msgid "Reading the packs…"
 msgstr "⟦Réàdîñg thé pàçks…~~~~~~~⟧"
 
-#: port/app/ingame.cpp:246
+#: port/app/ingame.cpp:278
 #, menu
 msgid "The community graphic packs have none for this game."
 msgstr "⟦Thé çömmûñîtÿ gràphîç pàçks hàvé ñöñé för thîs gàmé.~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:248 port/app/ingame.cpp:350 port/frontend/shell/home.cpp:206 port/frontend/shell/hub.cpp:269 port/frontend/shell/pages.cpp:305 port/frontend/shell/shell.cpp:1910
+#: port/app/ingame.cpp:280 port/app/ingame.cpp:386 port/frontend/shell/home.cpp:206 port/frontend/shell/hub.cpp:269 port/frontend/shell/pages.cpp:305 port/frontend/shell/shell.cpp:1910
 #, menu
 msgid "Graphic packs"
 msgstr "⟦Gràphîç pàçks~~~~~⟧"
 
-#: port/app/ingame.cpp:248 port/app/ingame.cpp:292 port/app/ingame.cpp:350 port/app/ingame3ds.cpp:467 port/eden/ingame.cpp:535 port/eden/ingame.cpp:657
+#: port/app/ingame.cpp:280 port/app/ingame.cpp:324 port/app/ingame.cpp:386 port/app/ingame3ds.cpp:467 port/eden/ingame.cpp:535 port/eden/ingame.cpp:657
 #, menu
 msgid "None"
 msgstr "⟦Ñöñé~⟧"
 
 #. Settings > System on the Wii U side: a row that opens Cemu's emulated portals (Skylanders, Disney Infinity, LEGO Dimensions)
-#: port/app/ingame.cpp:248 port/app/ingame.cpp:285 port/frontend/shell/settings.cpp:1566
+#: port/app/ingame.cpp:280 port/app/ingame.cpp:317 port/frontend/shell/settings.cpp:1566
 #, menu
 msgid "{0} on"
 msgid_plural "{0} on"
 msgstr[0] "⟦{0} öñ~⟧"
 msgstr[1] "⟦{0} öñ~⟧"
 
-#: port/app/ingame.cpp:249
+#: port/app/ingame.cpp:281
 #, menu
 msgid "The game's community graphic packs: resolution, frame rate and mods, as Cemu's Graphic Packs window has them."
 msgstr "⟦Thé gàmé's çömmûñîtÿ gràphîç pàçks: résölûtîöñ, fràmé ràté àñd möds, às Çémû's Gràphîç Pàçks wîñdöw hàs thém.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:260
+#: port/app/ingame.cpp:292
 #, menu
 msgid "The game sees the change when it starts again: the portal is plugged in as a game starts."
 msgstr "⟦Thé gàmé séés thé çhàñgé whéñ ît stàrts àgàîñ: thé pörtàl îs plûggéd îñ às à gàmé stàrts.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:261
+#: port/app/ingame.cpp:293
 #, menu
 msgid "Plugged in as a game starts, as in Cemu. Its figures are below while it is on."
 msgstr "⟦Plûggéd îñ às à gàmé stàrts, às îñ Çémû. Îts fîgûrés àré bélöw whîlé ît îs öñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:266 port/app/ingame3ds.cpp:652
+#: port/app/ingame.cpp:298 port/app/ingame3ds.cpp:652
 #, menu
 msgid "Empty"
 msgstr "⟦Émptÿ~~⟧"
 
-#: port/app/ingame.cpp:275
+#: port/app/ingame.cpp:307
 #, menu
 msgid "{0} (Cross to put on)"
 msgstr "⟦{0} (Çröss tö pût öñ)~~~~~~~⟧"
 
 #. {0} is a folder of figure dumps
-#: port/app/ingame.cpp:277
+#: port/app/ingame.cpp:309
 #, menu
 msgid "Put figure dumps in {0} to put them on here."
 msgstr "⟦Pût fîgûré dûmps îñ ~~~~~~~~{0} tö pût thém öñ héré.~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:278
+#: port/app/ingame.cpp:310
 #, menu
 msgid "Left and Right choose a figure, Cross puts it on; Empty takes the one there off."
 msgstr "⟦Léft àñd Rîght çhöösé à fîgûré, Çröss pûts ît öñ; Émptÿ tàkés thé öñé théré öff.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:283
+#: port/app/ingame.cpp:315
 #, menu
 msgid "The last figure could not be put on."
 msgstr "⟦Thé làst fîgûré çöûld ñöt bé pût öñ.~~~~~~~~~~~~~~⟧"
 
 #. Settings > System on the Wii U side: a row that opens Cemu's emulated portals (Skylanders, Disney Infinity, LEGO Dimensions)
-#: port/app/ingame.cpp:285 port/frontend/shell/settings.cpp:1566
+#: port/app/ingame.cpp:317 port/frontend/shell/settings.cpp:1566
 #, menu
 msgid "USB devices"
 msgstr "⟦ÜSB dévîçés~~~~⟧"
 
-#: port/app/ingame.cpp:286
+#: port/app/ingame.cpp:318
 #, menu
 msgid "Skylanders, Disney Infinity and LEGO Dimensions figures on Cemu's emulated portals, as amiibo are scanned."
 msgstr "⟦Skÿlàñdérs, Dîsñéÿ Îñfîñîtÿ àñd LÉGÖ Dîméñsîöñs fîgûrés öñ Çémû's émûlàtéd pörtàls, às àmîîbö àré sçàññéd.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:288 port/app/ingame3ds.cpp:554 port/eden/ingame.cpp:585
+#: port/app/ingame.cpp:320 port/app/ingame3ds.cpp:554 port/eden/ingame.cpp:585
 #, menu
 msgid "Volume"
 msgstr "⟦Völûmé~~⟧"
 
-#: port/app/ingame.cpp:288 port/app/ingame3ds.cpp:554 port/eden/ingame.cpp:585
+#: port/app/ingame.cpp:320 port/app/ingame3ds.cpp:554 port/eden/ingame.cpp:585
 #, menu
 msgid "The game's sound. Left and Right change it by 10%."
 msgstr "⟦Thé gàmé's söûñd. Léft àñd Rîght çhàñgé ît bÿ 10%.~~~~~~~~~~~~~~~~~~~~⟧"
 
 #. amiibo is Nintendo's name for its figures, as it writes it in the language
-#: port/app/ingame.cpp:294 port/app/ingame.cpp:300 port/app/ingame.cpp:350 port/app/ingame3ds.cpp:604 port/app/ingame3ds.cpp:605 port/eden/ingame.cpp:604 port/eden/ingame.cpp:611 port/eden/ingame.cpp:657
+#: port/app/ingame.cpp:326 port/app/ingame.cpp:332 port/app/ingame.cpp:386 port/app/ingame3ds.cpp:604 port/app/ingame3ds.cpp:605 port/eden/ingame.cpp:604 port/eden/ingame.cpp:611 port/eden/ingame.cpp:657
 #, menu
 msgid "Amiibo"
 msgstr "⟦Åmîîbö~~⟧"
 
 #. {0} is the app's data folder: /data/ps5cemu, or the PS5CEMU-HAR-data folder on the drive the app is installed on
-#: port/app/ingame.cpp:296 port/app/ingame3ds.cpp:607 port/eden/ingame.cpp:606
+#: port/app/ingame.cpp:328 port/app/ingame3ds.cpp:607 port/eden/ingame.cpp:606
 #, menu
 msgid "Put amiibo dumps (.bin) in {0}/amiibo to scan them here."
 msgstr "⟦Pût àmîîbö dûmps (.bîñ) îñ ~~~~~~~~~~{0}/àmîîbö tö sçàñ thém héré.~~~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:297
+#: port/app/ingame.cpp:329
 #, menu
 msgid "Left and Right choose an amiibo dump; Cross touches it to the GamePad when the game asks for one."
 msgstr "⟦Léft àñd Rîght çhöösé àñ àmîîbö dûmp; Çröss töûçhés ît tö thé GàméPàd whéñ thé gàmé àsks för öñé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
 #. a folder of amiibo dumps, as they are shared: Kirby, Metroid...
-#: port/app/ingame.cpp:302 port/eden/ingame.cpp:613
+#: port/app/ingame.cpp:334 port/eden/ingame.cpp:613
 #, menu
 msgid "Amiibo series"
 msgstr "⟦Åmîîbö sérîés~~~~~⟧"
 
-#: port/app/ingame.cpp:303 port/eden/ingame.cpp:614
+#: port/app/ingame.cpp:335 port/eden/ingame.cpp:614
 #, menu
 msgid "Left and Right choose a series: a folder of dumps in {0}/amiibo."
 msgstr "⟦Léft àñd Rîght çhöösé à sérîés: à földér öf dûmps îñ ~~~~~~~~~~~~~~~~~~~~~{0}/àmîîbö.~~~⟧"
 
 #. the DS's lid, closed or open
-#: port/app/ingame.cpp:308 port/app/ingame3ds.cpp:615 port/app/ingame3ds.cpp:623 port/app/ingame3ds.cpp:634 port/eden/ingame.cpp:590 port/frontend/shell/pages.cpp:830 port/frontend/shell/settings.cpp:209 port/frontend/shell/settings.cpp:231
+#: port/app/ingame.cpp:340 port/app/ingame3ds.cpp:615 port/app/ingame3ds.cpp:623 port/app/ingame3ds.cpp:634 port/eden/ingame.cpp:590 port/frontend/shell/pages.cpp:830 port/frontend/shell/settings.cpp:209 port/frontend/shell/settings.cpp:231
 #, menu
 msgid "Controls"
 msgstr "⟦Çöñtröls~~~⟧"
 
-#: port/app/ingame.cpp:309
+#: port/app/ingame.cpp:341
 #, menu
 msgid "Each player's controller, motion, vibration, deadzones and A and B."
 msgstr "⟦Éàçh plàÿér's çöñtröllér, mötîöñ, vîbràtîöñ, déàdzöñés àñd Å àñd B.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:310 port/frontend/shell/switch_extras.cpp:87
+#: port/app/ingame.cpp:342 port/frontend/shell/switch_extras.cpp:87
 #, menu
 msgid "Player"
 msgstr "⟦Plàÿér~~⟧"
 
-#: port/app/ingame.cpp:310
+#: port/app/ingame.cpp:342
 #, menu
 msgid "{0} (no DualSense)"
 msgstr "⟦{0} (ñö DûàlSéñsé)~~~~~~⟧"
 
-#: port/app/ingame.cpp:311
+#: port/app/ingame.cpp:343
 #, menu
 msgid "Whose controller the settings below are: Left and Right choose the player."
 msgstr "⟦Whösé çöñtröllér thé séttîñgs bélöw àré: Léft àñd Rîght çhöösé thé plàÿér.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:312 port/frontend/shell/pages.cpp:451 port/frontend/shell/pages.cpp:489 port/frontend/shell/pages.cpp:596
+#: port/app/ingame.cpp:344 port/frontend/shell/pages.cpp:451 port/frontend/shell/pages.cpp:489 port/frontend/shell/pages.cpp:596
 #, menu
 msgid "Emulated controller"
 msgstr "⟦Émûlàtéd çöñtröllér~~~~~~~⟧"
 
-#: port/app/ingame.cpp:313
+#: port/app/ingame.cpp:345
 #, menu
 msgid "What the game sees in this player's hands. Most games want the GamePad for player 1."
 msgstr "⟦Whàt thé gàmé séés îñ thîs plàÿér's hàñds. Möst gàmés wàñt thé GàméPàd för plàÿér 1.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:314 port/app/ingame3ds.cpp:635 port/frontend/shell/pages.cpp:451 port/frontend/shell/pages.cpp:597 port/frontend/shell/settings.cpp:891
+#: port/app/ingame.cpp:346 port/app/ingame3ds.cpp:635 port/frontend/shell/pages.cpp:451 port/frontend/shell/pages.cpp:597 port/frontend/shell/settings.cpp:891
 #, menu
 msgid "Motion controls"
 msgstr "⟦Mötîöñ çöñtröls~~~~~~⟧"
 
-#: port/app/ingame.cpp:314 port/frontend/shell/pages.cpp:597
+#: port/app/ingame.cpp:346 port/frontend/shell/pages.cpp:597
 #, menu
 msgid "None on this one"
 msgstr "⟦Ñöñé öñ thîs öñé~~~~~~⟧"
 
-#: port/app/ingame.cpp:315
+#: port/app/ingame.cpp:347
 #, menu
 msgid "The DualSense's gyroscope and accelerometer, for the games that aim or steer by tilting."
 msgstr "⟦Thé DûàlSéñsé's gÿrösçöpé àñd àççélérömétér, för thé gàmés thàt àîm ör stéér bÿ tîltîñg.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:316 port/eden/ingame.cpp:598 port/frontend/shell/pages.cpp:451 port/frontend/shell/pages.cpp:605 port/frontend/shell/settings.cpp:836
+#: port/app/ingame.cpp:348 port/eden/ingame.cpp:598 port/frontend/shell/pages.cpp:451 port/frontend/shell/pages.cpp:605 port/frontend/shell/settings.cpp:836
 #, menu
 msgid "Vibration"
 msgstr "⟦Vîbràtîöñ~~~⟧"
 
-#: port/app/ingame.cpp:317
+#: port/app/ingame.cpp:349
 #, menu
 msgid "How strongly the DualSense rumbles. Left and Right change it by 10%."
 msgstr "⟦Höw ströñglÿ thé DûàlSéñsé rûmblés. Léft àñd Rîght çhàñgé ît bÿ 10%.~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:318 port/frontend/shell/pages.cpp:452 port/frontend/shell/pages.cpp:608
+#: port/app/ingame.cpp:350 port/frontend/shell/pages.cpp:452 port/frontend/shell/pages.cpp:608
 #, menu
 msgid "Left stick deadzone"
 msgstr "⟦Léft stîçk déàdzöñé~~~~~~~⟧"
 
-#: port/app/ingame.cpp:319
+#: port/app/ingame.cpp:351
 #, menu
 msgid "How far the left stick moves before the game sees it. Raise it if a character drifts."
 msgstr "⟦Höw fàr thé léft stîçk mövés béföré thé gàmé séés ît. Ràîsé ît îf à çhàràçtér drîfts.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:320 port/frontend/shell/pages.cpp:452 port/frontend/shell/pages.cpp:611
+#: port/app/ingame.cpp:352 port/frontend/shell/pages.cpp:452 port/frontend/shell/pages.cpp:611
 #, menu
 msgid "Right stick deadzone"
 msgstr "⟦Rîght stîçk déàdzöñé~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:321
+#: port/app/ingame.cpp:353
 #, menu
 msgid "How far the right stick moves before the game sees it. Raise it if the camera drifts."
 msgstr "⟦Höw fàr thé rîght stîçk mövés béföré thé gàmé séés ît. Ràîsé ît îf thé çàmérà drîfts.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:322 port/app/ingame3ds.cpp:618 port/app/ingame3ds.cpp:629 port/app/ingame3ds.cpp:639 port/frontend/shell/pages.cpp:452 port/frontend/shell/pages.cpp:617 port/frontend/shell/settings.cpp:885 port/frontend/shell/welcome.cpp:58
+#: port/app/ingame.cpp:354 port/app/ingame3ds.cpp:618 port/app/ingame3ds.cpp:629 port/app/ingame3ds.cpp:639 port/frontend/shell/pages.cpp:452 port/frontend/shell/pages.cpp:617 port/frontend/shell/settings.cpp:885 port/frontend/shell/welcome.cpp:58
 #, menu
 msgid "A and B"
 msgstr "⟦Å àñd B~~⟧"
 
-#: port/app/ingame.cpp:322 port/app/ingame3ds.cpp:613 port/frontend/shell/pages.cpp:619 port/frontend/shell/settings.cpp:885 port/frontend/shell/welcome.cpp:59
+#: port/app/ingame.cpp:354 port/app/ingame3ds.cpp:613 port/frontend/shell/pages.cpp:619 port/frontend/shell/settings.cpp:885 port/frontend/shell/welcome.cpp:59
 #, menu
 msgid "A on Circle"
 msgstr "⟦Å öñ Çîrçlé~~~~⟧"
 
-#: port/app/ingame.cpp:322 port/app/ingame3ds.cpp:613 port/frontend/shell/pages.cpp:619 port/frontend/shell/settings.cpp:885 port/frontend/shell/welcome.cpp:59
+#: port/app/ingame.cpp:354 port/app/ingame3ds.cpp:613 port/frontend/shell/pages.cpp:619 port/frontend/shell/settings.cpp:885 port/frontend/shell/welcome.cpp:59
 #, menu
 msgid "A on Cross"
 msgstr "⟦Å öñ Çröss~~~~⟧"
 
-#: port/app/ingame.cpp:323
+#: port/app/ingame.cpp:355
 #, menu
 msgid "A on Circle as on the Wii U, or on Cross, with X and Y swapped to match. Every other button: Settings > Controls in the launcher."
 msgstr "⟦Å öñ Çîrçlé às öñ thé Wîî Ü, ör öñ Çröss, wîth X àñd Y swàppéd tö màtçh. Évérÿ öthér bûttöñ: Séttîñgs > Çöñtröls îñ thé làûñçhér.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:324 port/frontend/shell/pages.cpp:452 port/frontend/shell/pages.cpp:627 port/frontend/shell/welcome.cpp:87
+#: port/app/ingame.cpp:356 port/frontend/shell/pages.cpp:452 port/frontend/shell/pages.cpp:627 port/frontend/shell/welcome.cpp:87
 #, menu
 msgid "Touchpad click"
 msgstr "⟦Töûçhpàd çlîçk~~~~~⟧"
 
 #. what a Wii U player's touchpad click does (as Settings > Controls > Player names them)
-#: port/app/ingame.cpp:325 port/frontend/shell/pages.cpp:54 port/frontend/shell/welcome.cpp:26
+#: port/app/ingame.cpp:357 port/frontend/shell/pages.cpp:54 port/frontend/shell/welcome.cpp:26
 #, menu
 msgid "Touches the screen"
 msgstr "⟦Töûçhés thé sçrééñ~~~~~~~⟧"
 
 #. what a Wii U player's touchpad click does (as Settings > Controls > Player names them)
-#: port/app/ingame.cpp:326 port/frontend/shell/pages.cpp:54 port/frontend/shell/welcome.cpp:26
+#: port/app/ingame.cpp:358 port/frontend/shell/pages.cpp:54 port/frontend/shell/welcome.cpp:26
 #, menu
 msgid "Presses a button"
 msgstr "⟦Préssés à bûttöñ~~~~~~⟧"
 
-#: port/app/ingame.cpp:326 port/frontend/shell/pages.cpp:628
+#: port/app/ingame.cpp:358 port/frontend/shell/pages.cpp:628
 #, menu
 msgid "{0}: {1}"
 msgstr "⟦{0}: {1}⟧"
@@ -1185,116 +1185,126 @@ msgstr "⟦{0}: {1}⟧"
 #. the languages the emulated 3DS can be set to
 #. the Switch's controller types, as a game sees the DualSense (Automatic: what the game takes)
 #. what a Wii U player's touchpad click does (as Settings > Controls > Player names them)
-#: port/app/ingame.cpp:326 port/eden/ingame.cpp:87 port/frontend/shell/pages.cpp:54 port/frontend/shell/settings.cpp:50 port/frontend/shell/settings.cpp:53 port/frontend/shell/settings.cpp:126 port/frontend/shell/settings.cpp:974 port/frontend/shell/welcome.cpp:26
+#: port/app/ingame.cpp:358 port/eden/ingame.cpp:87 port/frontend/shell/pages.cpp:54 port/frontend/shell/settings.cpp:50 port/frontend/shell/settings.cpp:53 port/frontend/shell/settings.cpp:126 port/frontend/shell/settings.cpp:974 port/frontend/shell/welcome.cpp:26
 #, menu
 msgid "Automatic"
 msgstr "⟦Åûtömàtîç~~~⟧"
 
-#: port/app/ingame.cpp:326 port/frontend/shell/pages.cpp:628
+#: port/app/ingame.cpp:358 port/frontend/shell/pages.cpp:628
 #, menu
 msgid "a button"
 msgstr "⟦à bûttöñ~~~⟧"
 
-#: port/app/ingame.cpp:326 port/frontend/shell/pages.cpp:628
+#: port/app/ingame.cpp:358 port/frontend/shell/pages.cpp:628
 #, menu
 msgid "a touch"
 msgstr "⟦à töûçh~~⟧"
 
-#: port/app/ingame.cpp:328
+#: port/app/ingame.cpp:360
 #, menu
 msgid "Touches the GamePad's screen, or presses the button set to Touchpad click (- if none is set). The shortcuts still work."
 msgstr "⟦Töûçhés thé GàméPàd's sçrééñ, ör préssés thé bûttöñ sét tö Töûçhpàd çlîçk (- îf ñöñé îs sét). Thé shörtçûts stîll wörk.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
 #. the remote touch screen's row: which screen a phone or a tablet shows
-#: port/app/ingame.cpp:331 port/frontend/shell/settings.cpp:1585
+#: port/app/ingame.cpp:363 port/frontend/shell/settings.cpp:1585
 #, menu
 msgid "The GamePad's screen"
 msgstr "⟦Thé GàméPàd's sçrééñ~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:334 port/app/ingame3ds.cpp:645 port/eden/ingame.cpp:640
+#: port/app/ingame.cpp:366
+#, menu
+msgid "Mark prompt visible"
+msgstr "⟦Màrk prömpt vîsîblé~~~~~~~⟧"
+
+#: port/app/ingame.cpp:367
+#, menu
+msgid "Cemu's log lists the textures drawn since the last mark. Set promptDiag to 1 in bettervr.json and restart the game to record them."
+msgstr "⟦Çémû's lög lîsts thé téxtûrés dràwñ sîñçé thé làst màrk. Sét prömptDîàg tö 1 îñ béttérvr.jsöñ àñd réstàrt thé gàmé tö réçörd thém.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+
+#: port/app/ingame.cpp:370 port/app/ingame3ds.cpp:645 port/eden/ingame.cpp:640
 #, menu
 msgid "Quit to the home screen"
 msgstr "⟦Qûît tö thé hömé sçrééñ~~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:335 port/app/ingame3ds.cpp:646 port/eden/ingame.cpp:641
+#: port/app/ingame.cpp:371 port/app/ingame3ds.cpp:646 port/eden/ingame.cpp:641
 #, menu
 msgid "Leaves the game and closes BotW VR, as its home screen tile asks. What you have not saved in the game is lost, so Cross is held."
 msgstr "⟦Léàvés thé gàmé àñd çlösés BötW VR, às îts hömé sçrééñ tîlé àsks. Whàt ÿöû hàvé ñöt sàvéd îñ thé gàmé îs löst, sö Çröss îs héld.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/app/ingame.cpp:336 port/app/ingame3ds.cpp:647 port/eden/ingame.cpp:642
+#: port/app/ingame.cpp:372 port/app/ingame3ds.cpp:647 port/eden/ingame.cpp:642
 #, menu
 msgid "Quit to the library"
 msgstr "⟦Qûît tö thé lîbràrÿ~~~~~~~⟧"
 
-#: port/app/ingame.cpp:337 port/app/ingame3ds.cpp:648 port/eden/ingame.cpp:643
+#: port/app/ingame.cpp:373 port/app/ingame3ds.cpp:648 port/eden/ingame.cpp:643
 #, menu
 msgid "Leaves the game for the library. What you have not saved in the game is lost, so Cross is held."
 msgstr "⟦Léàvés thé gàmé för thé lîbràrÿ. Whàt ÿöû hàvé ñöt sàvéd îñ thé gàmé îs löst, sö Çröss îs héld.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
 #. the quick actions: big tiles at the top of the in-game menu, a word each
 #. the quick actions: big tiles at the top of the in-game menu, a word or two each
-#: port/app/ingame.cpp:349 port/app/ingame3ds.cpp:685 port/eden/ingame.cpp:655
+#: port/app/ingame.cpp:385 port/app/ingame3ds.cpp:685 port/eden/ingame.cpp:655
 #, menu
 msgid "Resume"
 msgstr "⟦Résûmé~~⟧"
 
 #. the quick actions: big tiles at the top of the in-game menu, a word each
-#: port/app/ingame.cpp:349
+#: port/app/ingame.cpp:385
 #, menu
 msgid "GamePad main"
 msgstr "⟦GàméPàd màîñ~~~~⟧"
 
 #. the quick actions: big tiles at the top of the in-game menu, a word each
-#: port/app/ingame.cpp:349
+#: port/app/ingame.cpp:385
 #, menu
 msgid "TV main"
 msgstr "⟦TV màîñ~~⟧"
 
-#: port/app/ingame.cpp:350 port/eden/ingame.cpp:657
+#: port/app/ingame.cpp:386 port/eden/ingame.cpp:657
 #, menu
 msgid "Scan"
 msgstr "⟦Sçàñ~⟧"
 
 #. {0} is an amiibo dump's file name
-#: port/app/ingame.cpp:430 port/azahar/core.cpp:293 port/eden/ingame.cpp:548
+#: port/app/ingame.cpp:466 port/azahar/core.cpp:293 port/eden/ingame.cpp:548
 #, menu
 msgid "Scanned {0}"
 msgstr "⟦Sçàññéd ~~~{0}⟧"
 
 #. {0} is an amiibo dump's file name
-#: port/app/ingame.cpp:430
+#: port/app/ingame.cpp:466
 #, menu
 msgid "Not scanned (error {0})"
 msgstr "⟦Ñöt sçàññéd (érrör ~~~~~~~{0})⟧"
 
 #. the in-game menu's badge: the game goes on behind the menu (Cemu cannot pause it)
-#: port/app/ingame.cpp:590 port/eden/ingame.cpp:792
+#: port/app/ingame.cpp:632 port/eden/ingame.cpp:792
 #, menu
 msgid "Running"
 msgstr "⟦Rûññîñg~~⟧"
 
-#: port/app/ingame.cpp:600 port/app/ingame3ds.cpp:849 port/eden/ingame.cpp:799 port/frontend/shell/home.cpp:111 port/frontend/shell/shares.cpp:524 port/frontend/shell/shell.cpp:1547 port/frontend/shell/shell.cpp:1551 port/frontend/shell/shell.cpp:1580 port/frontend/shell/shell.cpp:1589 port/frontend/shell/shell.cpp:1597 port/frontend/shell/shell.cpp:1605 port/frontend/shell/shell.cpp:1608 port/frontend/shell/shell.cpp:2642 port/frontend/shell/shell.cpp:2682
+#: port/app/ingame.cpp:642 port/app/ingame3ds.cpp:849 port/eden/ingame.cpp:799 port/frontend/shell/home.cpp:111 port/frontend/shell/shares.cpp:524 port/frontend/shell/shell.cpp:1547 port/frontend/shell/shell.cpp:1551 port/frontend/shell/shell.cpp:1580 port/frontend/shell/shell.cpp:1589 port/frontend/shell/shell.cpp:1597 port/frontend/shell/shell.cpp:1605 port/frontend/shell/shell.cpp:1608 port/frontend/shell/shell.cpp:2642 port/frontend/shell/shell.cpp:2682
 #, menu
 msgid "Choose"
 msgstr "⟦Çhöösé~~⟧"
 
-#: port/app/ingame.cpp:600 port/app/ingame3ds.cpp:849 port/eden/ingame.cpp:799 port/frontend/shell/shares.cpp:520 port/frontend/shell/shares.cpp:523 port/frontend/shell/shell.cpp:1560 port/frontend/shell/shell.cpp:1598 port/frontend/shell/shell.cpp:1602 port/frontend/shell/shell.cpp:1605 port/frontend/shell/shell.cpp:1608 port/frontend/shell/shell.cpp:1619
+#: port/app/ingame.cpp:642 port/app/ingame3ds.cpp:849 port/eden/ingame.cpp:799 port/frontend/shell/shares.cpp:520 port/frontend/shell/shares.cpp:523 port/frontend/shell/shell.cpp:1560 port/frontend/shell/shell.cpp:1598 port/frontend/shell/shell.cpp:1602 port/frontend/shell/shell.cpp:1605 port/frontend/shell/shell.cpp:1608 port/frontend/shell/shell.cpp:1619
 #, menu
 msgid "Change"
 msgstr "⟦Çhàñgé~~⟧"
 
-#: port/app/ingame.cpp:600 port/app/ingame3ds.cpp:849 port/eden/ingame.cpp:799
+#: port/app/ingame.cpp:642 port/app/ingame3ds.cpp:849 port/eden/ingame.cpp:799
 #, menu
 msgid "Back to the game"
 msgstr "⟦Bàçk tö thé gàmé~~~~~~⟧"
 
-#: port/app/ingame.cpp:600 port/app/ingame3ds.cpp:849 port/eden/ingame.cpp:799 port/frontend/shell/installs.cpp:330 port/frontend/shell/shares.cpp:520 port/frontend/shell/shares.cpp:526 port/frontend/shell/shell.cpp:1561 port/frontend/shell/shell.cpp:1570 port/frontend/shell/shell.cpp:1590 port/frontend/shell/shell.cpp:1597 port/frontend/shell/shell.cpp:1598 port/frontend/shell/shell.cpp:1602 port/frontend/shell/shell.cpp:1606 port/frontend/shell/shell.cpp:1608 port/frontend/shell/shell.cpp:1612 port/frontend/shell/shell.cpp:1616 port/frontend/shell/shell.cpp:1620
+#: port/app/ingame.cpp:642 port/app/ingame3ds.cpp:849 port/eden/ingame.cpp:799 port/frontend/shell/installs.cpp:330 port/frontend/shell/shares.cpp:520 port/frontend/shell/shares.cpp:526 port/frontend/shell/shell.cpp:1561 port/frontend/shell/shell.cpp:1570 port/frontend/shell/shell.cpp:1590 port/frontend/shell/shell.cpp:1597 port/frontend/shell/shell.cpp:1598 port/frontend/shell/shell.cpp:1602 port/frontend/shell/shell.cpp:1606 port/frontend/shell/shell.cpp:1608 port/frontend/shell/shell.cpp:1612 port/frontend/shell/shell.cpp:1616 port/frontend/shell/shell.cpp:1620
 #, menu
 msgid "Back"
 msgstr "⟦Bàçk~⟧"
 
 #. the in-game menu's top: the Wii U account the game runs on ({0}: its name)
-#: port/app/ingame.cpp:644
+#: port/app/ingame.cpp:686
 #, menu
 msgid "{0}'s saves"
 msgstr "⟦{0}'s sàvés~~~⟧"
@@ -1911,7 +1921,7 @@ msgstr "⟦Îts métà földér döés ñöt désçrîbé à Wîî Ü tîtlé (m
 msgid "This is where it is installed already."
 msgstr "⟦Thîs îs whéré ît îs îñstàlléd àlréàdÿ.~~~~~~~~~~~~~~~⟧"
 
-#: port/app/install.cpp:570 port/app/install.cpp:636 port/azahar/core.cpp:1110
+#: port/app/install.cpp:570 port/app/install.cpp:636 port/azahar/core.cpp:1111
 #, menu
 msgid "An install is already running."
 msgstr "⟦Åñ îñstàll îs àlréàdÿ rûññîñg.~~~~~~~~~~~~⟧"
@@ -2787,39 +2797,39 @@ msgid "Touchpad click + Options: the in-game menu. A touchpad click alone: the b
 msgstr "⟦Töûçhpàd çlîçk + Öptîöñs: thé îñ-gàmé méñû. Å töûçhpàd çlîçk àlöñé: thé böttöm sçrééñ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
 #. why a CIA file could not be installed, after "It could not be installed:"
-#: port/azahar/core.cpp:1179
+#: port/azahar/core.cpp:1180
 #, menu
 msgid "it is encrypted, the CIA or the game inside it. Azahar installs only fully decrypted CIA files: decrypt it with GodMode9 on a 3DS, or play the game's decrypted .3ds or .cci file instead"
 msgstr "⟦ît îs éñçrÿptéd, thé ÇÎÅ ör thé gàmé îñsîdé ît. Åzàhàr îñstàlls öñlÿ fûllÿ déçrÿptéd ÇÎÅ fîlés: déçrÿpt ît wîth GödMödé9 öñ à 3DS, ör plàÿ thé gàmé's déçrÿptéd .3ds ör .ççî fîlé îñstéàd~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/azahar/core.cpp:1182
+#: port/azahar/core.cpp:1183
 #, menu
 msgid "it is not a CIA file, or it is damaged (check the file's size)"
 msgstr "⟦ît îs ñöt à ÇÎÅ fîlé, ör ît îs dàmàgéd (çhéçk thé fîlé's sîzé)~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/azahar/core.cpp:1184
+#: port/azahar/core.cpp:1185
 #, menu
 msgid "the file could not be read"
 msgstr "⟦thé fîlé çöûld ñöt bé réàd~~~~~~~~~~⟧"
 
 #. {0} is the app's data folder: /data/ps5cemu, or the PS5CEMU-HAR-data folder on the drive the app is installed on
-#: port/azahar/core.cpp:1187
+#: port/azahar/core.cpp:1188
 #, menu
 msgid "Azahar stopped part-way through; {0}/azahar/log/azahar_log.txt says why"
 msgstr "⟦Åzàhàr stöppéd pàrt-wàÿ thröûgh; ~~~~~~~~~~~~~{0}/àzàhàr/lög/àzàhàr_lög.txt sàÿs whÿ~~~~~~~~~~~~~~⟧"
 
-#: port/azahar/core.cpp:1189
+#: port/azahar/core.cpp:1190
 #, menu
 msgid "it is not a CIA Azahar can install"
 msgstr "⟦ît îs ñöt à ÇÎÅ Åzàhàr çàñ îñstàll~~~~~~~~~~~~~⟧"
 
 #. {0} is why the headset did not start, from the log ("load libSceHmd2, 0x80020002"); {1} is the button "Play on TV"
-#: port/bettervr/VrPS5.cpp:658
+#: port/bettervr/VrPS5.cpp:679
 msgid "VR did not start ({0}). Back in the library: {1} starts the game without the headset. The log has more."
 msgstr "⟦VR dîd ñöt stàrt (~~~~~~~{0}). Bàçk îñ thé lîbràrÿ: ~~~~~~~~~{1} stàrts thé gàmé wîthöût thé héàdsét. Thé lög hàs möré.~~~~~~~~~~~~~~~~~~~~~~⟧"
 
 #. Breath of the Wild's page in BotW VR: start the game on the TV, without the headset
-#: port/bettervr/VrPS5.cpp:659 port/frontend/shell/home.cpp:194 port/frontend/shell/hub.cpp:257
+#: port/bettervr/VrPS5.cpp:680 port/frontend/shell/home.cpp:194 port/frontend/shell/hub.cpp:257
 msgid "Play on TV"
 msgstr "⟦Plàÿ öñ TV~~~~⟧"
 
@@ -8511,11 +8521,11 @@ msgid "Touchpad click + Options: the in-game menu. A touchpad click alone: the t
 msgstr "⟦Töûçhpàd çlîçk + Öptîöñs: thé îñ-gàmé méñû. Å töûçhpàd çlîçk àlöñé: thé töûçh sçrééñ. R3: thé mîçröphöñé~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
 #. notifications as melonDS stops a DS game
-#: port/melonds/core.cpp:1223
+#: port/melonds/core.cpp:1224
 msgid "The game asked for the DS's GBA mode, which melonDS does not have."
 msgstr "⟦Thé gàmé àskéd för thé DS's GBÅ mödé, whîçh mélöñDS döés ñöt hàvé.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
 
-#: port/melonds/core.cpp:1225
+#: port/melonds/core.cpp:1226
 msgid "The DS game crashed."
 msgstr "⟦Thé DS gàmé çràshéd.~~~~~~~~⟧"
 

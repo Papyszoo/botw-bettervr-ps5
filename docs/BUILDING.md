@@ -211,4 +211,6 @@ a hitch and a 300 ppm clock difference; `clang++ -std=c++20 -Iport/cemu`),
 `test-core-diag.cpp` (what each emulated core publishes for the long-frame line: executing, inside
 which HLE export and for how long, idle, what it waits on, and whether the AX thread's frame is
 queued and not taken; `clang++ -std=c++20 -Iport/cemu`),
+`test-prompt-diag.sh` (the prompt-texture diagnostic's FNV-1a keys, marks and caps;
+`c++ -std=c++20 -Iport/cemu`),
 and the remote touch screen's tests above. The same commands run them on your own PC.

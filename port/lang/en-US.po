@@ -24,7 +24,7 @@ msgstr "Tower defense"
 
 #. how a game's picture is scaled: the methods' names
 #. the Switch side's upscaling filters, as the launcher names them (Eden's order: bilinear, FSR 1, bicubic, nearest)
-#: port/app/ingame.cpp:173 port/eden/ingame.cpp:77 port/frontend/shell/settings.cpp:74
+#: port/app/ingame.cpp:205 port/eden/ingame.cpp:77 port/frontend/shell/settings.cpp:74
 #, menu
 msgid "Nearest neighbour"
 msgstr "Nearest neighbor"
@@ -40,7 +40,7 @@ msgid "Centre pad"
 msgstr "Center pad"
 
 #. Breath of the Wild's page in BotW VR: start the game on the TV, without the headset
-#: port/bettervr/VrPS5.cpp:659 port/frontend/shell/home.cpp:194 port/frontend/shell/hub.cpp:257
+#: port/bettervr/VrPS5.cpp:680 port/frontend/shell/home.cpp:194 port/frontend/shell/hub.cpp:257
 msgid "Play on TV"
 msgstr "Play on TV"
 
