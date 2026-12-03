@@ -1,0 +1,228 @@
+From 5d8003be64e70f59a836f895e8b45a4161e93620 Mon Sep 17 00:00:00 2001
+From: Patryk Kowalczyk <papyszoo@gmail.com>
+Date: Thu, 3 Dec 2026 21:28:21 +0100
+Subject: [PATCH] PS5: the menus name the Sense controllers' buttons and draw
+ PlayStation marks; built, untested on console
+
+The BetterVR overlay's footer showed A/B/LT/RT from the controller type's generic glyphs, the cutscene prompt said "left stick", the mod-menu prompt said X/START, and the four How To Play pages were Steam Frame pictures with A/B/X/Y and a grip button. On the PS5 they now use the Sense controllers' own buttons: Cross/Circle/Square/Triangle from the icon font already in the atlas, L1/L2/R1/R2 for the grips and triggers, L3 for the stick click, and the words Options and Sense grip where the icon font has no mark.
+
+The How To Play pages are drawn as text on the PS5 (the same cards as the Settings pages) because the only pictures are of a Steam Frame controller and no PlayStation picture exists in the tree; the four images stay for the other platforms. The bundled controller-layout pack was the one Xbox-named entry in the launcher's Graphic packs page; its name and description no longer mention Xbox or point at GameBanana.
+
+Test request 94 (docs/bettervr-ps5/STATUS.md) lists the screens.
+---
+ .../Mods/ControllerLayout/rules.txt           |   6 +-
+ src/rendering/imgui_menus.cpp                 | 109 +++++++++++++++++-
+ 2 files changed, 109 insertions(+), 6 deletions(-)
+
+diff --git a/resources/graphicPacks/BreathOfTheWild/Mods/ControllerLayout/rules.txt b/resources/graphicPacks/BreathOfTheWild/Mods/ControllerLayout/rules.txt
+index c846521..272019e 100644
+--- a/resources/graphicPacks/BreathOfTheWild/Mods/ControllerLayout/rules.txt
++++ b/resources/graphicPacks/BreathOfTheWild/Mods/ControllerLayout/rules.txt
+@@ -1,8 +1,8 @@
+ [Definition]
+ titleIds = 00050000101C9300,00050000101C9400,00050000101C9500
+-name = Xbox Controller Button Layout
+-path = "The Legend of Zelda: Breath of the Wild/Mods/Xbox Controller Button Layout"
+-description = Swaps the ABXY buttons from the Nintendo layout to the standard PC/Xbox layout.|You can find mods for PS4/PS5 controllers on GameBanana.
++name = Alternate Button Layout
++path = "The Legend of Zelda: Breath of the Wild/Mods/Alternate Button Layout"
++description = Swaps the game's on-screen buttons from the Nintendo layout to a PC gamepad's layout.
+ version = 6
+ 
+ [Default]
+diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
+index 501715f..46cbc8e 100644
+--- a/src/rendering/imgui_menus.cpp
++++ b/src/rendering/imgui_menus.cpp
+@@ -45,6 +45,13 @@ static constexpr ImVec4 kControlHoveredColor = ImVec4(0.34f, 0.41f, 0.48f, 1.0f)
+ static constexpr float kCardRounding = 8.0f;
+ static constexpr float kRowIconWidth = 24.0f;
+ 
++// what BetterVR's Touch bindings call squeeze: the Sense controllers' grip on the PS5, a grip button elsewhere
++#if defined(__PROSPERO__)
++static constexpr const char* kGripControlName = "Sense grip";
++#else
++static constexpr const char* kGripControlName = "grip";
++#endif
++
+ // text and tables can't be focused, so pages that end with them need an invisible focus stop for the gamepad to scroll down
+ static void DrawNavScrollStop(const char* id) {
+     ImGui::PushStyleColor(ImGuiCol_NavHighlight, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+@@ -1005,7 +1012,11 @@ void RND_Renderer::ImGuiOverlay::DrawPlaystylePage(bool* changed) {
+             });
+             EndCard();
+         }
++#if defined(__PROSPERO__)
++        DrawPageNote("Set up the DualSense in Cemu's toolbar under Options > Input Settings.");
++#else
+         DrawPageNote("Set up your controller in Cemu's toolbar under Options > Input Settings.");
++#endif
+         return;
+     }
+ 
+@@ -1246,7 +1257,7 @@ void RND_Renderer::ImGuiOverlay::DrawControlsPage(bool* changed) {
+                         *changed = true;
+                     }
+                 });
+-                DrawSetting(ICON_MS_EYE_TRACKING, "Eye Magnesis", "With Magnesis out, the grab takes the metal object you look at. A held object goes where you look, and the right stick's up and down push and pull it; the grip and wrist still turn it. Without an eye-tracked gaze, Magnesis is the hand's as before. Off by default.", [&]() {
++                DrawSetting(ICON_MS_EYE_TRACKING, "Eye Magnesis", fmt::format("With Magnesis out, the grab takes the metal object you look at. A held object goes where you look, and the right stick's up and down push and pull it; the {} and wrist still turn it. Without an eye-tracked gaze, Magnesis is the hand's as before. Off by default.", kGripControlName).c_str(), [&]() {
+                     DrawToggle(settings.eyeMagnesis, changed);
+                 });
+                 DrawSetting(ICON_MS_EYE_TRACKING, "Eye Rune Pick (Magnesis & Stasis)", "Magnesis and Stasis take the target you look at instead of the one in the middle of the view. Cryonis places its pillar from the camera's ray, so the eyes cannot move it. Off by default.", [&]() {
+@@ -1260,11 +1271,15 @@ void RND_Renderer::ImGuiOverlay::DrawControlsPage(bool* changed) {
+         DrawPageNote("In third person the Steam Frame controllers work like a Wii U GamePad. A, B, X and Y follow the GamePad's button positions, not the letters.");
+     }
+     else {
++#if defined(__PROSPERO__)
++        DrawPageNote("Third person is played with a DualSense, which you set up in Cemu's toolbar under Options > Input Settings.");
++#else
+         DrawPageNote("Third person is played with a regular controller, which you set up in Cemu's toolbar under Options > Input Settings.");
++#endif
+     }
+ 
+     if (DrawAdvancedHeader("##ControlsAdvanced")) {
+-        if (BeginCard("##Sticks", "Thumbsticks", false)) {
++        if (BeginCard("##Sticks", "Sticks", false)) {
+             DrawSetting(nullptr, "Stick Deadzone", [&]() {
+                 DrawPercentSlider(settings.stickDeadzone, 0.0f, 50.0f, 5.0f, changed);
+             });
+@@ -1855,7 +1870,80 @@ static void DrawSteamFrameControlsPage() {
+     DrawNavScrollStop("##FrameControlsBottom");
+ }
+ 
++#if defined(__PROSPERO__)
++// The PS5's How To Play pages: the pictures show a Steam Frame controller the PS5 never has, so the
++// same pages are drawn from the Sense controllers' own buttons. The icon font carries the Cross,
++// Circle, Square, Triangle, L1/L2/R1/R2 and stick marks (dependencies/font_kenney.h).
++static void DrawSenseGuidePage(size_t helpImageIndex) {
++    switch (helpImageIndex) {
++        case 0:
++            DrawPageHeader(ICON_MS_MENU_BOOK, "The Controls");
++            if (BeginCard("##SenseLeft", "Left Sense")) {
++                DrawControlRow(ICON_KI_BUTTON_L2, "Lock-On Camera / Raise Shield", "Hold L2");
++                DrawControlRow(ICON_KI_BUTTON_TRIANGLE, "Equip Rune", "Tap Triangle; hold for the quick rune menu");
++                DrawControlRow(ICON_KI_STICK_LEFT_TOP, "Crouch / Scope / Switch View", "L3: tap to crouch, hold for the scope; in a cutscene, tap to switch the view");
++                DrawControlRow(ICON_KI_BUTTON_SQUARE, "BetterVR Menu", "Hold Square for a second");
++                EndCard();
++            }
++            if (BeginCard("##SenseRight", "Right Sense")) {
++                DrawControlRow(ICON_KI_BUTTON_R2, "Use Weapon / Bow / Rune", "Hold R2 to draw the bow, guard with a shield or use the rune");
++                DrawControlRow(ICON_KI_BUTTON_TIMES, "Interact / Run", "Tap to talk, pick up and open; hold to run");
++                DrawControlRow(ICON_KI_BUTTON_CIRCLE, "Jump / Paraglider", "Tap to jump; hold to glide");
++                DrawControlRow(ICON_KI_STICK_RIGHT_TOP, "Camera", "Move the right stick; click R3 for the inventory, hold for the map");
++                DrawControlRow(ICON_KI_BUTTON_R1, "Grab", "The Sense grip (R1); L1 grips with the left hand");
++                EndCard();
++            }
++            DrawPageNote("Swing to attack and raise your shield to guard. The next pages show where your gear sits on your body.");
++            break;
++        case 1:
++            DrawPageHeader(ICON_MS_MENU_BOOK, "Weapons & Runes");
++            if (BeginCard("##SenseGrip", "With the Sense grips")) {
++                DrawControlRow(ICON_KI_BUTTON_L1, "Equip / Quick Menu", "Press L1 or R1, the Sense grip, to equip; hold it for the quick menu");
++                DrawControlRow(ICON_KI_BUTTON_R2, "Throw", "Hold R2 to throw what that hand holds");
++                EndCard();
++            }
++            if (BeginCard("##SenseGear", "Gear on your body")) {
++                DrawControlRow(ICON_KI_BUTTON_L1, "Equip Weapon", "Reach over your shoulder and grip: swords");
++                DrawControlRow(ICON_KI_BUTTON_R1, "Equip Bow", "Reach over the other shoulder and grip: bows and shields");
++                DrawControlRow(ICON_KI_BUTTON_R1, "Equip Rune", "Reach to your hip and grip: runes");
++                DrawControlRow(ICON_KI_BUTTON_L1, "Drop Weapon", "Hold L1 or R1, the Sense grip on the hand that holds it");
++                EndCard();
++            }
++            break;
++        case 2:
++            DrawPageHeader(ICON_MS_MENU_BOOK, "Swinging & Blocking");
++            if (BeginCard("##SenseSwing", "Swing and parry")) {
++                DrawControlRow(ICON_MS_SWORDS, "Attack", "Swing or stab with the right Sense");
++                DrawControlRow(ICON_MS_SHIELD, "Defend", "Hold the shield up");
++                DrawControlRow(ICON_KI_BUTTON_L2, "Lock-On", "Hold L2");
++                DrawControlRow(ICON_MS_BACK_HAND, "Parry", "Bash the shield forward");
++                EndCard();
++            }
++            break;
++        case 3:
++            DrawPageHeader(ICON_MS_MENU_BOOK, "Whistle & Magnesis");
++            if (BeginCard("##SenseWhistle", "Whistle")) {
++                DrawControlRow(ICON_KI_BUTTON_L1, "Both Sense grips", "Hold L1 and R1 near your mouth");
++                EndCard();
++            }
++            if (BeginCard("##SenseMagnesis", "Magnesis")) {
++                DrawControlRow(ICON_KI_BUTTON_R1, "Grab", "Hold the Sense grip on your glove hand");
++                DrawControlRow(ICON_KI_STICK_RIGHT_TOP, "Move it", "Push, pull or swing; twist your wrist to spin it");
++                EndCard();
++            }
++            break;
++        default:
++            break;
++    }
++    DrawNavScrollStop("##SenseGuideBottom");
++}
++#endif
++
+ void RND_Renderer::ImGuiOverlay::DrawGuidePage(size_t helpImageIndex) {
++#if defined(__PROSPERO__)
++    DrawSenseGuidePage(helpImageIndex);
++    return;
++#else
+     DrawNavScrollStop("##PageTop");
+ 
+     if (helpImageIndex >= m_helpImages.size()) {
+@@ -1881,6 +1969,7 @@ void RND_Renderer::ImGuiOverlay::DrawGuidePage(size_t helpImageIndex) {
+         ImGui::Image((ImTextureID)image.m_imageDS, imageSize);
+     }
+     ImGui::EndChild();
++#endif
+ }
+ 
+ void RND_Renderer::ImGuiOverlay::DrawCreditsPage() {
+@@ -1910,7 +1999,7 @@ static const char* GetControllerModMenuPrompt() {
+ #if defined(__PROSPERO__)
+     // the PS5's own inputs (patches/bettervr 0020, the runtime's recenter): the left Square is the mod menu's, and the
+     // DualSense opens it with a touchpad click and Options tap; no card draws this on the PS5
+-    return "Hold the " ICON_KI_BUTTON_X " button on your left controller for 1 second to open the mod menu.\nAlternatively, on the DualSense, tap the touchpad's click with " ICON_KI_BUTTON_START ".";
++    return "Hold the " ICON_KI_BUTTON_SQUARE " Square button on your left Sense controller for 1 second to open the mod menu.\nAlternatively, on the DualSense, hold the touchpad's click and tap Options.";
+ #else
+     auto& caps = VRManager::instance().XR->m_capabilities;
+     switch (caps.activeControllerType) {
+@@ -1938,6 +2027,11 @@ struct MenuNavGlyphs {
+ };
+ 
+ static MenuNavGlyphs GetControllerMenuNavGlyphs() {
++#if defined(__PROSPERO__)
++    // the Sense controllers' own buttons (port/bettervr/xr/runtime.cpp): right Cross selects, right Circle goes back,
++    // L2 and R2 turn the pages; the DualSense's Cross and Circle land in the same places
++    return { ICON_KI_STICK_LEFT_TOP, ICON_KI_BUTTON_TIMES, ICON_KI_BUTTON_CIRCLE, ICON_KI_BUTTON_L2, ICON_KI_BUTTON_R2 };
++#else
+     auto& caps = VRManager::instance().XR->m_capabilities;
+     switch (caps.activeControllerType) {
+         case ControllerType::OculusTouch:
+@@ -1950,6 +2044,7 @@ static MenuNavGlyphs GetControllerMenuNavGlyphs() {
+         default:
+             return { ICON_KI_STICK_LEFT_TOP, ICON_KI_BUTTON_A, ICON_KI_BUTTON_B, ICON_KI_BUTTON_L, ICON_KI_BUTTON_R };
+     }
++#endif
+ }
+ 
+ static constexpr ImVec2 kFooterItemPadding = ImVec2(10.0f, 4.0f);
+@@ -2136,10 +2231,18 @@ static bool DrawCutsceneCameraPrompt(bool isMenuOpen) {
+         drew = true;
+         if (minimal) {
+             ImGui::SetWindowFontScale(0.8f);
++#if defined(__PROSPERO__)
++            ImGui::Text(ICON_KI_STICK_LEFT_TOP " L3  %s person", game.cutsceneFirstPerson ? "Third" : "First");
++#else
+             ImGui::Text(ICON_KI_STICK_LEFT_TOP " %s person", game.cutsceneFirstPerson ? "Third" : "First");
++#endif
+         }
+         else {
++#if defined(__PROSPERO__)
++            ImGui::Text(ICON_KI_STICK_LEFT_TOP "  Click L3 to watch this cutscene in %s person", game.cutsceneFirstPerson ? "third" : "first");
++#else
+             ImGui::Text(ICON_KI_STICK_LEFT_TOP "  Click the left stick to watch this cutscene in %s person", game.cutsceneFirstPerson ? "third" : "first");
++#endif
+         }
+     }
+     ImGui::End();
+-- 
+2.50.1 (Apple Git-155)
+
