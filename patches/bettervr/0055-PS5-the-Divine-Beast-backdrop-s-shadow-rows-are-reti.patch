@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: ps5cemu <ps5cemu@localhost>
 Date: Thu, 3 Dec 2026 21:50:47 +0100
-Subject: [PATCH] PS5: the Divine Beast backdrop's shadow rows follow the view
- it is drawn with; built, untested on console
+Subject: [PATCH] PS5: the Divine Beast backdrop's shadow rows are retimed with
+ the frame's captured count; built, untested on console
 
 The outside mountains hold still in a Divine Beast, but their shadows change
 position when the head moves. The geometry is the background pass's per-view
@@ -15,16 +15,25 @@ per-eye shadow recalc rewrites only the frame-wide rows it captured, and the
 background recalc empties that list so the background block's rows were never
 retimed.
 
-hook_PrepareBackdropShadowRows reads the background block's slot 17 rows and
+hook_PrepareBackdropShadowRows reads the background block's slot-17 rows and
 matches the captured slot-17 entries whose addresses lie in them, then retimes
 each matrix to the view the block is drawn with: S' = S * V_record * inv(V_live),
 the adaptation recalcShadowUniforms writes for the main eye. Only that block's
 rows are written, so the interior's, the environment block's and the shadow
-pre-pass's rows keep the frame's main-eye values. The rows go into a codecave
-table after the timeline memory, and emit_backdropShadowRows writes them with
-the pack's ordered little-endian packets after the main recalc's write; the
-right eye's emit runs inside the existing right-view bracket, so the slot keeps
-per-eye variants as the block's camera slots do.
+pre-pass's rows keep the frame's main-eye values. recalcBackgroundGpuView saves
+the captured count before it empties the global, and the hook is now given that
+saved count instead of the emptied one; the rows are staged in the tail of the
+captured-entry array and emit_backdropShadowRows writes them with the pack's
+ordered little-endian packets after the main recalc's write. The right eye's
+emit runs inside the existing right-view bracket, so the slot keeps per-eye
+variants as the block's camera slots do.
+
+The five-second summary reports shadowRows retimed/prepared blocks, rows and
+changed blocks. A retimed block is the proof that the game wrote the slot the
+background draw binds; a zero numerator with a non-zero denominator is the
+proof that it did not. The entry's line names the slot-17 address, or the
+reason no rows were taken. The captured row addresses are range-checked as a
+whole matrix, and an empty eye view is skipped, before anything is staged.
 
 The debug menu's Divine Beast Backdrop section gains Backdrop shadows with
 Backdrop view (the fix) and Main view (the game's recorded rows, the previous
@@ -32,15 +41,15 @@ build), with its own reset, part of Reset All Backdrop Values, saved, and in
 the five-second summary's debug suffix. No draw, pass, readback, allocation or
 lock is added.
 ---
- .../patch_RND_StereoReplay.asm                |  44 +++++-
- src/game/botw/camera/stereo_view.cpp          | 128 +++++++++++++++++-
+ .../patch_RND_StereoReplay.asm                |  44 +++-
+ src/game/botw/camera/stereo_view.cpp          | 222 +++++++++++++++++-
  src/rendering/imgui_menus.cpp                 |   3 +
  src/utils/mod_settings.cpp                    |   2 +
  src/utils/mod_settings.h                      |   3 +
- 5 files changed, 178 insertions(+), 2 deletions(-)
+ 5 files changed, 270 insertions(+), 4 deletions(-)
 
 diff --git a/resources/BreathOfTheWild_BetterVR/patch_RND_StereoReplay.asm b/resources/BreathOfTheWild_BetterVR/patch_RND_StereoReplay.asm
-index 00c6e24..c26ad91 100644
+index 00c6e24..3e97fc3 100644
 --- a/resources/BreathOfTheWild_BetterVR/patch_RND_StereoReplay.asm
 +++ b/resources/BreathOfTheWild_BetterVR/patch_RND_StereoReplay.asm
 @@ -321,6 +321,33 @@ blr
@@ -93,11 +102,11 @@ index 00c6e24..c26ad91 100644
  bl hook_recalcGpuView
  
 +; the background block's own shadow rows were fitted by the game to the camera the record wrote; retime them to the
-+; view just written, after the main recalc's shadow write so this one is what the background draw reads
++; view just written, after the main recalc's shadow write so this one is what the background draw reads. The count
++; saved at 0x20(r1) is the frame's captured list; the global holds the zero the call above was given.
 +lis r3, s_shadowMats@ha
 +addi r3, r3, s_shadowMats@l
-+lis r4, _ab8a815a3d735ad3_ZL16s_shadowMatCount@ha
-+lwz r4, _ab8a815a3d735ad3_ZL16s_shadowMatCount@l(r4)
++lwz r4, 0x20(r1)
 +fmr f1, f31
 +bl import.coreinit.hook_PrepareBackdropShadowRows
 +cmpwi r3, 0
@@ -109,19 +118,29 @@ index 00c6e24..c26ad91 100644
  stw r6, 0x208(r31)
  lis r3, _ab8a815a3d735ad3_ZL16s_shadowMatCount@ha
 diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
-index 7e21922..c6fb1d1 100644
+index 7e21922..0b889b5 100644
 --- a/src/game/botw/camera/stereo_view.cpp
 +++ b/src/game/botw/camera/stereo_view.cpp
-@@ -130,6 +130,8 @@ static std::atomic<float> s_backgroundPoseLagFramesMax{ 0.0f };
+@@ -130,6 +130,18 @@ static std::atomic<float> s_backgroundPoseLagFramesMax{ 0.0f };
  static std::atomic<float> s_backgroundPoseLagMsSum{ 0.0f };
  static std::atomic<float> s_backgroundPoseLagMsMax{ 0.0f };
  static std::atomic<uint32_t> s_backgroundPoseLagCount{ 0 };
-+// the entry's one line saying whether the background block's shadow rows were found and retimed
++// the entry's one line saying whether the background block's shadow rows were found and retimed, and its one line
++// saying why a frame found none (a later frame can still log the success)
 +static std::atomic<bool> s_backdropShadowRowsLogged{ false };
++static std::atomic<bool> s_backdropShadowNoneLogged{ false };
++// the five-second line's shadow-row window: how many backdrop blocks the hook saw, how many had block 22's slot-17
++// rows in the captured list and were retimed, how many rows and how many of those writes changed a word the block
++// held. A retimed block is the proof that the game wrote the slot the background draw reads this frame; a zero
++// numerator with a non-zero denominator is the proof that it did not.
++static std::atomic<uint32_t> s_backdropShadowPrepared{ 0 };
++static std::atomic<uint32_t> s_backdropShadowRetimed{ 0 };
++static std::atomic<uint32_t> s_backdropShadowRows{ 0 };
++static std::atomic<uint32_t> s_backdropShadowChanged{ 0 };
  // the yaw the game's background camera carries over the base the scene's own view is built on. It is the outside
  // world's placement for the Beast, not the entry's, so it is kept across entries: a cutscene that holds the camera
  // can follow a loading screen (a respawn) and still needs the relation of the Beast the player is in. It is measured
-@@ -144,6 +146,8 @@ struct BackgroundGpuViewState {
+@@ -144,6 +156,8 @@ struct BackgroundGpuViewState {
      uint32_t sharedMemAddress = 0;
      uint32_t shaderCtx = 0;
      uint32_t shaderCtxField4 = 0;
@@ -130,7 +149,7 @@ index 7e21922..c6fb1d1 100644
      BEMatrix34 mainView = {};
      BEMatrix44 mainProj = {};
      float mainNear = 0.0f;
-@@ -151,6 +155,8 @@ struct BackgroundGpuViewState {
+@@ -151,6 +165,8 @@ struct BackgroundGpuViewState {
      float mainFovy = 0.0f;
      float mainAspect = 0.0f;
      float mainStuff5 = 0.0f;
@@ -139,23 +158,33 @@ index 7e21922..c6fb1d1 100644
  };
  
  static BackgroundGpuViewState s_backgroundGpuViewState;
-@@ -294,6 +300,7 @@ static void ClearBackgroundEntryState() {
+@@ -294,6 +310,12 @@ static void ClearBackgroundEntryState() {
      s_backgroundPoseLagMsSum.store(0.0f, std::memory_order_relaxed);
      s_backgroundPoseLagMsMax.store(0.0f, std::memory_order_relaxed);
      s_backgroundPoseLagCount.store(0, std::memory_order_relaxed);
 +    s_backdropShadowRowsLogged.store(false, std::memory_order_relaxed);
++    s_backdropShadowNoneLogged.store(false, std::memory_order_relaxed);
++    s_backdropShadowPrepared.store(0, std::memory_order_relaxed);
++    s_backdropShadowRetimed.store(0, std::memory_order_relaxed);
++    s_backdropShadowRows.store(0, std::memory_order_relaxed);
++    s_backdropShadowChanged.store(0, std::memory_order_relaxed);
  }
  
  static void ClearBackgroundCamera() {
-@@ -832,6 +839,7 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+@@ -832,6 +854,12 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
              record.loggedShadowProbe = false;
              record.loggedWriteSkip = false;
              record.entryStartNs = record.recordedAtNs;
 +            s_backdropShadowRowsLogged.store(false, std::memory_order_relaxed);
++            s_backdropShadowNoneLogged.store(false, std::memory_order_relaxed);
++            s_backdropShadowPrepared.store(0, std::memory_order_relaxed);
++            s_backdropShadowRetimed.store(0, std::memory_order_relaxed);
++            s_backdropShadowRows.store(0, std::memory_order_relaxed);
++            s_backdropShadowChanged.store(0, std::memory_order_relaxed);
              s_backgroundConfirmedBlockIndex.store(0, std::memory_order_relaxed);
              s_backgroundLastGamePitch.store(0.0f, std::memory_order_relaxed);
              s_backgroundLastHeadPitch.store(0.0f, std::memory_order_relaxed);
-@@ -1186,10 +1194,11 @@ static std::string BackgroundDebugSummary() {
+@@ -1186,10 +1214,11 @@ static std::string BackgroundDebugSummary() {
      const std::string near = settings.backdropNearOverride.load() > 0.0f
          ? fmt::format("{:.2f}", settings.backdropNearOverride.load())
          : std::string("game");
@@ -168,7 +197,33 @@ index 7e21922..c6fb1d1 100644
          settings.backdropDepthPush.load(), near,
          settings.backdropPitchFollow.load(), settings.backdropPitchOffset.load(), settings.backdropYawFollow.load(),
          settings.backdropRollFollow.load(),
-@@ -1297,6 +1306,120 @@ static float ApplyBackgroundDebugToProjection(BEMatrix44& proj, const Background
+@@ -1227,15 +1256,23 @@ static void LogBackgroundSummary(bool left, bool wrote, uint32_t blockIndex) {
+     const float poseLagMsMax = s_backgroundPoseLagMsMax.exchange(0.0f, std::memory_order_relaxed);
+     const float poseLagFramesMean = poseLagCount > 0 ? poseLagFramesSum / (float)poseLagCount : 0.0f;
+     const float poseLagMsMean = poseLagCount > 0 ? poseLagMsSum / (float)poseLagCount : 0.0f;
++    // the shadow window: a retimed block is a block whose slot 17 the game wrote in the captured list (the background
++    // draw reads that slot), and `changed` says the retimed words differ from the words the block held before the
++    // emit. A prepared block that was not retimed is the premise's counter-case.
++    const uint32_t shadowPrepared = s_backdropShadowPrepared.exchange(0, std::memory_order_relaxed);
++    const uint32_t shadowRetimed = s_backdropShadowRetimed.exchange(0, std::memory_order_relaxed);
++    const uint32_t shadowRows = s_backdropShadowRows.exchange(0, std::memory_order_relaxed);
++    const uint32_t shadowChanged = s_backdropShadowChanged.exchange(0, std::memory_order_relaxed);
+     const std::string debug = BackgroundDebugSummary();
+-    Log::print<INFO>("[bgcam] summary: block {}, left {}/{} right {}/{} (written/prepared), bgPitch {:.1f} headPitch {:.1f} bgViewPitch {:.1f} bgRoll {:.1f} headRoll {:.1f} poseLag mean {:.2f} max {:.2f} frames ({:.1f}/{:.1f} ms){}",
++    Log::print<INFO>("[bgcam] summary: block {}, left {}/{} right {}/{} (written/prepared), bgPitch {:.1f} headPitch {:.1f} bgViewPitch {:.1f} bgRoll {:.1f} headRoll {:.1f} poseLag mean {:.2f} max {:.2f} frames ({:.1f}/{:.1f} ms) shadowRows {}/{} blocks, {} rows, {} changed{}",
+         s_backgroundLastBlockIndex.load(std::memory_order_relaxed),
+         s_backgroundLeftWrites.load(std::memory_order_relaxed), s_backgroundLeftPrepares.load(std::memory_order_relaxed),
+         s_backgroundRightWrites.load(std::memory_order_relaxed), s_backgroundRightPrepares.load(std::memory_order_relaxed),
+         s_backgroundLastGamePitch.load(std::memory_order_relaxed), s_backgroundLastHeadPitch.load(std::memory_order_relaxed),
+         s_backgroundLastViewPitch.load(std::memory_order_relaxed),
+         s_backgroundLastGameRoll.load(std::memory_order_relaxed), s_backgroundLastHeadRoll.load(std::memory_order_relaxed),
+-        poseLagFramesMean, poseLagFramesMax, poseLagMsMean, poseLagMsMax, debug);
++        poseLagFramesMean, poseLagFramesMax, poseLagMsMean, poseLagMsMax,
++        shadowRetimed, shadowPrepared, shadowRows, shadowChanged, debug);
+     s_backgroundLeftPrepares.store(0, std::memory_order_relaxed);
+     s_backgroundLeftWrites.store(0, std::memory_order_relaxed);
+     s_backgroundRightPrepares.store(0, std::memory_order_relaxed);
+@@ -1297,6 +1334,182 @@ static float ApplyBackgroundDebugToProjection(BEMatrix44& proj, const Background
      return nearZ;
  }
  
@@ -197,12 +252,14 @@ index 7e21922..c6fb1d1 100644
 +// are staged in the tail of the captured-entry array (its last five entries are never live) and
 +// emit_backdropShadowRows writes them after the main recalc's shadow write.
 +// Called from recalcBackgroundGpuView (patch_RND_StereoReplay.asm) with r3 = the captured matrices, r4 = their count
-+// and f1 = the eye offset; returns the staged rows' address in r3.
++// (saved before the background recalc emptied the global) and f1 = the eye offset; returns the staged rows' address
++// in r3. A retimed block is the proof that the game wrote the slot-17 rows this display list binds this frame; the
++// five-second summary prints the window's retimed/prepared blocks, rows and changed blocks.
 +static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
 +    hCPU->instructionPointer = hCPU->sprNew.LR;
 +
 +    const uint32_t shadowMatsAddress = hCPU->gpr[3];
-+    uint32_t shadowCount = hCPU->gpr[4];
++    const uint32_t shadowCount = hCPU->gpr[4];
 +    const bool left = hCPU->fpr[1].fp0 < 0.0f;
 +
 +    // the staging area: five entries of the 24, so the live entries (indices 0 to count-1) never overlap it
@@ -213,7 +270,30 @@ index 7e21922..c6fb1d1 100644
 +    constexpr uint32_t kStagingEntry = kShadowEntries - kStagedEntries;
 +    const uint32_t tableAddress = shadowMatsAddress + kStagingEntry * kShadowEntryBytes;
 +
-+    if (shadowMatsAddress == 0 || shadowCount > kStagingEntry || !IsCodecaveRange(tableAddress, kStagedEntries * kShadowEntryBytes)) {
++    const BackgroundGpuViewState& state = s_backgroundGpuViewState;
++    const bool fromBackdrop = state.prepared && GetSettings().backdropShadowFrame.load();
++    if (!fromBackdrop) {
++        hCPU->gpr[3] = 0;
++        return;
++    }
++    s_backdropShadowPrepared.fetch_add(1, std::memory_order_relaxed);
++
++    const uint32_t blockIndex = (state.blockEntry - state.shaderCtxField4) / 48;
++    const char* reason = nullptr;
++    if (shadowMatsAddress == 0) {
++        reason = "no captured list";
++    }
++    else if (shadowCount > kStagingEntry) {
++        reason = "the captured list is larger than the staging area";
++    }
++    else if (!IsCodecaveRange(tableAddress, kStagedEntries * kShadowEntryBytes)) {
++        reason = "the staging area is outside the codecave";
++    }
++    if (reason != nullptr) {
++        if (!s_backdropShadowNoneLogged.exchange(true, std::memory_order_relaxed)) {
++            Log::print<INFO>("[bgcam] backdrop shadow rows: none found in block {}'s slot 17 ({}): the background keeps the game's recorded rows",
++                blockIndex, reason);
++        }
 +        hCPU->gpr[3] = 0;
 +        return;
 +    }
@@ -225,63 +305,100 @@ index 7e21922..c6fb1d1 100644
 +
 +    StagedRow rows[kMaxStagedRows] = {};
 +    uint32_t rowCount = 0;
-+    const BackgroundGpuViewState& state = s_backgroundGpuViewState;
-+    const bool fromBackdrop = state.prepared && GetSettings().backdropShadowFrame.load();
-+    if (fromBackdrop && shadowCount > 0 && IsCodecaveRange(shadowMatsAddress, shadowCount * kShadowEntryBytes)) {
-+        const uint32_t backgroundBlock = state.blockEntry + 4;
-+        uint32_t slotBase = 0;
-+        uint32_t slotStride = 0;
-+        const bool haveSlot = ReadUniformBlockSlotRows(backgroundBlock, 17, slotBase, slotStride) && slotBase != 0;
-+        (void)slotStride;
-+
++    bool changed = false;
++    uint32_t slotBase = 0;
++    uint32_t slotStride = 0;
++    const uint32_t backgroundBlock = state.blockEntry + 4;
++    const bool haveSlot = ReadUniformBlockSlotRows(backgroundBlock, 17, slotBase, slotStride) && slotBase != 0;
++    (void)slotStride;
++    if (!haveSlot) {
++        reason = "its descriptor has no slot 17";
++    }
++    else if (shadowCount == 0 || !IsCodecaveRange(shadowMatsAddress, shadowCount * kShadowEntryBytes)) {
++        reason = "the captured list is empty";
++    }
++    else if (!IsCodecaveRange(state.sharedMemAddress, sizeof(VRSharedMemory))) {
++        reason = "the shared block is outside the codecave";
++    }
++    if (reason == nullptr) {
 +        // the view the block is drawn with this eye, and the one the game fitted the rows to. Both are view matrices
 +        // (world -> view); S' = S * V_record * inv(V_live), with S and the result row-major like the pack's m[16].
 +        VRSharedMemory sharedMem = {};
 +        Guest::Read(state.sharedMemAddress, &sharedMem);
 +        const BEMatrix34& live = left ? sharedMem.leftView : sharedMem.rightView;
-+        const glm::mat4 recordView = glm::mat4(state.recordView.getLEMatrix());
-+        const glm::mat4 liveView = glm::mat4(live.getLEMatrix());
-+        const glm::mat4 correction = recordView * glm::inverse(liveView);
++        if (live.x_x.getLE() == 0.0f && live.y_y.getLE() == 0.0f && live.z_z.getLE() == 0.0f) {
++            reason = "the eye view is empty";
++        }
++        else {
++            const glm::mat4 recordView = glm::mat4(state.recordView.getLEMatrix());
++            const glm::mat4 liveView = glm::mat4(live.getLEMatrix());
++            const glm::mat4 correction = recordView * glm::inverse(liveView);
 +
-+        for (uint32_t i = 0; i < shadowCount && rowCount + 4 <= kMaxStagedRows; i++) {
-+            const uint32_t entryAddress = shadowMatsAddress + i * kShadowEntryBytes;
-+            const uint32_t row0 = ReadGuestU32(entryAddress);
-+            const uint32_t row1 = ReadGuestU32(entryAddress + 4);
-+            if (row0 == 0 || row1 <= row0) continue;
-+            if (!haveSlot || row0 < slotBase) continue;
-+            const uint32_t stride = row1 - row0;
-+            const uint32_t offset = row0 - slotBase;
-+            if (stride < 16 || offset % stride != 0 || offset / stride >= 16) continue;
++            for (uint32_t i = 0; i < shadowCount && rowCount + 4 <= kMaxStagedRows; i++) {
++                const uint32_t entryAddress = shadowMatsAddress + i * kShadowEntryBytes;
++                const uint32_t row0 = ReadGuestU32(entryAddress);
++                const uint32_t row1 = ReadGuestU32(entryAddress + 4);
++                if (row0 == 0 || row1 <= row0) continue;
++                if (row0 < slotBase) continue;
++                const uint32_t stride = row1 - row0;
++                const uint32_t offset = row0 - slotBase;
++                if (offset % stride != 0 || offset / stride >= 16) continue;
 +
-+            float matrix[16];
-+            for (uint32_t k = 0; k < 16; k++) {
-+                matrix[k] = ReadGuestFloat(entryAddress + 16 + k * 4);
-+            }
-+            const glm::mat4 retimed = glm::transpose(glm::make_mat4(matrix)) * correction;
-+            const glm::mat4 transposed = glm::transpose(retimed);
-+            const float* words = glm::value_ptr(transposed);
-+            for (uint32_t row = 0; row < 4; row++) {
-+                StagedRow& out = rows[rowCount++];
-+                out.dst = ReadGuestU32(entryAddress + row * 4);
-+                for (uint32_t column = 0; column < 4; column++) {
-+                    out.words[column] = words[row * 4 + column];
++                // the entry's own four row addresses are guest data too: a row that is not fully in the game's range
++                // is skipped as a whole matrix instead of being staged for an unchecked write
++                uint32_t destinations[4];
++                bool destinationsOk = true;
++                for (uint32_t row = 0; row < 4; row++) {
++                    destinations[row] = ReadGuestU32(entryAddress + row * 4);
++                    if (!IsGuestRange(destinations[row], 16)) {
++                        destinationsOk = false;
++                        break;
++                    }
++                }
++                if (!destinationsOk) continue;
++
++                float matrix[16];
++                for (uint32_t k = 0; k < 16; k++) {
++                    matrix[k] = ReadGuestFloat(entryAddress + 16 + k * 4);
++                }
++                const glm::mat4 retimed = glm::transpose(glm::make_mat4(matrix)) * correction;
++                const glm::mat4 transposed = glm::transpose(retimed);
++                const float* words = glm::value_ptr(transposed);
++                for (uint32_t row = 0; row < 4; row++) {
++                    StagedRow& out = rows[rowCount++];
++                    out.dst = destinations[row];
++                    for (uint32_t column = 0; column < 4; column++) {
++                        out.words[column] = words[row * 4 + column];
++                        if (!changed && ReadGuestFloatLE(out.dst.getLE() + column * 4) != out.words[column].getLE()) {
++                            changed = true;
++                        }
++                    }
 +                }
 +            }
 +        }
 +    }
 +
-+    if (fromBackdrop && rowCount > 0) {
++    if (reason == nullptr && rowCount > 0) {
 +        Guest::Set(tableAddress, rowCount);
 +        Guest::Write(tableAddress + sizeof(uint32_t), rows);
++        s_backdropShadowRetimed.fetch_add(1, std::memory_order_relaxed);
++        s_backdropShadowRows.fetch_add(rowCount, std::memory_order_relaxed);
++        if (changed) {
++            s_backdropShadowChanged.fetch_add(1, std::memory_order_relaxed);
++        }
 +        if (!s_backdropShadowRowsLogged.exchange(true, std::memory_order_relaxed)) {
-+            Log::print<INFO>("[bgcam] backdrop shadow rows: {} rows in block {} retimed to the replay view", rowCount, (state.blockEntry - state.shaderCtxField4) / 48);
++            Log::print<INFO>("[bgcam] backdrop shadow rows: {} rows in block {} retimed to the replay view (slot 17 at {:08X})",
++                rowCount, blockIndex, slotBase);
 +        }
 +        hCPU->gpr[3] = tableAddress;
 +        return;
 +    }
-+    if (fromBackdrop && !s_backdropShadowRowsLogged.exchange(true, std::memory_order_relaxed)) {
-+        Log::print<INFO>("[bgcam] backdrop shadow rows: none found in block {}'s slot 17: the background keeps the game's recorded rows",
-+            (state.blockEntry - state.shaderCtxField4) / 48);
++    if (reason == nullptr) {
++        reason = "no captured entry lies in its rows";
++    }
++    if (!s_backdropShadowNoneLogged.exchange(true, std::memory_order_relaxed)) {
++        Log::print<INFO>("[bgcam] backdrop shadow rows: none found in block {}'s slot 17 ({}): the background keeps the game's recorded rows",
++            blockIndex, reason);
 +    }
 +    hCPU->gpr[3] = 0;
 +}
@@ -289,7 +406,7 @@ index 7e21922..c6fb1d1 100644
  // the replay's per-view recalc, redirected to the background pass's block: the host finds the block whose slot 0 is
  // the background camera's view (a view this hook wrote is proof enough, because it only ever writes the block it
  // found), swaps the eye's shared matrices for the background view and that eye's projection, and recalcBackgroundGpuView
-@@ -1456,6 +1579,8 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
+@@ -1456,6 +1669,8 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
              s_backgroundGpuViewState.mainFovy = mainFovy;
              s_backgroundGpuViewState.mainAspect = mainAspect;
              s_backgroundGpuViewState.mainStuff5 = mainStuff5;
@@ -298,7 +415,7 @@ index 7e21922..c6fb1d1 100644
  
              // the shared view is what both eyes see unless Eye Separation moved them apart. Latest uses the view
              // rebuilt from the scene's own latch above; Game camera uses the one the record wrote, one latch older.
-@@ -1771,6 +1896,7 @@ void StereoView::RegisterHooks() {
+@@ -1771,6 +1986,7 @@ void StereoView::RegisterHooks() {
      CemuHost::RegisterHook("hook_ModifyProjectionUsingCamera", &hook_ModifyProjectionUsingCamera);
      CemuHost::RegisterHook("hook_ProbeBackgroundShadowContext", &hook_ProbeBackgroundShadowContext);
      CemuHost::RegisterHook("hook_PrepareBackgroundGpuView", &hook_PrepareBackgroundGpuView);
