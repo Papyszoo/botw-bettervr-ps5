@@ -56,10 +56,11 @@ default (`mod_settings.h:703`; `mod_settings.cpp:18,30`; `imgui_menus.cpp:1701`;
 
 **The frame-wide environment and cloud-shadow frames are unchanged.** The environment inverse view
 (`recalcEnvViewUniforms`) and the baked cloud-shadow yaw frame are written from one frame-wide buffer before the
-display list, and one display list carries both the background draw and the interior draws; the pack has no hook
-between them to put a background-view value in and restore the main-eye one. The console summary counts one prepare
-per frame (`logs-r14`, 300 per five seconds), so this is one list per frame, not a separate background list. The new
-`shadowRows` field says whether the visible motion is block 22's slot 17 before those frames are changed.
+display list; the 2026-11-28 entry records the background draw as the first draw into the same buffer as the
+interior, and the pack's replay wrapper runs once per frame (300 prepares per five seconds in `logs-r14`). There is
+no hook between the background draw and the interior draws to put a background-view value in and restore the
+main-eye one, so this build leaves both on the main eye like v0.8.0. The new `shadowRows` field says whether the
+visible motion is block 22's slot 17 before those frames are changed.
 
 **Test request 93 (Divine Beast backdrop shadows, 13.60 console).** Install the `BotW-VR-v...zip` from the green
 "BetterVR build" run on this head; VR on, first person, every backdrop row at its default (Head pose Latest,
