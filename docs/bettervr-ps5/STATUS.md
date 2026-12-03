@@ -68,7 +68,7 @@ both draws share. Step 3 is the check that only the background pass changed. The
 matrices' values, only that the row is on, so the picture decides.
 
 **Checks.** The patch check applies all 55 patches from the 1.0.2 pin with `git am` in a clean worktree, and the
-resulting tree is `4369ac4`. `tools/tests/test-bettervr-triggers.sh`,
+resulting tree is `2965340`. `tools/tests/test-bettervr-triggers.sh`,
 `tools/tests/test-bettervr-nids.py` and `python3 -B tools/lang.py check` pass. No host test compiles BetterVR, so
 the "BetterVR build" run is the compile check. Built, untested on console.
 
