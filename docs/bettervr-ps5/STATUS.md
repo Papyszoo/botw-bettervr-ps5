@@ -14,7 +14,7 @@ the console keyboard is 77, the tutorial shrine 78 and the cutscene height 79.
   buffer. 8.0.1's TLS changes are not taken (`HAVE_TLS` is off), and the pin stays master-based because
   8.0.1 is a release branch without the two ZDR bounds commits.
 - **libsmb2.** The 6.3 branch's six security fixes were checked against the pinned master (406 commits
-  past 6.2): four are already in it, the DCE/RPC one is not part of the trimmed copy, and the two missing
+  past 6.2): three are already in it, the DCE/RPC one is not part of the trimmed copy, and the two missing
   ones are in: a QUERY_INFO success with no output buffer makes `stat`/`fstat`/`statvfs` fail with EIO
   (`753e218`), and the NTLM encoder no longer copies from a NULL buffer (`5199123`).
 - **libzip 1.12.1.** Pinned in `tools/deps.json` (SHA-256 `c4006202…`), built by `tools/build-deps.sh`;
@@ -45,8 +45,8 @@ from `6db0f53a` with `git am` in clean worktrees; the Mesa patch check applies t
 (0006, 0008, 0009) and the experiment set (0001-0006) to `75238ae4` in a temporary index.
 `python3 -B tools/lang.py check` passes, and the
 changed libnfs and libsmb2 files compile with clang 18 against their `ps5/config.h`. The Tests
-workflow's netfs and archive tests are the host run for the libraries; the BetterVR build is the
-compile check. Built, untested on console.
+workflow's netfs and archive tests run the port's share and archive code on the host (with the host's
+libzip), not these PS5 copies; the BetterVR build is their compile check. Built, untested on console.
 
 **Test request 95 (dependencies, 13.60 console).** Install the `BotW-VR-v...zip` from the green
 "BetterVR build" run on this head.
