@@ -32,9 +32,10 @@ saves the frame's captured count before it empties the global and now passes tha
 (`patch_RND_StereoReplay.asm`, the `lwz r4, 0x20(r1)` at the hook call), so the retime runs on the frame's list.
 Only block 22's rows are written; the interior's, the environment block's and the shadow pre-pass's rows are
 untouched, so no other draw changes. The rows are staged in the tail of the captured-entry array (`s_shadowMats`'s
-last five entries, which a list this size never reaches) and `emit_backdropShadowRows` (`patch_RND_StereoReplay.asm`)
-writes them with the same ordered little-endian packets `gpuWriteWordsLE` builds, after the main recalc's write so
-the background block's rows are this frame's. The right eye's emit runs inside the existing `gpuWriteSetRightView`
+last five entries, which the count guard keeps free; a list above 19 is skipped with that reason) and
+`emit_backdropShadowRows` (`patch_RND_StereoReplay.asm`) writes them with the same ordered little-endian packets
+`gpuWriteWordsLE` builds, after the main recalc's write so the background block's rows are this frame's. The right
+eye's emit runs inside the existing `gpuWriteSetRightView`
 bracket, so the slot keeps per-eye variants as slots 0-7 do. The captured row addresses are range-checked as a
 whole matrix, and an empty eye view is skipped, before anything is staged. No draw, pass, readback, allocation or
 lock is added; outside a Beast the hooks are the same atomic load as before, and with the row's Main view the hook
@@ -44,15 +45,19 @@ returns before reading anything.
 `shadowRows R/P blocks, N rows, C changed`: `P` is the backdrop blocks the hook saw in the window, `R` the blocks
 whose slot 17 was in the captured list and retimed, `N` their rows, and `C` the retimed blocks whose words differ
 from the words the block held before the emit. `R > 0` is the proof that the game wrote the slot the background
-draw binds; `R = 0` with `P > 0` is the proof that it did not. One line per entry says
+draw binds. `R = 0` with `P > 0` proves that it did not only when the entry's none-found line names
+`no captured entry lies in its rows`; a guard reason (the list above the staging area, a missing slot 17, an empty
+list or view, the staging area or shared block outside the codecave) means the field did not measure the write side.
+An entry logs at most one line of each kind (a `none found` line does not suppress a later retimed line):
 `[bgcam] backdrop shadow rows: 16 rows in block 22 retimed to the replay view (slot 17 at XXXXXXXX)`, or
-`none found in block 22's slot 17 (<reason>): the background keeps the game's recorded rows`.
+`none found in block 22's slot 17 (<reason>): the background keeps the rows it had before this retime`.
 
 **The row.** System, Advanced, "Divine Beast Backdrop (Debug)" gains "Backdrop shadows" with Backdrop view (the
-default, this fix) and Main view (the previous build, the game's recorded rows). It has its own reset, is part of
+default, this fix) and Main view (the previous build's main-camera path: captured rows retimed to the main camera,
+the rest as the game recorded them). It has its own reset, is part of
 Reset All Backdrop Values, is saved as `DivineBeastBackdropShadowFrame`, counts in `IsBackdropDebugDefault`, and the
 five-second summary's `debug:` suffix prints `shadows backdrop` or `shadows main` when a backdrop row is off its
-default (`mod_settings.h:703`; `mod_settings.cpp:18,30`; `imgui_menus.cpp:1701`; `stereo_view.cpp:1217`).
+default (`mod_settings.h:704`; `mod_settings.cpp:18,30`; `imgui_menus.cpp:1701`; `stereo_view.cpp:1217`).
 
 **The frame-wide environment and cloud-shadow frames are unchanged.** The environment inverse view
 (`recalcEnvViewUniforms`) and the baked cloud-shadow yaw frame are written from one frame-wide buffer before the
@@ -79,19 +84,21 @@ Backdrop shadows Backdrop view).
 5. **Send.** The build, what each step did, and from `/data/ps5cemu/logs/boot.log`
    `LC_ALL=C grep -a "\[bgcam\]" boot.log`: two or three `summary` lines from the turns with their `shadowRows`
    field; the entry's `backdrop shadow rows:` line; and any line that differs from the previous session. At all
-   defaults there is no `debug:` suffix (the summary prints as before); the suffix appears when a backdrop row is off
-   its default, e.g. `shadows main` while step 2 has the toggle on Main view. `shadowRows` is the proof at defaults.
+   defaults there is no `debug:` suffix (the summary keeps its earlier fields and now ends with `shadowRows`); the
+   suffix appears when a backdrop row is off its default, e.g. `shadows main` while step 2 has the toggle on Main
+   view. `shadowRows` is the proof at defaults.
 
 **What it decides.** Step 1 is the fix: shadows that stay attached to the mountains while the head moves. Step 2 is
 the A/B: if Backdrop view and Main view look the same, the visible shadows are not the background block's slot 17.
 Step 3 is the check that only the background pass changed. The log's `shadowRows R/P` decides the premise: `R/P`
-non-zero means the captured list contains the block's slot-17 rows and the retime is live; `0/P` means it does not,
-and the picture's motion comes from another shadow carrier. If the field is full and the shadows still move, the
-frame-wide environment inverse view and baked cloud-shadow yaw frame are the next place to look; this build leaves
-them on the main eye like v0.8.0.
+non-zero means the captured list contains the block's slot-17 rows and the retime is live; `0/P` means it does not
+only when the entry's none-found line names `no captured entry lies in its rows`, and the picture's motion comes from
+another shadow carrier. A guard reason in that line means the field did not measure the write side. If the field is
+full and the shadows still move, the frame-wide environment inverse view and baked cloud-shadow yaw frame are the
+next place to look; this build leaves them on the main eye like v0.8.0.
 
 **Checks.** The patch check applies all 55 patches from the 1.0.2 pin with `git am` in a clean worktree, and the
-resulting tree is `1d69eb4`. `tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
+resulting tree is `9fffa03`. `tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
 `python3 -B tools/lang.py check` pass. No host test compiles BetterVR, so the "BetterVR build" run is the compile
 check. Built, untested on console.
 

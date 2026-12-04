@@ -30,23 +30,28 @@ variants as the block's camera slots do.
 
 The five-second summary reports shadowRows retimed/prepared blocks, rows and
 changed blocks. A retimed block is the proof that the game wrote the slot the
-background draw binds; a zero numerator with a non-zero denominator is the
-proof that it did not. The entry's line names the slot-17 address, or the
-reason no rows were taken. The captured row addresses are range-checked as a
-whole matrix, and an empty eye view is skipped, before anything is staged.
+background draw binds. A zero numerator with a non-zero denominator proves
+that it did not only when the entry's none-found line names the reason no
+captured entry lies in its rows; a guard reason (the list above the staging
+area, a missing slot 17, an empty list or view, a block outside the codecave)
+means the field did not measure the write side. The entry's lines name the
+slot-17 address, or the reason no rows were taken, one of each kind at most.
+The captured row addresses are range-checked as a whole matrix, and an empty
+eye view is skipped, before anything is staged.
 
 The debug menu's Divine Beast Backdrop section gains Backdrop shadows with
-Backdrop view (the fix) and Main view (the game's recorded rows, the previous
-build), with its own reset, part of Reset All Backdrop Values, saved, and in
-the five-second summary's debug suffix. No draw, pass, readback, allocation or
+Backdrop view (the fix) and Main view (the previous build's main-camera path:
+captured rows retimed to the main camera, the rest as the game recorded them),
+with its own reset, part of Reset All Backdrop Values, saved, and in the
+five-second summary's debug suffix. No draw, pass, readback, allocation or
 lock is added.
 ---
  .../patch_RND_StereoReplay.asm                |  44 +++-
  src/game/botw/camera/stereo_view.cpp          | 222 +++++++++++++++++-
  src/rendering/imgui_menus.cpp                 |   3 +
  src/utils/mod_settings.cpp                    |   2 +
- src/utils/mod_settings.h                      |   3 +
- 5 files changed, 270 insertions(+), 4 deletions(-)
+ src/utils/mod_settings.h                      |   4 +
+ 5 files changed, 271 insertions(+), 4 deletions(-)
 
 diff --git a/resources/BreathOfTheWild_BetterVR/patch_RND_StereoReplay.asm b/resources/BreathOfTheWild_BetterVR/patch_RND_StereoReplay.asm
 index 00c6e24..3e97fc3 100644
@@ -118,7 +123,7 @@ index 00c6e24..3e97fc3 100644
  stw r6, 0x208(r31)
  lis r3, _ab8a815a3d735ad3_ZL16s_shadowMatCount@ha
 diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
-index 7e21922..0b889b5 100644
+index 7e21922..8f74e34 100644
 --- a/src/game/botw/camera/stereo_view.cpp
 +++ b/src/game/botw/camera/stereo_view.cpp
 @@ -130,6 +130,18 @@ static std::atomic<float> s_backgroundPoseLagFramesMax{ 0.0f };
@@ -132,7 +137,7 @@ index 7e21922..0b889b5 100644
 +// the five-second line's shadow-row window: how many backdrop blocks the hook saw, how many had block 22's slot-17
 +// rows in the captured list and were retimed, how many rows and how many of those writes changed a word the block
 +// held. A retimed block is the proof that the game wrote the slot the background draw reads this frame; a zero
-+// numerator with a non-zero denominator is the proof that it did not.
++// numerator proves it did not only when the entry's reason is "no captured entry lies in its rows".
 +static std::atomic<uint32_t> s_backdropShadowPrepared{ 0 };
 +static std::atomic<uint32_t> s_backdropShadowRetimed{ 0 };
 +static std::atomic<uint32_t> s_backdropShadowRows{ 0 };
@@ -291,7 +296,7 @@ index 7e21922..0b889b5 100644
 +    }
 +    if (reason != nullptr) {
 +        if (!s_backdropShadowNoneLogged.exchange(true, std::memory_order_relaxed)) {
-+            Log::print<INFO>("[bgcam] backdrop shadow rows: none found in block {}'s slot 17 ({}): the background keeps the game's recorded rows",
++            Log::print<INFO>("[bgcam] backdrop shadow rows: none found in block {}'s slot 17 ({}): the background keeps the rows it had before this retime",
 +                blockIndex, reason);
 +        }
 +        hCPU->gpr[3] = 0;
@@ -397,7 +402,7 @@ index 7e21922..0b889b5 100644
 +        reason = "no captured entry lies in its rows";
 +    }
 +    if (!s_backdropShadowNoneLogged.exchange(true, std::memory_order_relaxed)) {
-+        Log::print<INFO>("[bgcam] backdrop shadow rows: none found in block {}'s slot 17 ({}): the background keeps the game's recorded rows",
++        Log::print<INFO>("[bgcam] backdrop shadow rows: none found in block {}'s slot 17 ({}): the background keeps the rows it had before this retime",
 +            blockIndex, reason);
 +    }
 +    hCPU->gpr[3] = 0;
@@ -424,14 +429,14 @@ index 7e21922..0b889b5 100644
      CemuHost::RegisterHook("hook_GetRenderProjection", &hook_GetRenderProjection);
      CemuHost::RegisterHook("hook_CheckIfCameraCanSeePos", &hook_CheckIfCameraCanSeePos);
 diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
-index 501715f..719e7e6 100644
+index 501715f..106302e 100644
 --- a/src/rendering/imgui_menus.cpp
 +++ b/src/rendering/imgui_menus.cpp
 @@ -1698,6 +1698,9 @@ void RND_Renderer::ImGuiOverlay::DrawSystemPage(bool* changed) {
              DrawSetting(nullptr, "Head pose", "Latest rebuilds the backdrop's view from the scene's own latch at replay; Game camera keeps the pose the game's background camera carried, one update old.", [&]() {
                  DrawDebugChoice("BackdropHeadPose", settings.backdropLatestHeadPose, "Latest", "Game camera", changed);
              });
-+            DrawSetting(nullptr, "Backdrop shadows", "Backdrop view retimes the background block's shadow rows to the view the backdrop is drawn with, so the mountains' shadows stay on them; Main view keeps the game's recorded rows, the build before this row.", [&]() {
++            DrawSetting(nullptr, "Backdrop shadows", "Backdrop view retimes the background block's shadow rows to the view the backdrop is drawn with, so the mountains' shadows stay on them; Main view keeps the previous build's main-camera path: captured rows are retimed to the main camera, the rest stay as the game recorded them.", [&]() {
 +                DrawDebugChoice("BackdropShadowFrame", settings.backdropShadowFrame, "Backdrop view", "Main view", changed);
 +            });
              DrawSetting(nullptr, "Depth Push", "0 is off; 1 puts the backdrop's depth at the far plane.", [&]() {
@@ -458,15 +463,16 @@ index 2816177..bf596bd 100644
      backdropNearOverride.Reset();
      backdropPitchFollow.Reset();
 diff --git a/src/utils/mod_settings.h b/src/utils/mod_settings.h
-index 87dcbfa..544032a 100644
+index 87dcbfa..6c8f740 100644
 --- a/src/utils/mod_settings.h
 +++ b/src/utils/mod_settings.h
-@@ -698,6 +698,9 @@ struct ModSettings {
+@@ -698,6 +698,10 @@ struct ModSettings {
      // latest: the view is rebuilt at replay from the scene's own XR latch (the fix); game camera: the pose the game's
      // own background camera carries, one game update old (the previous build)
      BoolSetting backdropLatestHeadPose{ "DivineBeastBackdropLatestHeadPose", true };
 +    // backdrop: the background block's shadow rows are retimed to the view the backdrop is drawn with, so the
-+    // mountains' shadows stay on them (the fix); main view: the game's recorded rows, the build before this row (v0.8.0)
++    // mountains' shadows stay on them (the fix); main view: the previous build's main-camera path (captured rows
++    // retimed to the main camera, the rest as the game recorded them), v0.8.0
 +    BoolSetting backdropShadowFrame{ "DivineBeastBackdropShadowFrame", true };
      FloatSetting backdropDepthPush{ "DivineBeastBackdropDepthPush", 0.0f, 0.0f, 1.0f };
      FloatSetting backdropNearOverride{ "DivineBeastBackdropNearOverride", 0.10f, 0.0f, 5.0f };
