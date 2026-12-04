@@ -1,0 +1,174 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Thu, 3 Dec 2026 23:44:26 +0100
+Subject: [PATCH] PS5: a diagnostic records the game's Font and Layout opens
+ and the decoded keys of its UI textures, with marks from the in-game menu;
+ built, untested on console
+
+---
+ src/Cafe/CMakeLists.txt                       |  2 +
+ src/Cafe/Filesystem/fsc.cpp                   |  9 ++++
+ src/Cafe/HW/Latte/Core/LatteTextureLegacy.cpp |  8 ++++
+ src/Cafe/HW/Latte/Core/LatteTextureLoader.cpp | 42 +++++++++++++++++++
+ .../Renderer/Vulkan/VulkanRendererCore.cpp    | 12 ++++++
+ 5 files changed, 73 insertions(+)
+
+diff --git a/src/Cafe/CMakeLists.txt b/src/Cafe/CMakeLists.txt
+index 6988386b..9e2e4630 100644
+--- a/src/Cafe/CMakeLists.txt
++++ b/src/Cafe/CMakeLists.txt
+@@ -567,6 +567,8 @@ if(CEMU_PS5)
+ 		"${CEMU_PS5_PORT_DIR}/cemu/VulkanPS5.cpp"
+ 		"${CEMU_PS5_PORT_DIR}/cemu/FrameGenPS5.cpp"
+ 		"${CEMU_PS5_PORT_DIR}/cemu/FrameGenPS5.h"
++		"${CEMU_PS5_PORT_DIR}/cemu/PromptDiag.cpp"
++		"${CEMU_PS5_PORT_DIR}/cemu/PromptDiag.h"
+ 	)
+ 	target_include_directories(CemuCafe PUBLIC "${CEMU_PS5_PORT_DIR}/cemu")
+ 	# frame generation (#66): Mihawk-99's PS5_MihawkGen, its compute shaders compiled into it, calling
+diff --git a/src/Cafe/Filesystem/fsc.cpp b/src/Cafe/Filesystem/fsc.cpp
+index 031f2fb2..6a92d631 100644
+--- a/src/Cafe/Filesystem/fsc.cpp
++++ b/src/Cafe/Filesystem/fsc.cpp
+@@ -1,6 +1,10 @@
+ #include "Cafe/Filesystem/fsc.h"
+ #include "Cafe/Filesystem/FST/fstUtil.h"
+ 
++#if defined(CEMU_PS5)
++#include "PromptDiag.h" // ps5cemu/port/cemu: the button-prompt texture diagnostic (patches/cemu 0090)
++#endif
++
+ struct FSCMountPathNode
+ {
+ 	std::string path;
+@@ -404,6 +408,11 @@ FSCVirtualFile* fsc_open(const char* path, FSC_ACCESS_FLAG accessFlags, sint32*
+ 					// return first found file
+ 					cemu_assert_debug(HAS_FLAG(accessFlags, FSC_ACCESS_FLAG::OPEN_FILE));
+ 					fscVirtualFile->m_isAppend = HAS_FLAG(accessFlags, FSC_ACCESS_FLAG::IS_APPEND);
++#if defined(CEMU_PS5)
++					// the button-prompt diagnostic: the Font/ and Layout/ files the game opens, once each
++					if (ps5promptdiag::Enabled())
++						ps5promptdiag::FileOpened(path, fscVirtualFile->fscQueryValueU64(FSC_QUERY_SIZE));
++#endif
+ 					fscLeave();
+ 					return fscVirtualFile;
+ 				}				
+diff --git a/src/Cafe/HW/Latte/Core/LatteTextureLegacy.cpp b/src/Cafe/HW/Latte/Core/LatteTextureLegacy.cpp
+index d744a02e..d9ce5ff0 100644
+--- a/src/Cafe/HW/Latte/Core/LatteTextureLegacy.cpp
++++ b/src/Cafe/HW/Latte/Core/LatteTextureLegacy.cpp
+@@ -13,6 +13,7 @@
+ #if defined(CEMU_PS5)
+ #include <atomic>
+ #include "PS5TexUnitMemo.h" // ps5cemu/port/cemu: the texture-unit memo's key and invalidation
++#include "PromptDiag.h" // ps5cemu/port/cemu: the button-prompt texture diagnostic (patches/cemu 0090)
+ 
+ // The runtime's 5 s [draws] line (port/bettervr/xr/runtime.cpp): the texture units a sequence's setup
+ // answered from the memo below instead of the view lookup cache. Cemu's GPU thread adds and the runtime
+@@ -347,6 +348,13 @@ void LatteTexture_updateTexturesForStage(LatteDecompilerShader* shaderContext, u
+ 			LatteTexture_ReloadData(textureView->baseTexture);
+ 		}
+ 		LatteTexture* baseTexture = textureView->baseTexture;
++#if defined(CEMU_PS5)
++		// the button-prompt diagnostic: this sequence samples the texture; the mark lists it if it
++		// was uploaded as a UI-sized 2D texture, with the depth-off hint BeginDraw set
++		if (ps5promptdiag::Enabled())
++			ps5promptdiag::TextureSampled(baseTexture->physAddress, (uint32_t)baseTexture->width,
++				(uint32_t)baseTexture->height, (uint32_t)baseTexture->format);
++#endif
+ 		if (baseTexture->reloadFromDynamicTextures)
+ 		{
+ 			LatteTexture_UpdateCacheFromDynamicTextures(baseTexture);
+diff --git a/src/Cafe/HW/Latte/Core/LatteTextureLoader.cpp b/src/Cafe/HW/Latte/Core/LatteTextureLoader.cpp
+index 7fcd2355..a47ff3df 100644
+--- a/src/Cafe/HW/Latte/Core/LatteTextureLoader.cpp
++++ b/src/Cafe/HW/Latte/Core/LatteTextureLoader.cpp
+@@ -3,8 +3,41 @@
+ #include "config/ActiveSettings.h"
+ #include "Cafe/CafeSystem.h"
+ 
++#if defined(CEMU_PS5)
++#include "PromptDiag.h" // ps5cemu/port/cemu: the button-prompt texture diagnostic (patches/cemu 0090)
++#endif
++
+ //#define BENCHMARK_TEXTURE_DECODING		// if defined, time it takes to decode textures will be measured and logged to log.txt
+ 
++#if defined(CEMU_PS5)
++namespace
++{
++	// A texture the game can draw a prompt from: 2D, colour, small, and one mip unless it is a known
++	// font-sheet or guide-mask shape. Mipmapped world textures and 3D textures are left out; the draw
++	// side then confirms which of these a sequence actually samples.
++	bool PromptDiagTextureCandidate(const LatteTexture* tex)
++	{
++		if (tex->dim != Latte::E_DIM::DIM_2D || tex->isDepth || tex->width < 8 || tex->height < 8)
++			return false;
++		if (tex->width > 2048 || tex->height > 2048)
++			return false;
++		if (tex->overwriteInfo.hasFormatOverwrite || tex->overwriteInfo.hasResolutionOverwrite)
++			return false;
++		if (tex->mipLevels == 1)
++			return true;
++		// the Wii U sheets in the research are 128x1024 (and 256x1024 for the later font); the guide
++		// masks are 48x48. If a build gives them mips, their first mip is still the key.
++		return ((tex->width == 128 || tex->width == 256) && tex->height == 1024) ||
++			(tex->width == 48 && tex->height == 48);
++	}
++}
++
++void ps5promptdiag::LogLine(const char* line)
++{
++	cemuLog_log(LogType::Force, "{}", line);
++}
++#endif
++
+ #ifdef BENCHMARK_TEXTURE_DECODING
+ uint64 textureDecodeBenchmark_perFormatSum[0x40] = { 0 }; // duration sum per texture format (hw format) - in microseconds
+ uint64 textureDecodeBenchmark_totalSum = 0;
+@@ -654,6 +687,15 @@ void LatteTextureLoader_UpdateTextureSliceData(LatteTexture* tex, uint32 sliceIn
+ 	cemuLog_log(LogType::Force, "TexDecode {:04}x{:04}x{:04} Fmt {:04x} Dim {} TileMode {:02x} Took {:03}.{:03}ms Sum(format) {:06}ms Sum(total) {:06}ms", textureLoader.width, textureLoader.height, textureLoader.surfaceInfoDepth, (int)tex->format, (int)tex->dim, textureLoader.tileMode, (uint32)(benchmarkResultMicroSeconds / 1000ULL), (uint32)(benchmarkResultMicroSeconds % 1000ULL), (uint32)(textureDecodeBenchmark_perFormatSum[tex->gx2Format & 0x3F] / 1000ULL), (uint32)(textureDecodeBenchmark_totalSum / 1000ULL));
+ #endif
+ 
++#if defined(CEMU_PS5)
++	// the button-prompt diagnostic: the decoded bytes are the stable key both this capture and the
++	// later substitution use, so the hash is taken here, on the upload, and the draw side only has
++	// to say which of these textures a sequence samples
++	if (ps5promptdiag::Enabled() && mipIndex == 0 && sliceIndex == 0 && imageSize > 0 && PromptDiagTextureCandidate(tex))
++		ps5promptdiag::TextureUploaded(tex->physAddress, (uint32_t)tex->width, (uint32_t)tex->height,
++			(uint32_t)tex->format, ps5promptdiag::Fnv1a64(pixelData, imageSize));
++#endif
++
+ 	// convert texture to RGBA when dumping is enabled
+ 	if (textureLoader.dump)
+ 	{
+diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererCore.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererCore.cpp
+index d2435350..08b112f2 100644
+--- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererCore.cpp
++++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererCore.cpp
+@@ -19,6 +19,7 @@
+ extern bool hasValidFramebufferAttached;
+ 
+ #if defined(CEMU_PS5)
++#include "PromptDiag.h" // ps5cemu/port/cemu: the button-prompt texture diagnostic (patches/cemu 0090)
+ // The runtime's 5 s [draws] line (port/bettervr/xr/runtime.cpp): how many draws each frame took
+ // through multiview or the right-eye replay, and the GPU thread's time in the stereo pass and the
+ // replay. Atomics: the runtime takes the counters (on Cemu's GPU thread, in xrEndFrame) while
+@@ -1506,7 +1507,18 @@ void VulkanRenderer::draw_beginSequence()
+ 			m_state.drawSequenceSkip = true;
+ 			return; // no render target
+ 		}
++#if defined(CEMU_PS5)
++		// the button-prompt diagnostic: a sequence without a depth test (or without a depth attachment)
++		// is the UI/HUD hint its sampled texture keys carry into the mark
++		const bool promptDiag = ps5promptdiag::Enabled();
++		if (promptDiag)
++			ps5promptdiag::BeginDraw(!LatteGPUState.contextNew.DB_DEPTH_CONTROL.get_Z_ENABLE() || LatteMRT::GetDepthAttachment() == nullptr);
++		LatteTexture_updateTextures();
++		if (promptDiag)
++			ps5promptdiag::EndDraw();
++#else
+ 		LatteTexture_updateTextures();
++#endif
+ 		if (!LatteGPUState.repeatTextureInitialization)
+ 			break;
+ 	}

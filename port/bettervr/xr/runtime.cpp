@@ -4071,6 +4071,17 @@ extern "C" uint32_t BetterVR_PS5_RecenterGeneration()
 	return s.recenterGeneration.load(std::memory_order_acquire);
 }
 
+// BetterVR's menu (patches/bettervr): whether one Sense controller is connected, 0 the left and 1 the right.
+// A hand's actions are read only while it is connected (ActionValue), so the footer names each hand's
+// buttons only then.
+extern "C" bool BetterVR_PS5_SenseHandConnected(int hand)
+{
+	if (hand < 0 || hand >= 2)
+		return false;
+	std::lock_guard lock(s.lock);
+	return s.hands[hand].connected;
+}
+
 // BetterVR's menu (patches/bettervr): whether either Sense controller is connected. Its actions read any connected
 // hand, pose or not, so the pad's sticks may only join the menu when no hand is connected.
 extern "C" bool BetterVR_PS5_SenseConnected()

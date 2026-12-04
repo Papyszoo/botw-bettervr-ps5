@@ -24,6 +24,7 @@
 #include "../ps5/pad.h"
 #include "../ps5/privilege.h"
 #include "../ps5/threads.h"
+#include "../cemu/PromptDiag.h"
 #include "ps5platform/exec.h"
 #include "ps5platform/heap.h"
 #include "PS5PadController.h"
@@ -399,6 +400,12 @@ namespace ps5emu
 			IAudioAPI::InitializeStatic();
 			IAudioInputAPI::InitializeStatic();
 			CafeSystem::Initialize();
+			// the button-prompt diagnostic (patches/cemu 0090): bettervr.json's promptDiag, off when
+			// the key is absent and on for any non-zero number (or true). Its [promptdiag] finding
+			// lines go to Cemu's log.txt; this line says whether the game started with it on.
+			const bool promptDiag = BetterVR_PS5_Setting("promptDiag", 0.0f) != 0.0f;
+			ps5promptdiag::SetEnabled(promptDiag);
+			ps5log::Line("[promptdiag] {} (bettervr.json's promptDiag)", promptDiag ? "on" : "off");
 			LatteOverlay_init();
 			if (!InitializeGlobalVulkan())
 			{

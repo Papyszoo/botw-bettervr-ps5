@@ -6,6 +6,41 @@ tested.
 Test request 77 (v0.8 haptics) is withdrawn with the haptics work; the requests after it move up one, so
 the console keyboard is 77, the tutorial shrine 78 and the cutscene height 79.
 
+## 2026-12-04: the menu footer follows a custom button mapping and only the Sense hands that are there; built, untested on console
+
+The footer's DualSense marks followed the launcher's A and B preset (A on Circle or A on Cross) and fixed L1/R1,
+so a custom Buttons mapping, L on Square for instance, left it saying L1 while Square paged. It also asked only
+whether either Sense controller was connected, so with one Sense it drew the missing hand's Cross, Circle and R2
+while the DualSense's buttons did those. The footer now reads the same mapping Cemu's input path reads, the
+launcher's Settings > Controls > Buttons through `app/controllers.cpp`'s `ListMappings`, for A, B, L and R, and
+each Sense hand's own connected state (`port/bettervr/xr/runtime.cpp`): a connected hand's marks, the DualSense's
+mapped button for the rest. Navigate is the left hand's stick when that hand is connected; with only the right
+hand, the pad's sticks are not joined, so it is the pad's D-pad, which moves the cursor. The marks are the Kenney
+font's; an input it has no mark for keeps its name. No setting is added.
+
+**Test request 98 (menu footer with a custom mapping and one Sense, 13.60 console; new in this build).** Install
+the `BotW-VR-v...zip` from the green "BetterVR build" run on this head. Start Breath of the Wild in VR with the
+DualSense as player 1.
+
+1. **A custom mapping, no Sense.** In the launcher's Settings > Controls > Buttons, set L to Square (and, if you
+   like, A to Triangle). Turn both Sense controllers off, start the game and open BetterVR's menu: the footer
+   should show Square for Previous Page (Triangle for Select), not L1 (or Circle).
+2. **One Sense.** With the left Sense on and the right one off, open the menu: Navigate should be the left
+   hand's stick, Previous Page the left hand's L2, and Select, Exit and Next Page the DualSense's mapped A, B and
+   R (Circle, Cross and R1 by default), not the right hand's Cross, Circle and R2. With the right Sense on and
+   the left one off, Navigate should be the pad's D-pad (the pad's sticks do not move the cursor while a Sense
+   is connected) and Previous Page the DualSense's L.
+3. **Both, and neither.** With both Sense controllers on, the footer should read as test request 94 step 1; with
+   neither, the DualSense's mapped A, B, L and R.
+
+**What it decides.** Steps 1-3 say whether the footer names the button that acts after a custom mapping and with a
+missing hand. A wrong mark is a mapping or glyph problem; say which footer item and which button acted.
+
+**Checks.** The patch check applies all 58 patches from the 1.0.2 pin with `git am` in a clean worktree;
+`tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py`,
+`bash tools/tests/test-prompt-diag.sh` and `python3 -B tools/lang.py check` pass. No host test compiles BetterVR,
+so the "BetterVR build" run is the compile check. Built, untested on console.
+
 ## 2026-12-04: the Divine Beast backdrop's shadow rows are retimed and the five-second line reports them; built, untested on console
 
 Tested on firmware 13.60: the outside mountains hold perfectly still in normal play and during events, but their
@@ -101,6 +136,125 @@ next place to look; this build leaves them on the main eye like v0.8.0.
 resulting tree is `9fffa03`. `tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
 `python3 -B tools/lang.py check` pass. No host test compiles BetterVR, so the "BetterVR build" run is the compile
 check. Built, untested on console.
+
+## 2026-12-03: a diagnostic records the game's prompt textures and the Font and Layout files it opens; built, untested on console
+
+The game's own button prompts are drawn from textures: the icon font's sheet, the action guide's key masks and
+layout pictures. The research verdict is runtime substitution in the Cemu fork, keyed by the decoded texture's
+hash, size and format; this build is the first capture step, not a visual change. Off by default, it records which
+textures the game samples so the next build can recognise the prompts without guessing.
+
+**Switch.** `"promptDiag": 1` in `/data/botwvr/launcher/bettervr.json`, read once as the game starts; with no key the
+diagnostic is off and every hook is one flag check. The launcher's boot log says
+`[promptdiag] on (bettervr.json's promptDiag)`. While it is on, the Wii U in-game menu has one extra row,
+"Mark prompt visible": each press, up to 32, writes the textures sampled since the previous mark to Cemu's `log.txt`
+in one group, so the owner maps a mark number to the scene.
+
+**What it writes.** Under Font/ and Layout/ (also `.sbfarc`, `.sblarc` and `Bootup.pack`) each opened path and its
+size, once. For each sampled texture small enough to be UI (2D, colour, 2048 wide and high at most, one mip unless
+it is a 128/256x1024 font sheet or a 48x48 mask), a key made of an FNV-1a 64 hash of the decoded upload bytes, its
+width, height, GX2 format and the guest address of the copy the draw sampled. A mark also says whether each key came
+from a depth-test-off draw. The log holds no pixels and no game file: only paths, sizes, formats, addresses and
+hashes. The caps are 128 file lines, 2048 keys, 4096 addresses, 32 marks and 64 keys a mark. The file, key,
+address and mark caps each write one line when reached; a mark with more than 64 live keys writes its own
+`mark N (+K keys not listed)` line, so two such marks write two. The boot log's mark line follows the same
+32-mark cap.
+
+**Patch.** Cemu 0090 adds `port/cemu/PromptDiag.h/.cpp` and six small hooks: the decoded texture upload
+(`LatteTextureLoader.cpp`), the texture unit each draw binds (`LatteTextureLegacy.cpp`), the Font/ and Layout/
+file open (`fsc.cpp`), and the UI/depth hint around the draw's texture setup (`VulkanRendererCore.cpp`). The setting
+is read in `port/app/emulator.cpp`; the mark row and its action are in `port/app/ingame.cpp`.
+
+**Test request 97 (prompt texture capture, 13.60 console; new in this build).** Install the `BotW-VR-v...zip` from
+the green "BetterVR build" run on this head. Before starting Breath of the Wild, add `"promptDiag": 1` to
+`/data/botwvr/launcher/bettervr.json`, keeping the keys already there. Start the game as usual; the boot log should
+have the `[promptdiag] on` line and Cemu's `log.txt` the `[promptdiag] on:` line. For each scene below, show the
+prompt, open the in-game menu (touchpad + Options held), choose "Mark prompt visible", close it, and note the mark
+number and the scene:
+
+1. **Dialogue with an A/B choice.** Let the A and B marks show.
+2. **The inventory.** A weapon or item with its button hints on screen.
+3. **A shrine tutorial.** The tutorial text with its button prompt.
+4. **A loading-screen tip.** The tip with its button while the game loads.
+
+Then send Cemu's `log.txt` and the boot log's `[promptdiag]` lines, with the mark numbers and scenes. Do not send
+textures, dumps, screenshots of the game or any game file.
+
+**What it decides.** The keys a mark lists are the candidate textures for that prompt. The font sheet should sit
+at one key (128x1024, format `0034` on Wii U, or the later 256x1024 sheet), the guide masks at 48x48 keys; if a
+prompt's scene has no such key, the capture filter is what to correct before any substitution. The marks also show
+whether the TV and VR paths sample the same keys.
+
+**Checks.** `bash tools/tests/test-prompt-diag.sh`, `python3 -B tools/lang.py check`, and the patch check: all 68
+patches in this branch apply from Cemu's pin with `git am` in a clean clone. The same 0090 also applies after the
+v0.9 deps patches 0070-0073. No console result is claimed.
+
+## 2026-12-03: the menus name the Sense controllers' buttons and draw PlayStation marks; built, untested on console
+
+The overlay's footer, its cutscene prompt and the four How To Play pages described the Touch/Steam Frame
+controllers: A, B, X and Y, LT and RT, "Click the left stick", and pictures of Steam Frame controllers with a
+grip button. On the PS5 they now use the Sense controllers' own buttons: Cross, Circle, Square and Triangle,
+L1/L2/R1/R2 for the grips and triggers, L3 for the stick click, and the words Options and Sense grip where the
+icon font has no mark. The marks are the Kenney icon font already merged into the menu atlas
+(`dependencies/font_kenney.h`); no font or image file is added.
+
+The footer names the controller that is there: with a Sense connected, L2/R2 turn the pages; with only the
+DualSense, L1/R1 do, and Select and Exit are its A and B as the launcher's A and B setting maps them (A on
+Circle by default). The guide's gear rows name the hand that owns the item: R1 equips the weapon at the right
+shoulder, L1 the bow at the left shoulder and the runes at the left hip, and R1 drops the weapon at the right
+hip. The whistle row writes "L1 + R1" because both grips are needed. The third-person notes on Play Style and
+Controls send the player to the launcher's Settings > Controls, where the DualSense is set up, not to a Cemu
+toolbar the console build does not have. The mod-menu prompt keeps its upstream text: its popup does not draw
+on the PS5, so the PS5-only string was removed rather than left dead.
+
+The How To Play pages are drawn as text cards on the PS5, because the four pictures are the only controller
+pictures in the tree and they show a Steam Frame controller. The pictures stay for the other platforms. The
+pages keep their sidebar names and use the same cards as the Settings pages. The bundled controller-layout
+pack was the one Xbox-named entry in the launcher's Graphic packs page; its name and description are now
+"Alternate Button Layout" and a PC gamepad layout, with no GameBanana pointer. The launcher itself already
+draws Cross, Circle, Square, Triangle, Options, Touchpad and L1/L2/R1/R2 through `port/ui/canvas.cpp` and
+`port/app/menu_canvas.h`, and its hints use the left/right pair for Change and Move; it needed no other
+player-visible replacement.
+
+**Test request 94 (PlayStation button names and marks, 13.60 console; new in this build).** Install the
+`BotW-VR-v...zip` from the green "BetterVR build" run on this head; start Breath of the Wild in VR, first
+person, with both Sense controllers charged and the DualSense connected as player 1. Open BetterVR's menu
+by holding Square on the left Sense (or the DualSense's touchpad click with Options), then check each screen:
+
+1. **The menu footer.** With both Sense controllers connected it should read left stick, Cross (Select), Circle
+   (Exit), L2 (Previous Page) and R2 (Next Page). With only the DualSense, L1/R1 should page, and Select and
+   Exit should be its A and B (Circle and Cross, swapped if A is on Cross in the launcher). Not the letter or
+   trigger glyphs it showed before.
+2. **How To Play: The Controls.** It should be a card page, not a picture. Left Sense: L2 lock-on/raise
+   shield, Triangle equip rune (hold for the quick rune menu), L3 crouch/scope/switch view, Square BetterVR
+   menu. Right Sense: R2 use weapon/bow/rune, Cross interact/run, Circle jump/paraglider, right stick camera,
+   R1 grab. Say whether every mark is the right PlayStation shape and whether any label or detail is cut off.
+3. **How To Play: Weapons & Runes, Swinging & Blocking, Whistle & Magnesis.** Each should be a card page with
+   the same PlayStation marks: R1 equips the weapon, L1 the bow, L1 the runes, R1 drops, L1/R1 the quick menu,
+   R2 throw, the whistle row "L1 + R1", R1 for Magnesis, L2 lock-on. Check each page for clipping and say if a
+   row still names a grip, trigger or stick generically.
+4. **A switchable cutscene.** With Cutscene Camera Mixed, let a cutscene that offers the switch play: the
+   prompt should say L3 ("Click L3"), and the small follow-up prompt should show the stick mark and L3, not
+   "left stick". Switch the view once and say whether L3 did it.
+5. **Controls and Play Style pages.** Third person should say the DualSense is set up in the launcher's
+   Settings > Controls; Eye Magnesis should say the Sense grip turns the object; Advanced > Sticks should say
+   "Sticks", not "Thumbsticks". The Vibration and Adaptive Triggers pages should still say Sense controllers,
+   DualSense, L2 and R2.
+6. **The launcher.** On the BotW VR home, Graphic packs should list "Alternate Button Layout" with a PC gamepad
+   description: no "Xbox" and no GameBanana. On the TV path, the in-game menu's hints should still show Cross
+   Choose, Circle Back and the touchpad/Options marks as before.
+
+**What it decides.** Every row in steps 1-3 names or draws a Sense or DualSense control, and no visible
+BetterVR page still shows A/B/X/Y, LT/RT, "left stick" or a Steam Frame picture. A wrong mark (a filled
+button where a shape belongs) or a clipped row is a font/row-width problem, not an input one; say which page
+and row. Step 4 separates the prompt text from the L3 binding. Step 6 says whether the pack listing and the
+launcher's own hints survived the changed resource.
+
+**Checks.** The patch check applies all 56 patches from the 1.0.2 pin with `git am` in a clean worktree; the
+resulting tree is the same as the patch stack's own head (a diff of the two is empty).
+`tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
+`python3 -B tools/lang.py check` pass. No host test compiles BetterVR, so the "BetterVR build" run is the
+compile check. Built, untested on console.
 
 ## 2026-12-03: the Divine Beast backdrop is written from the scene's own XR latch; built, untested on console
 

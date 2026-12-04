@@ -568,6 +568,22 @@ extern "C" const char* BetterVR_PS5_AppDir()
 	return ps5paths::AppDir().c_str();
 }
 
+// BetterVR's menu footer: the DualSense input the launcher maps to one of Cemu's buttons, by name ("Cross",
+// "Square", ...), from the mapping Cemu's input path reads (app/controllers.cpp's ListMappings), so a custom
+// mapping's footer shows the button that acts. Empty when the player has no such button.
+extern "C" void BetterVR_PS5_PadInputName(const char* button, char* out, int size)
+{
+	if (!button || !out || size <= 0)
+		return;
+	out[0] = '\0';
+	for (const ps5emu::ButtonMapping& mapping : ps5emu::ListMappings(0))
+		if (mapping.button == button)
+		{
+			std::snprintf(out, (size_t)size, "%s", mapping.input.c_str());
+			return;
+		}
+}
+
 // Cemu's export for BetterVR, which Cemu defines in src/main.cpp: the PS5's entry point is
 // port/main_ps5.cpp, so it is here, as Cemu has it
 extern "C" uint64_t gameMeta_getTitleId()

@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Patryk Kowalczyk <papyszoo@gmail.com>
+Date: Fri, 4 Dec 2026 10:39:09 +0100
+Subject: [PATCH] PS5: the menu footer names the pad's D-pad for Navigate when
+ only the right Sense hand is there; built, untested on console
+
+With only the right Sense controller, the footer drew the left stick for Navigate, but the pad's sticks join the menu only when no Sense is connected (vulkan_imgui.cpp) and the absent left hand's thumbstick is not read (runtime.cpp's ActionValue), so the pad's D-pad was the only control that moved the cursor. The footer now shows the D-pad when the left hand is missing and the right one is there, and the left stick otherwise (the left hand's thumbstick, or the pad's joined sticks when neither hand is connected).
+---
+ src/rendering/imgui_menus.cpp | 11 +++++++----
+ 1 file changed, 7 insertions(+), 4 deletions(-)
+
+diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
+index 0aad5ff..2c70639 100644
+--- a/src/rendering/imgui_menus.cpp
++++ b/src/rendering/imgui_menus.cpp
+@@ -2048,9 +2048,11 @@ static MenuNavGlyphs GetControllerMenuNavGlyphs() {
+ #if defined(__PROSPERO__)
+     // The Sense controllers' own buttons (port/bettervr/xr/runtime.cpp): the right hand's Cross selects and
+     // Circle exits, its R2 turns the pages forward, and the left hand's L2 turns them back. A hand's buttons
+-    // are read only while it is connected. A missing hand's marks are the DualSense's, which act whether or
+-    // not a Sense is connected (vulkan_imgui.cpp's VPAD_BUTTON_A/B/L/R), at the launcher's mapping for the
+-    // button (app/controllers.cpp's ListMappings), so a custom mapping shows the button it really puts there.
++    // are read only while it is connected. The left hand's thumbstick navigates; with only the right hand the
++    // pad's sticks are not joined (vulkan_imgui.cpp), so the pad's D-pad is what moves the cursor. A missing
++    // hand's other marks are the DualSense's, which act whether or not a Sense is connected (vulkan_imgui.cpp's
++    // VPAD_BUTTON_A/B/L/R), at the launcher's mapping for the button (app/controllers.cpp's ListMappings), so a
++    // custom mapping shows the button it really puts there.
+     const bool left = BetterVR_PS5_SenseHandConnected(0);
+     const bool right = BetterVR_PS5_SenseHandConnected(1);
+     char select[32] = {}, exit[32] = {}, pageLeft[32] = {}, pageRight[32] = {};
+@@ -2058,7 +2060,8 @@ static MenuNavGlyphs GetControllerMenuNavGlyphs() {
+     BetterVR_PS5_PadInputName("B", exit, (int)sizeof exit);
+     BetterVR_PS5_PadInputName("L", pageLeft, (int)sizeof pageLeft);
+     BetterVR_PS5_PadInputName("R", pageRight, (int)sizeof pageRight);
+-    return { ICON_KI_STICK_LEFT_TOP, right ? ICON_KI_BUTTON_TIMES : PadInputMark(select),
++    return { (!left && right) ? ICON_KI_DPAD : ICON_KI_STICK_LEFT_TOP,
++        right ? ICON_KI_BUTTON_TIMES : PadInputMark(select),
+         right ? ICON_KI_BUTTON_CIRCLE : PadInputMark(exit), left ? ICON_KI_BUTTON_L2 : PadInputMark(pageLeft),
+         right ? ICON_KI_BUTTON_R2 : PadInputMark(pageRight) };
+ #else

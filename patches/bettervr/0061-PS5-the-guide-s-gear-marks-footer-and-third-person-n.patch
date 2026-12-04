@@ -1,0 +1,110 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Patryk Kowalczyk <papyszoo@gmail.com>
+Date: Fri, 4 Dec 2026 00:36:11 +0100
+Subject: [PATCH] PS5: the guide's gear marks, footer and third-person note
+ follow the buttons that work; built, untested on console
+
+The Weapons & Runes page drew the left grip for the weapon and the right grip for the bow and runes, while the body slots are the other way round (controls.cpp: the left shoulder holds the bow, the right shoulder the melee weapon and the left hip the runes), so the rows now show R1 for the weapon and the drop, L1 for the bow and the runes. The whistle needs both grips held at the mouth; it drew L1 alone, so the row now writes L1 + R1. The footer's page marks are L2/R2 only while a Sense is connected; with only the DualSense, L1/R1 page and its A and B select and exit, as the launcher's A and B setting maps them. The third-person notes sent the player to a Cemu toolbar the console build does not have; they now name the launcher's Settings > Controls. The PS5 branch of the mod-menu prompt was never drawn (the popup returns false on the PS5), so it is removed and the upstream text is back.
+
+No player-visible string is added to the launcher, so no port/lang file changes.
+---
+ src/rendering/imgui_menus.cpp | 37 +++++++++++++++++++----------------
+ 1 file changed, 20 insertions(+), 17 deletions(-)
+
+diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
+index 46cbc8e..6a1274d 100644
+--- a/src/rendering/imgui_menus.cpp
++++ b/src/rendering/imgui_menus.cpp
+@@ -26,6 +26,10 @@ extern "C" void BetterVR_PS5_SetSenseTriggers(int on);
+ extern "C" int BetterVR_PS5_TestTriggers();
+ extern "C" int BetterVR_PS5_EyeGazeAvailable();
+ extern "C" int BetterVR_PS5_PadTriggersAvailable();
++// the runtime's: whether either Sense controller is connected, which decides the footer's page marks
++extern "C" bool BetterVR_PS5_SenseConnected();
++// the app's: whether its A and B put A on Cross for the DualSense, which decides the footer's Select and Exit
++extern "C" int BetterVR_PS5_PadAOnCross();
+ #endif
+ 
+ static constexpr ImVec4 kDescriptionColor = ImVec4(0.63f, 0.71f, 0.78f, 1.0f);
+@@ -1013,7 +1017,7 @@ void RND_Renderer::ImGuiOverlay::DrawPlaystylePage(bool* changed) {
+             EndCard();
+         }
+ #if defined(__PROSPERO__)
+-        DrawPageNote("Set up the DualSense in Cemu's toolbar under Options > Input Settings.");
++        DrawPageNote("Set up the DualSense in the launcher's Settings > Controls.");
+ #else
+         DrawPageNote("Set up your controller in Cemu's toolbar under Options > Input Settings.");
+ #endif
+@@ -1272,7 +1276,7 @@ void RND_Renderer::ImGuiOverlay::DrawControlsPage(bool* changed) {
+     }
+     else {
+ #if defined(__PROSPERO__)
+-        DrawPageNote("Third person is played with a DualSense, which you set up in Cemu's toolbar under Options > Input Settings.");
++        DrawPageNote("Third person is played with a DualSense, which you set up in the launcher's Settings > Controls.");
+ #else
+         DrawPageNote("Third person is played with a regular controller, which you set up in Cemu's toolbar under Options > Input Settings.");
+ #endif
+@@ -1903,10 +1907,10 @@ static void DrawSenseGuidePage(size_t helpImageIndex) {
+                 EndCard();
+             }
+             if (BeginCard("##SenseGear", "Gear on your body")) {
+-                DrawControlRow(ICON_KI_BUTTON_L1, "Equip Weapon", "Reach over your shoulder and grip: swords");
+-                DrawControlRow(ICON_KI_BUTTON_R1, "Equip Bow", "Reach over the other shoulder and grip: bows and shields");
+-                DrawControlRow(ICON_KI_BUTTON_R1, "Equip Rune", "Reach to your hip and grip: runes");
+-                DrawControlRow(ICON_KI_BUTTON_L1, "Drop Weapon", "Hold L1 or R1, the Sense grip on the hand that holds it");
++                DrawControlRow(ICON_KI_BUTTON_R1, "Equip Weapon", "Reach over your right shoulder and grip: swords");
++                DrawControlRow(ICON_KI_BUTTON_L1, "Equip Bow", "Reach over your left shoulder and grip: bows and shields");
++                DrawControlRow(ICON_KI_BUTTON_L1, "Equip Rune", "Reach to your left hip and grip: runes");
++                DrawControlRow(ICON_KI_BUTTON_R1, "Drop Weapon", "Hold R1 at your right hip and the weapon drops");
+                 EndCard();
+             }
+             break;
+@@ -1922,8 +1926,8 @@ static void DrawSenseGuidePage(size_t helpImageIndex) {
+             break;
+         case 3:
+             DrawPageHeader(ICON_MS_MENU_BOOK, "Whistle & Magnesis");
+-            if (BeginCard("##SenseWhistle", "Whistle")) {
+-                DrawControlRow(ICON_KI_BUTTON_L1, "Both Sense grips", "Hold L1 and R1 near your mouth");
++            if (BeginCard("##SenseWhistle", "Whistle", false)) {
++                DrawControlRow(nullptr, "L1 + R1: both Sense grips", "Hold both grips and bring your hands to your mouth");
+                 EndCard();
+             }
+             if (BeginCard("##SenseMagnesis", "Magnesis")) {
+@@ -1996,11 +2000,6 @@ void RND_Renderer::ImGuiOverlay::DrawCreditsPage() {
+ }
+ 
+ static const char* GetControllerModMenuPrompt() {
+-#if defined(__PROSPERO__)
+-    // the PS5's own inputs (patches/bettervr 0020, the runtime's recenter): the left Square is the mod menu's, and the
+-    // DualSense opens it with a touchpad click and Options tap; no card draws this on the PS5
+-    return "Hold the " ICON_KI_BUTTON_SQUARE " Square button on your left Sense controller for 1 second to open the mod menu.\nAlternatively, on the DualSense, hold the touchpad's click and tap Options.";
+-#else
+     auto& caps = VRManager::instance().XR->m_capabilities;
+     switch (caps.activeControllerType) {
+         case ControllerType::OculusTouch:
+@@ -2015,7 +2014,6 @@ static const char* GetControllerModMenuPrompt() {
+         default:
+             return "Hold the " ICON_KI_BUTTON_START " button on your gamepad from Cemu's input settings for 1 second to open the mod menu.";
+     }
+-#endif
+ }
+ 
+ struct MenuNavGlyphs {
+@@ -2028,9 +2026,14 @@ struct MenuNavGlyphs {
+ 
+ static MenuNavGlyphs GetControllerMenuNavGlyphs() {
+ #if defined(__PROSPERO__)
+-    // the Sense controllers' own buttons (port/bettervr/xr/runtime.cpp): right Cross selects, right Circle goes back,
+-    // L2 and R2 turn the pages; the DualSense's Cross and Circle land in the same places
+-    return { ICON_KI_STICK_LEFT_TOP, ICON_KI_BUTTON_TIMES, ICON_KI_BUTTON_CIRCLE, ICON_KI_BUTTON_L2, ICON_KI_BUTTON_R2 };
++    // the Sense controllers' own buttons (port/bettervr/xr/runtime.cpp): right Cross selects, right Circle goes back.
++    // With a Sense connected its L2 and R2 turn the pages; with only the DualSense its L1 and R1 do
++    // (vulkan_imgui.cpp's VPAD_BUTTON_L/R), and its A and B select and exit, so the footer names the hand that is there
++    if (BetterVR_PS5_SenseConnected())
++        return { ICON_KI_STICK_LEFT_TOP, ICON_KI_BUTTON_TIMES, ICON_KI_BUTTON_CIRCLE, ICON_KI_BUTTON_L2, ICON_KI_BUTTON_R2 };
++    const bool aOnCross = BetterVR_PS5_PadAOnCross() != 0;
++    return { ICON_KI_STICK_LEFT_TOP, aOnCross ? ICON_KI_BUTTON_TIMES : ICON_KI_BUTTON_CIRCLE,
++        aOnCross ? ICON_KI_BUTTON_CIRCLE : ICON_KI_BUTTON_TIMES, ICON_KI_BUTTON_L1, ICON_KI_BUTTON_R1 };
+ #else
+     auto& caps = VRManager::instance().XR->m_capabilities;
+     switch (caps.activeControllerType) {
