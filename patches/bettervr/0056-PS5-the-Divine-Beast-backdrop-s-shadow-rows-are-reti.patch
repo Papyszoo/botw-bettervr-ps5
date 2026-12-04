@@ -1,0 +1,385 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Fri, 4 Dec 2026 14:20:04 +0100
+Subject: [PATCH] PS5: the Divine Beast backdrop's shadow rows are retimed from
+ block 22 itself; built, untested on console
+
+The rc1 console session showed the previous retime never ran: every five-second
+window with a prepared block printed shadowRows with no retimed block, and every
+entry said no captured entry lay in block 22's slot-17 rows. The slot-17 setter
+that fills the captured list wrote another block, so the captured rows never
+matched the rows the background draw binds.
+
+hook_PrepareBackdropShadowRows now reads block 22's own slot-17 rows, compares
+each cascade with the main block's rows, and retimes a matching cascade to the
+view the block is drawn with: S' = S * V_record * inv(V_live), the same
+adaptation recalcShadowUniforms writes for the main eye. Only block 22's rows
+are read and written; the captured-list matching, its count argument and its
+changed field are gone. The rows are still staged in the tail of s_shadowMats
+and emit_backdropShadowRows writes them after the main recalc's write, inside
+the right-view bracket, so the slot keeps per-eye variants as slots 0-7 do.
+
+The five-second line ends with shadowRows retimed/prepared blocks, rows and
+matched blocks, and the entry's line says whether block 22's rows are the main
+eye's copy. A block that does not match is left as the game recorded it. No
+draw, pass, readback, allocation or lock is added; outside a Beast and on Main
+view the hook still returns on one atomic load before reading anything.
+---
+ .../patch_RND_StereoReplay.asm                |   8 +-
+ src/game/botw/camera/stereo_view.cpp          | 173 +++++++++---------
+ src/rendering/imgui_menus.cpp                 |   2 +-
+ src/utils/mod_settings.h                      |   6 +-
+ 4 files changed, 92 insertions(+), 97 deletions(-)
+
+diff --git a/resources/BreathOfTheWild_BetterVR/patch_RND_StereoReplay.asm b/resources/BreathOfTheWild_BetterVR/patch_RND_StereoReplay.asm
+index 3e97fc3..5cb21d6 100644
+--- a/resources/BreathOfTheWild_BetterVR/patch_RND_StereoReplay.asm
++++ b/resources/BreathOfTheWild_BetterVR/patch_RND_StereoReplay.asm
+@@ -404,12 +404,12 @@ mr r3, r31
+ fmr f1, f31
+ bl hook_recalcGpuView
+ 
+-; the background block's own shadow rows were fitted by the game to the camera the record wrote; retime them to the
+-; view just written, after the main recalc's shadow write so this one is what the background draw reads. The count
+-; saved at 0x20(r1) is the frame's captured list; the global holds the zero the call above was given.
++; the hook compares the background block's own shadow rows with the main eye's copy and retimes the matching ones to
++; the view just written, after the main recalc's shadow write so this one is what the background draw reads. The hook
++; reads the block itself (stereo_view.cpp, hook_PrepareBackdropShadowRows) and returns a staging table for
++; emit_backdropShadowRows.
+ lis r3, s_shadowMats@ha
+ addi r3, r3, s_shadowMats@l
+-lwz r4, 0x20(r1)
+ fmr f1, f31
+ bl import.coreinit.hook_PrepareBackdropShadowRows
+ cmpwi r3, 0
+diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
+index 8f74e34..af0a122 100644
+--- a/src/game/botw/camera/stereo_view.cpp
++++ b/src/game/botw/camera/stereo_view.cpp
+@@ -130,18 +130,16 @@ static std::atomic<float> s_backgroundPoseLagFramesMax{ 0.0f };
+ static std::atomic<float> s_backgroundPoseLagMsSum{ 0.0f };
+ static std::atomic<float> s_backgroundPoseLagMsMax{ 0.0f };
+ static std::atomic<uint32_t> s_backgroundPoseLagCount{ 0 };
+-// the entry's one line saying whether the background block's shadow rows were found and retimed, and its one line
+-// saying why a frame found none (a later frame can still log the success)
+-static std::atomic<bool> s_backdropShadowRowsLogged{ false };
+-static std::atomic<bool> s_backdropShadowNoneLogged{ false };
+-// the five-second line's shadow-row window: how many backdrop blocks the hook saw, how many had block 22's slot-17
+-// rows in the captured list and were retimed, how many rows and how many of those writes changed a word the block
+-// held. A retimed block is the proof that the game wrote the slot the background draw reads this frame; a zero
+-// numerator proves it did not only when the entry's reason is "no captured entry lies in its rows".
++// the entry's one line saying where the background block's slot-17 rows came from this entry
++static std::atomic<bool> s_backdropShadowSourceLogged{ false };
++// the five-second line's shadow-row window: how many backdrop blocks the hook saw, how many had slot-17 rows equal
++// to the main block's copy and were retimed, how many rows were written and how many of those blocks matched the
++// copy in all four cascades. A matched block is the proof that block 22's rows are the main eye's shadow matrix;
++// a prepared block that did not match is the premise's counter-case.
+ static std::atomic<uint32_t> s_backdropShadowPrepared{ 0 };
+ static std::atomic<uint32_t> s_backdropShadowRetimed{ 0 };
+ static std::atomic<uint32_t> s_backdropShadowRows{ 0 };
+-static std::atomic<uint32_t> s_backdropShadowChanged{ 0 };
++static std::atomic<uint32_t> s_backdropShadowMatched{ 0 };
+ // the yaw the game's background camera carries over the base the scene's own view is built on. It is the outside
+ // world's placement for the Beast, not the entry's, so it is kept across entries: a cutscene that holds the camera
+ // can follow a loading screen (a respawn) and still needs the relation of the Beast the player is in. It is measured
+@@ -310,12 +308,11 @@ static void ClearBackgroundEntryState() {
+     s_backgroundPoseLagMsSum.store(0.0f, std::memory_order_relaxed);
+     s_backgroundPoseLagMsMax.store(0.0f, std::memory_order_relaxed);
+     s_backgroundPoseLagCount.store(0, std::memory_order_relaxed);
+-    s_backdropShadowRowsLogged.store(false, std::memory_order_relaxed);
+-    s_backdropShadowNoneLogged.store(false, std::memory_order_relaxed);
++    s_backdropShadowSourceLogged.store(false, std::memory_order_relaxed);
+     s_backdropShadowPrepared.store(0, std::memory_order_relaxed);
+     s_backdropShadowRetimed.store(0, std::memory_order_relaxed);
+     s_backdropShadowRows.store(0, std::memory_order_relaxed);
+-    s_backdropShadowChanged.store(0, std::memory_order_relaxed);
++    s_backdropShadowMatched.store(0, std::memory_order_relaxed);
+ }
+ 
+ static void ClearBackgroundCamera() {
+@@ -854,12 +851,11 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+             record.loggedShadowProbe = false;
+             record.loggedWriteSkip = false;
+             record.entryStartNs = record.recordedAtNs;
+-            s_backdropShadowRowsLogged.store(false, std::memory_order_relaxed);
+-            s_backdropShadowNoneLogged.store(false, std::memory_order_relaxed);
++            s_backdropShadowSourceLogged.store(false, std::memory_order_relaxed);
+             s_backdropShadowPrepared.store(0, std::memory_order_relaxed);
+             s_backdropShadowRetimed.store(0, std::memory_order_relaxed);
+             s_backdropShadowRows.store(0, std::memory_order_relaxed);
+-            s_backdropShadowChanged.store(0, std::memory_order_relaxed);
++            s_backdropShadowMatched.store(0, std::memory_order_relaxed);
+             s_backgroundConfirmedBlockIndex.store(0, std::memory_order_relaxed);
+             s_backgroundLastGamePitch.store(0.0f, std::memory_order_relaxed);
+             s_backgroundLastHeadPitch.store(0.0f, std::memory_order_relaxed);
+@@ -1256,15 +1252,15 @@ static void LogBackgroundSummary(bool left, bool wrote, uint32_t blockIndex) {
+     const float poseLagMsMax = s_backgroundPoseLagMsMax.exchange(0.0f, std::memory_order_relaxed);
+     const float poseLagFramesMean = poseLagCount > 0 ? poseLagFramesSum / (float)poseLagCount : 0.0f;
+     const float poseLagMsMean = poseLagCount > 0 ? poseLagMsSum / (float)poseLagCount : 0.0f;
+-    // the shadow window: a retimed block is a block whose slot 17 the game wrote in the captured list (the background
+-    // draw reads that slot), and `changed` says the retimed words differ from the words the block held before the
+-    // emit. A prepared block that was not retimed is the premise's counter-case.
++    // the shadow window: a matched block is a block whose slot-17 rows equal the main block's copy, the source the
++    // background draw's shadows are fitted to; a retimed block is one whose rows were then written for this eye's
++    // replay view. A prepared block that did not match is the premise's counter-case.
+     const uint32_t shadowPrepared = s_backdropShadowPrepared.exchange(0, std::memory_order_relaxed);
+     const uint32_t shadowRetimed = s_backdropShadowRetimed.exchange(0, std::memory_order_relaxed);
+     const uint32_t shadowRows = s_backdropShadowRows.exchange(0, std::memory_order_relaxed);
+-    const uint32_t shadowChanged = s_backdropShadowChanged.exchange(0, std::memory_order_relaxed);
++    const uint32_t shadowMatched = s_backdropShadowMatched.exchange(0, std::memory_order_relaxed);
+     const std::string debug = BackgroundDebugSummary();
+-    Log::print<INFO>("[bgcam] summary: block {}, left {}/{} right {}/{} (written/prepared), bgPitch {:.1f} headPitch {:.1f} bgViewPitch {:.1f} bgRoll {:.1f} headRoll {:.1f} poseLag mean {:.2f} max {:.2f} frames ({:.1f}/{:.1f} ms) shadowRows {}/{} blocks, {} rows, {} changed{}",
++    Log::print<INFO>("[bgcam] summary: block {}, left {}/{} right {}/{} (written/prepared), bgPitch {:.1f} headPitch {:.1f} bgViewPitch {:.1f} bgRoll {:.1f} headRoll {:.1f} poseLag mean {:.2f} max {:.2f} frames ({:.1f}/{:.1f} ms) shadowRows {}/{} blocks, {} rows, {} matched{}",
+         s_backgroundLastBlockIndex.load(std::memory_order_relaxed),
+         s_backgroundLeftWrites.load(std::memory_order_relaxed), s_backgroundLeftPrepares.load(std::memory_order_relaxed),
+         s_backgroundRightWrites.load(std::memory_order_relaxed), s_backgroundRightPrepares.load(std::memory_order_relaxed),
+@@ -1272,7 +1268,7 @@ static void LogBackgroundSummary(bool left, bool wrote, uint32_t blockIndex) {
+         s_backgroundLastViewPitch.load(std::memory_order_relaxed),
+         s_backgroundLastGameRoll.load(std::memory_order_relaxed), s_backgroundLastHeadRoll.load(std::memory_order_relaxed),
+         poseLagFramesMean, poseLagFramesMax, poseLagMsMean, poseLagMsMax,
+-        shadowRetimed, shadowPrepared, shadowRows, shadowChanged, debug);
++        shadowRetimed, shadowPrepared, shadowRows, shadowMatched, debug);
+     s_backgroundLeftPrepares.store(0, std::memory_order_relaxed);
+     s_backgroundLeftWrites.store(0, std::memory_order_relaxed);
+     s_backgroundRightPrepares.store(0, std::memory_order_relaxed);
+@@ -1352,21 +1348,22 @@ static bool ReadUniformBlockSlotRows(uint32_t blockObject, uint32_t slot, uint32
+     return IsGuestRange(dstVA, strideBytes);
+ }
+ 
+-// The background block's own shadow rows (DepthShadowProj, slot 17) are fitted by the game to the camera the record
+-// wrote, while the block's view is this frame's, so the mountains' shadows slide with the head. This retimes them to
+-// the view the block is drawn with: S' = S * V_record * inv(V_live), the same adaptation recalcShadowUniforms does
+-// for the main eye, and only block 22's rows are written, so the interior's own shadow rows are untouched. The rows
+-// are staged in the tail of the captured-entry array (its last five entries are never live) and
+-// emit_backdropShadowRows writes them after the main recalc's shadow write.
+-// Called from recalcBackgroundGpuView (patch_RND_StereoReplay.asm) with r3 = the captured matrices, r4 = their count
+-// (saved before the background recalc emptied the global) and f1 = the eye offset; returns the staged rows' address
+-// in r3. A retimed block is the proof that the game wrote the slot-17 rows this display list binds this frame; the
+-// five-second summary prints the window's retimed/prepared blocks, rows and changed blocks.
++// The background block's own shadow rows (DepthShadowProj, slot 17) are the block's copy of the main eye's shadow
++// matrix: the rc1 console session's prepared windows never found a captured slot-17 entry in block 22's rows, and
++// the per-view block is built from the main block's shadow data. The comparison below measures that copy on the
++// console: only a cascade whose rows equal the main block's is retimed. The block's view is still the record view
++// the game built it with, so a matching cascade is retimed to the view the block is drawn with:
++// S' = S * V_record * inv(V_live), the same adaptation recalcShadowUniforms writes for the main eye. The rows are
++// read from block 22 itself, so no captured list is needed; only that block's rows are written. They are staged in
++// the tail of the captured-entry array (its last five entries are never live) and emit_backdropShadowRows writes them
++// after the main recalc's shadow write.
++// Called from recalcBackgroundGpuView (patch_RND_StereoReplay.asm) with r3 = the staging area and f1 = the eye
++// offset; returns the staged rows' address in r3. The five-second summary reports the window's retimed/prepared
++// blocks, rows and matched blocks; the entry's line says whether block 22's rows matched the main block's copy.
+ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+     hCPU->instructionPointer = hCPU->sprNew.LR;
+ 
+     const uint32_t shadowMatsAddress = hCPU->gpr[3];
+-    const uint32_t shadowCount = hCPU->gpr[4];
+     const bool left = hCPU->fpr[1].fp0 < 0.0f;
+ 
+     // the staging area: five entries of the 24, so the live entries (indices 0 to count-1) never overlap it
+@@ -1375,6 +1372,8 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+     constexpr uint32_t kStagedEntries = 5;
+     constexpr uint32_t kMaxStagedRows = (kStagedEntries * kShadowEntryBytes - sizeof(uint32_t)) / 20;
+     constexpr uint32_t kStagingEntry = kShadowEntries - kStagedEntries;
++    constexpr uint32_t kCascades = 4;
++    constexpr uint32_t kRowsPerCascade = 4;
+     const uint32_t tableAddress = shadowMatsAddress + kStagingEntry * kShadowEntryBytes;
+ 
+     const BackgroundGpuViewState& state = s_backgroundGpuViewState;
+@@ -1387,22 +1386,30 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+ 
+     const uint32_t blockIndex = (state.blockEntry - state.shaderCtxField4) / 48;
+     const char* reason = nullptr;
++    uint32_t slotBase = 0;
++    uint32_t slotStride = 0;
++    uint32_t mainSlotBase = 0;
++    uint32_t mainSlotStride = 0;
++    const uint32_t backgroundBlock = state.blockEntry + 4;
++    const uint32_t mainBlock = state.shaderCtxField4 + 4;
+     if (shadowMatsAddress == 0) {
+-        reason = "no captured list";
+-    }
+-    else if (shadowCount > kStagingEntry) {
+-        reason = "the captured list is larger than the staging area";
++        reason = "no staging area";
+     }
+     else if (!IsCodecaveRange(tableAddress, kStagedEntries * kShadowEntryBytes)) {
+         reason = "the staging area is outside the codecave";
+     }
+-    if (reason != nullptr) {
+-        if (!s_backdropShadowNoneLogged.exchange(true, std::memory_order_relaxed)) {
+-            Log::print<INFO>("[bgcam] backdrop shadow rows: none found in block {}'s slot 17 ({}): the background keeps the rows it had before this retime",
+-                blockIndex, reason);
+-        }
+-        hCPU->gpr[3] = 0;
+-        return;
++    else if (!ReadUniformBlockSlotRows(backgroundBlock, 17, slotBase, slotStride) || slotBase == 0) {
++        reason = "its descriptor has no slot 17";
++    }
++    else if (!ReadUniformBlockSlotRows(mainBlock, 17, mainSlotBase, mainSlotStride) || mainSlotBase == 0) {
++        reason = "the main block's descriptor has no slot 17";
++    }
++    else if (!IsGuestRange(slotBase, (kCascades * kRowsPerCascade - 1) * slotStride + 16)
++        || !IsGuestRange(mainSlotBase, (kCascades * kRowsPerCascade - 1) * mainSlotStride + 16)) {
++        reason = "its slot-17 rows are outside guest memory";
++    }
++    else if (!IsCodecaveRange(state.sharedMemAddress, sizeof(VRSharedMemory))) {
++        reason = "the shared block is outside the codecave";
+     }
+ 
+     struct StagedRow {
+@@ -1412,23 +1419,9 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+ 
+     StagedRow rows[kMaxStagedRows] = {};
+     uint32_t rowCount = 0;
+-    bool changed = false;
+-    uint32_t slotBase = 0;
+-    uint32_t slotStride = 0;
+-    const uint32_t backgroundBlock = state.blockEntry + 4;
+-    const bool haveSlot = ReadUniformBlockSlotRows(backgroundBlock, 17, slotBase, slotStride) && slotBase != 0;
+-    (void)slotStride;
+-    if (!haveSlot) {
+-        reason = "its descriptor has no slot 17";
+-    }
+-    else if (shadowCount == 0 || !IsCodecaveRange(shadowMatsAddress, shadowCount * kShadowEntryBytes)) {
+-        reason = "the captured list is empty";
+-    }
+-    else if (!IsCodecaveRange(state.sharedMemAddress, sizeof(VRSharedMemory))) {
+-        reason = "the shared block is outside the codecave";
+-    }
++    uint32_t matchedCascades = 0;
+     if (reason == nullptr) {
+-        // the view the block is drawn with this eye, and the one the game fitted the rows to. Both are view matrices
++        // the view the block is drawn with this eye, and the one the game built its rows with. Both are view matrices
+         // (world -> view); S' = S * V_record * inv(V_live), with S and the result row-major like the pack's m[16].
+         VRSharedMemory sharedMem = {};
+         Guest::Read(state.sharedMemAddress, &sharedMem);
+@@ -1441,44 +1434,45 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+             const glm::mat4 liveView = glm::mat4(live.getLEMatrix());
+             const glm::mat4 correction = recordView * glm::inverse(liveView);
+ 
+-            for (uint32_t i = 0; i < shadowCount && rowCount + 4 <= kMaxStagedRows; i++) {
+-                const uint32_t entryAddress = shadowMatsAddress + i * kShadowEntryBytes;
+-                const uint32_t row0 = ReadGuestU32(entryAddress);
+-                const uint32_t row1 = ReadGuestU32(entryAddress + 4);
+-                if (row0 == 0 || row1 <= row0) continue;
+-                if (row0 < slotBase) continue;
+-                const uint32_t stride = row1 - row0;
+-                const uint32_t offset = row0 - slotBase;
+-                if (offset % stride != 0 || offset / stride >= 16) continue;
++            for (uint32_t cascade = 0; cascade < kCascades && rowCount + kRowsPerCascade <= kMaxStagedRows; cascade++) {
++                float source[kRowsPerCascade * 4];
++                bool cascadeMatches = true;
++                for (uint32_t row = 0; row < kRowsPerCascade; row++) {
++                    for (uint32_t column = 0; column < 4; column++) {
++                        const uint32_t offset = (cascade * kRowsPerCascade + row) * slotStride + column * 4;
++                        const float value = ReadGuestFloatLE(slotBase + offset);
++                        source[row * 4 + column] = value;
++                        const float mainValue = ReadGuestFloatLE(mainSlotBase + (cascade * kRowsPerCascade + row) * mainSlotStride + column * 4);
++                        float difference = value - mainValue;
++                        if (difference < 0.0f) difference = -difference;
++                        const float scale = std::max(1.0f, std::max(std::fabs(value), std::fabs(mainValue)));
++                        if (difference > scale * 1.0e-6f) cascadeMatches = false;
++                    }
++                }
++                if (!cascadeMatches) continue;
+ 
+                 // the entry's own four row addresses are guest data too: a row that is not fully in the game's range
+                 // is skipped as a whole matrix instead of being staged for an unchecked write
+-                uint32_t destinations[4];
++                uint32_t destinations[kRowsPerCascade];
+                 bool destinationsOk = true;
+-                for (uint32_t row = 0; row < 4; row++) {
+-                    destinations[row] = ReadGuestU32(entryAddress + row * 4);
++                for (uint32_t row = 0; row < kRowsPerCascade; row++) {
++                    destinations[row] = slotBase + (cascade * kRowsPerCascade + row) * slotStride;
+                     if (!IsGuestRange(destinations[row], 16)) {
+                         destinationsOk = false;
+                         break;
+                     }
+                 }
+                 if (!destinationsOk) continue;
++                matchedCascades++;
+ 
+-                float matrix[16];
+-                for (uint32_t k = 0; k < 16; k++) {
+-                    matrix[k] = ReadGuestFloat(entryAddress + 16 + k * 4);
+-                }
+-                const glm::mat4 retimed = glm::transpose(glm::make_mat4(matrix)) * correction;
++                const glm::mat4 retimed = glm::transpose(glm::make_mat4(source)) * correction;
+                 const glm::mat4 transposed = glm::transpose(retimed);
+                 const float* words = glm::value_ptr(transposed);
+-                for (uint32_t row = 0; row < 4; row++) {
++                for (uint32_t row = 0; row < kRowsPerCascade; row++) {
+                     StagedRow& out = rows[rowCount++];
+                     out.dst = destinations[row];
+                     for (uint32_t column = 0; column < 4; column++) {
+                         out.words[column] = words[row * 4 + column];
+-                        if (!changed && ReadGuestFloatLE(out.dst.getLE() + column * 4) != out.words[column].getLE()) {
+-                            changed = true;
+-                        }
+                     }
+                 }
+             }
+@@ -1490,22 +1484,23 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+         Guest::Write(tableAddress + sizeof(uint32_t), rows);
+         s_backdropShadowRetimed.fetch_add(1, std::memory_order_relaxed);
+         s_backdropShadowRows.fetch_add(rowCount, std::memory_order_relaxed);
+-        if (changed) {
+-            s_backdropShadowChanged.fetch_add(1, std::memory_order_relaxed);
++        if (matchedCascades == kCascades) {
++            s_backdropShadowMatched.fetch_add(1, std::memory_order_relaxed);
+         }
+-        if (!s_backdropShadowRowsLogged.exchange(true, std::memory_order_relaxed)) {
+-            Log::print<INFO>("[bgcam] backdrop shadow rows: {} rows in block {} retimed to the replay view (slot 17 at {:08X})",
+-                rowCount, blockIndex, slotBase);
++        if (!s_backdropShadowSourceLogged.exchange(true, std::memory_order_relaxed)) {
++            Log::print<INFO>("[bgcam] backdrop shadow rows: block {}'s slot 17 holds the main eye's copy ({}/{} cascades); {} rows retimed to the replay view (slot 17 at {:08X})",
++                blockIndex, matchedCascades, kCascades, rowCount, slotBase);
+         }
+         hCPU->gpr[3] = tableAddress;
+         return;
+     }
++
+     if (reason == nullptr) {
+-        reason = "no captured entry lies in its rows";
++        reason = matchedCascades > 0 ? "only some of its cascades are the main eye's copy" : "its rows are not the main eye's copy";
+     }
+-    if (!s_backdropShadowNoneLogged.exchange(true, std::memory_order_relaxed)) {
+-        Log::print<INFO>("[bgcam] backdrop shadow rows: none found in block {}'s slot 17 ({}): the background keeps the rows it had before this retime",
+-            blockIndex, reason);
++    if (!s_backdropShadowSourceLogged.exchange(true, std::memory_order_relaxed)) {
++        Log::print<INFO>("[bgcam] backdrop shadow rows: block {}'s slot 17 is not the main eye's copy on this frame ({}/{} cascades, {}): the background keeps the rows the game recorded",
++            blockIndex, matchedCascades, kCascades, reason);
+     }
+     hCPU->gpr[3] = 0;
+ }
+diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
+index 106302e..9fb4d58 100644
+--- a/src/rendering/imgui_menus.cpp
++++ b/src/rendering/imgui_menus.cpp
+@@ -1698,7 +1698,7 @@ void RND_Renderer::ImGuiOverlay::DrawSystemPage(bool* changed) {
+             DrawSetting(nullptr, "Head pose", "Latest rebuilds the backdrop's view from the scene's own latch at replay; Game camera keeps the pose the game's background camera carried, one update old.", [&]() {
+                 DrawDebugChoice("BackdropHeadPose", settings.backdropLatestHeadPose, "Latest", "Game camera", changed);
+             });
+-            DrawSetting(nullptr, "Backdrop shadows", "Backdrop view retimes the background block's shadow rows to the view the backdrop is drawn with, so the mountains' shadows stay on them; Main view keeps the previous build's main-camera path: captured rows are retimed to the main camera, the rest stay as the game recorded them.", [&]() {
++            DrawSetting(nullptr, "Backdrop shadows", "Backdrop view reads block 22's own shadow rows, the game's copy of the main eye's matrix, and retimes them to the view the backdrop is drawn with, so the mountains' shadows stay on them; Main view leaves the block's rows as the game recorded them, the previous build.", [&]() {
+                 DrawDebugChoice("BackdropShadowFrame", settings.backdropShadowFrame, "Backdrop view", "Main view", changed);
+             });
+             DrawSetting(nullptr, "Depth Push", "0 is off; 1 puts the backdrop's depth at the far plane.", [&]() {
+diff --git a/src/utils/mod_settings.h b/src/utils/mod_settings.h
+index 6c8f740..1df534f 100644
+--- a/src/utils/mod_settings.h
++++ b/src/utils/mod_settings.h
+@@ -698,9 +698,9 @@ struct ModSettings {
+     // latest: the view is rebuilt at replay from the scene's own XR latch (the fix); game camera: the pose the game's
+     // own background camera carries, one game update old (the previous build)
+     BoolSetting backdropLatestHeadPose{ "DivineBeastBackdropLatestHeadPose", true };
+-    // backdrop: the background block's shadow rows are retimed to the view the backdrop is drawn with, so the
+-    // mountains' shadows stay on them (the fix); main view: the previous build's main-camera path (captured rows
+-    // retimed to the main camera, the rest as the game recorded them), v0.8.0
++    // backdrop: block 22's own shadow rows, the game's copy of the main eye's matrix, are retimed to the view the
++    // backdrop is drawn with, so the mountains' shadows stay on them (the fix); main view: block 22 keeps the rows
++    // the game recorded, the previous build, v0.8.0
+     BoolSetting backdropShadowFrame{ "DivineBeastBackdropShadowFrame", true };
+     FloatSetting backdropDepthPush{ "DivineBeastBackdropDepthPush", 0.0f, 0.0f, 1.0f };
+     FloatSetting backdropNearOverride{ "DivineBeastBackdropNearOverride", 0.10f, 0.0f, 5.0f };
