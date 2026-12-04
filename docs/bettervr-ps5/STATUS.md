@@ -141,7 +141,7 @@ Backdrop shadows Backdrop view).
 3. **The interior.** Look at the Beast's own walls and floor, and at Link, while moving the head and while the
    backdrop is on screen. The interior's own shadows must not move with the head or change between the two views.
 4. **Leave and re-enter.** Leave Vah Ruta and enter it again: step 1 holds on the new entry.
-5. **Send.** The build, what each step did, and from `/data/ps5cemu/logs/boot.log`
+5. **Send.** The build, what each step did, and from `/data/botwvr/launcher/logs/boot.log`
    `LC_ALL=C grep -a "\[bgcam\]" boot.log`: two or three `summary` lines from the turns with their `shadowRows`
    field; the entry's `backdrop shadow rows:` line; and any line that differs from the previous session. At all
    defaults there is no `debug:` suffix (the summary keeps its earlier fields and now ends with `shadowRows`); the
@@ -339,7 +339,7 @@ libzip), not these PS5 copies; the BetterVR build is their compile check. Built,
    log must say `VideoOut configured again for the next surface: 59.94 Hz (120 Hz output is on, but
    the display or VideoOut refused it)`, and its `wsi/videoout:` line must say the 119.88 Hz mode is
    not offered there. On a 1440p display that takes 120 Hz, the `[vulkan]` line must say 119.88 Hz with no refusal note.
-6. **Send.** The build, the firmware, what each step did, and from `/data/ps5cemu/logs/boot.log` the
+6. **Send.** The build, the firmware, what each step did, and from `/data/botwvr/launcher/logs/boot.log` the
    lines from a crash or a long frame (`[crash]`, `[vulkan]`, `[gpu]`) if there are any; if nothing went
    wrong, say so.
 ## 2026-12-03: the above-1x compose scales each eye with a blit and fills hmd2's buffer with the copy engine; built, untested on console
@@ -370,7 +370,7 @@ without moving the camera much.
 1. **New (default).** The boot log must say `compose above 1x: a scaled blit and copy into hmd2's
    buffer` (with `(bettervr.json's fastCompose)`). Read two or three
    `[vr-xr] [draws] per frame: ... compose X.XX ms (scaled blit) ...` lines and the nearest
-   `[vr-xr] 600 frames, X fps submitted ...` lines. Write down the headset fps and the compose ms.
+   `[vr-xr] N frames, X fps submitted ...` lines (one every 600 frames). Write down the headset fps and the compose ms.
 2. **Old.** Add `"fastCompose": 0`, restart the app, and run the same spot for the same time. The boot
    log must say `compose above 1x: the full-frame shader ("fastCompose": 0)` and `[draws]` must say
    `(full shader)`. Read the same two kinds of line.
@@ -457,7 +457,7 @@ default (Near Plane 0.10, Roll Follow 1, Head pose Latest).
    jump when the demo ends. Repeat once with Cutscene Camera First: the view keeps the gameplay pose there, and the
    backdrop must stay with it through the whole demo.
 5. **Leave and re-enter.** Leave Vah Ruta and enter it again: steps 1 and 2 hold on the new entry.
-6. **Send.** The build, what each step did, and from `/data/ps5cemu/logs/boot.log`
+6. **Send.** The build, what each step did, and from `/data/botwvr/launcher/logs/boot.log`
    `LC_ALL=C grep -a "\[bgcam\]" boot.log`: two or three `summary` lines from the quick turns, one from the
    terminal event, one from a held cutscene and one from Game camera (`bgPitch`, `headPitch`, `bgViewPitch`,
    `bgRoll`, `headRoll`, `poseLag mean` and `max`), and the `entry`, `entry depth` and `confirmed` lines of each
@@ -542,7 +542,7 @@ Follow 1, Head pose Latest).
 4. **The toggle.** Open System, Advanced, "Divine Beast Backdrop (Debug)" and switch Head pose to Game camera while
    turning: the previous build's lag should come back. Put it back to Latest, then Reset All Backdrop Values.
 5. **Leave and re-enter.** Leave Vah Ruta and enter it again: steps 1 and 2 hold on the new entry.
-6. **Send.** The build, what each step did, and from `/data/ps5cemu/logs/boot.log`
+6. **Send.** The build, what each step did, and from `/data/botwvr/launcher/logs/boot.log`
    `LC_ALL=C grep -a "\[bgcam\]" boot.log`: two or three `summary` lines from the quick turns, one from the
    terminal event and one from a held cutscene (`bgPitch`, `headPitch`, `bgViewPitch`, `bgRoll`, `headRoll`,
    `yawDiff mean` and `max`), and the `entry`, `entry depth` and `confirmed` lines of each entry.
@@ -607,7 +607,7 @@ Follow 1).
    horizon lines up with the Beast's geometry, then put it back to 1 and say whether 1 was the right one.
 4. **Leave and re-enter.** Leave Vah Ruta and enter it again: step 1 holds on the new entry.
 5. **Send.** The build, what each step did, the Roll Follow value that looked right (if not 1), and from
-   `/data/ps5cemu/logs/boot.log` `LC_ALL=C grep -a "\[bgcam\]" boot.log`: two or three `summary` lines with the
+   `/data/botwvr/launcher/logs/boot.log` `LC_ALL=C grep -a "\[bgcam\]" boot.log`: two or three `summary` lines with the
    head rolled and with it level (`bgPitch`, `headPitch`, `bgRoll`, `headRoll`), and the `entry`, `entry depth`
    and `confirmed` lines of the entry.
 
@@ -702,7 +702,7 @@ build" run on this head; VR on, first person.
 4. **Restart and re-enter.** Reopen the menu after a game or console restart: the values should still be the ones
    left, and the picture should match.
 5. **Send.** The value that looked right for each row, whether step 2 matched the previous build, and from
-   `/data/ps5cemu/logs/boot.log` `LC_ALL=C grep -a "\[bgcam\]" boot.log`: the `summary` lines with the `debug:`
+   `/data/botwvr/launcher/logs/boot.log` `LC_ALL=C grep -a "\[bgcam\]" boot.log`: the `summary` lines with the `debug:`
    suffix, the `entry`, `entry depth` and `confirmed` lines of each entry, and any `not matched` or `found but not
    written` line.
 
@@ -778,7 +778,7 @@ the "BetterVR build" run is the compile check. Built, untested on console.
    previous build.
 6. **A normal area.** A shrine, a stable or a town: the picture is unchanged.
 
-**Send.** The build, what each step did, and from `/data/ps5cemu/logs/boot.log`
+**Send.** The build, what each step did, and from `/data/botwvr/launcher/logs/boot.log`
 `LC_ALL=C grep -a "\[bgcam\]" boot.log`. Send every line, in particular:
 - the `[bgcam] entry:` line of each entry (`camera`, `projection`, `lr`, `near`, `far`, `fov`, `basePos`,
   `bgPitch`, `bgYaw`, `headPitch`, `headYaw`);
@@ -882,7 +882,7 @@ the "BetterVR build" run is the compile check. Built, untested on console.
    previous build.
 6. **A normal area.** A shrine, a stable or a town: the picture is unchanged.
 
-**Send.** The build, what each step did, and from `/data/ps5cemu/logs/boot.log`
+**Send.** The build, what each step did, and from `/data/botwvr/launcher/logs/boot.log`
 `LC_ALL=C grep -a "\[bgcam\]" boot.log`. Send every line, in particular:
 - the `[bgcam] entry:` line of each entry (`camera`, `projection`, `lr`, `near`, `far`, `fov`, `basePos`, `bgPitch`,
   `bgYaw`, `headPitch`, `headYaw`);
@@ -1053,7 +1053,7 @@ pass. No host test compiles BetterVR, so the "BetterVR build" run is the compile
 4. **An object you never twisted.** While gaze-steering a crate you have not twisted, say whether it still swings
    and tumbles as before, and whether a crate that was twisted looks stiff or jerky while it is moved.
 
-**Send.** The build, what each step did, and from `/data/ps5cemu/logs/boot.log`
+**Send.** The build, what each step did, and from `/data/botwvr/launcher/logs/boot.log`
 `LC_ALL=C grep -a "\[magnesis\]" boot.log`: the `spin kept:` line of each release, the `spin:` lines' `twist=` and
 `turned=`, and every `spin keep:` line. No log is needed for a step that behaved.
 
@@ -1130,7 +1130,7 @@ clones with `git am` (48 and 67 patches, every change applying as exported), `py
 10. **Pack settings kept.** After the first start, check that VR Resolution and the other Graphic pack presets
     are the ones set before the update; change one, restart, and check it survives.
 
-**Send.** The build, what differed in each step, and from `/data/ps5cemu/logs/boot.log`:
+**Send.** The build, what differed in each step, and from `/data/botwvr/launcher/logs/boot.log`:
 `LC_ALL=C grep -a "camera stall\|body root\|\[turn\]\|\[vib\]\|\[magnesis\]\|Foveated shading\|Vulkan: multiview" boot.log`,
 plus from Cemu's `log.txt` any `Exhausted query pool` or `[copy] ... clamped` line. No log is needed for a
 step that behaved.
@@ -1318,7 +1318,7 @@ green "BetterVR build" run on this head; VR on, 1.25x as in the last run, `bette
 2. **One pause menu** (the tower pause) and **one cutscene**, for the same; say if either crackled.
 3. **No setting to change this time.** The pump is gone; there is nothing to compare against.
 
-**Send**, from `/data/ps5cemu/logs/boot.log`:
+**Send**, from `/data/botwvr/launcher/logs/boot.log`:
 
 - `LC_ALL=C grep -a "\[stall\]" boot.log`
 - `LC_ALL=C grep -a "\[audio\]" boot.log`
@@ -1392,7 +1392,7 @@ every patch ID matching), `python3 -B tools/lang.py check`, `tools/tests/test-be
 3. **No change elsewhere.** Normal play, a pause menu and a shrine cutscene look as before, and the first
    frame of a flat picture is never the previous 3D frame left over.
 
-**Send**, from `/data/ps5cemu/logs/boot.log`:
+**Send**, from `/data/botwvr/launcher/logs/boot.log`:
 
 - `LC_ALL=C grep -a "compose mode\|Flat camera mode" boot.log`
 - `LC_ALL=C grep -a "\[perf\].*the longest" boot.log`
@@ -1470,7 +1470,7 @@ BetterVR camera, so the camera change is checked by the BetterVR build. Built, u
    with no event: they must look as v0.7.0.
 6. **Standing, if possible.** Repeat steps 1-3 standing: the cutscene height must be the same as seated.
 
-**Send**, from `/data/ps5cemu/logs/boot.log`:
+**Send**, from `/data/botwvr/launcher/logs/boot.log`:
 
 - `LC_ALL=C grep -a "Event camera lift removed\|Event '\|Camera hold\|Player Height\|Seated height calibrated" boot.log`
 - which events and Height Adjustment values were used, seated or standing, and whether any camera entered a ceiling.
@@ -1553,7 +1553,7 @@ this test cannot decide the fix), Camera Mode to **First Person** and Comfort > 
 5. **Another cutscene, unchanged.** Trigger a cutscene that is not from this shrine (a memory, a tower or a chest):
    no `Camera hold` line may name it, and it must look as before.
 
-**Send**, from `/data/ps5cemu/logs/boot.log`:
+**Send**, from `/data/botwvr/launcher/logs/boot.log`:
 
 - `LC_ALL=C grep -a "Event 'Demo719_0'\|Event 'Demo026_0'\|Event 'TutorialDungeon'\|Camera hold\|Fade panel kept" boot.log`
 - `LC_ALL=C grep -a "compose mode" boot.log`
@@ -1696,7 +1696,7 @@ If the run dies at the same place, the crash report and the `[ime]` lines above 
 3. **Flat, unchanged.** Play on TV (VR off) and name a horse: the port's own sheet must still be the one that shows
    and types.
 
-**Send**, from `/data/ps5cemu/logs/boot.log`:
+**Send**, from `/data/botwvr/launcher/logs/boot.log`:
 
 - `LC_ALL=C grep -a "\[swkbd\]" boot.log`
 - `LC_ALL=C grep -a "\[kbd\]" boot.log`
@@ -1784,7 +1784,7 @@ path, no 3D picture is presented, and this test cannot decide the fix).
    is not a respawn (a memory, a tower, or a chest): it must look as it did in v0.6, with no camera hold line for it
    and no missing panel.
 
-**Send**, from `/data/ps5cemu/logs/boot.log`:
+**Send**, from `/data/botwvr/launcher/logs/boot.log`:
 
 - `LC_ALL=C grep -a "Event 'Demo048_\|Camera hold\|Fade panel hidden\|2D-only presentation" boot.log`
 - `LC_ALL=C grep -a "compose mode" boot.log`
@@ -2132,7 +2132,7 @@ Controls: turn **Eye Magnesis** and **Eye Rune Pick** on.
     pushes and pulls instead of raising and lowering. Then turn **Eye Rune Pick** back on with **Eye Magnesis** still
     off and repeat step 7: that is the new hand steering. Try both and say which feels right.
 
-**Send back:** what each step did, and from `/data/ps5cemu/logs/boot.log`:
+**Send back:** what each step did, and from `/data/botwvr/launcher/logs/boot.log`:
 `LC_ALL=C grep -a "\[magnesis\]\|Supports Eye Tracking" boot.log`.
 
 **What it decides.** Step 1 whether the game takes an off-centre pick point (if not, the pick needs a different
@@ -2208,7 +2208,7 @@ on and calibrated in the PS5's Settings > Accessories > PS VR2.
 
 **Send back:** whether the row showed five buttons, started on the nearest saved step (the rc3 39 % as 50 %, an old
 `EyeGazeThrowAssist` true as 25 %), moved only its focus on a right press and kept its step across a restart; what the
-throws and arrows did in steps 2-6; and from `/data/ps5cemu/logs/boot.log`:
+throws and arrows did in steps 2-6; and from `/data/botwvr/launcher/logs/boot.log`:
 
 - `LC_ALL=C grep -a "Supports Eye Tracking\|gaze: XR_EXT\|eye aim assist" boot.log`
 - the `[gaze] ... valid 1` and `valid 0` lines around the throws and shots (the first minute has two a second, then
@@ -2343,7 +2343,7 @@ event starts in third person, and `Camera hold ends for 'Demo002_0' (third perso
 5. **A chest, unchanged.** Open a chest in either camera mode. The chest and Link's hands must still show in 3D as
    before; no camera hold line may name `Demo000_0` or `Demo000_2`. Say whether the item panel after the chest opens
    looks as it did in v0.6.0.
-6. **Send**, from `/data/ps5cemu/logs/boot.log`:
+6. **Send**, from `/data/botwvr/launcher/logs/boot.log`:
    - `LC_ALL=C grep -a "Camera hold\|2D-only presentation\|Event 'Demo002_0'\|Event 'Demo003_0'\|Event 'Demo000_" boot.log`
    - `LC_ALL=C grep -a "compose mode" boot.log`
    - `LC_ALL=C grep -a "\[draws\]" boot.log`
@@ -2530,7 +2530,7 @@ controllers. Keep `HapticsLogPatterns` on (its default) and Damage Taken at 100 
 6. **A save load.** Save, then load the save (or fast travel). No pulse at the loading screen, during the load, or
    in the first second after it; no `[vib] damage` line there.
 7. **Quit** to the library and use Settings > Diagnostics > Copy logs to USB. Send, from
-   `/data/ps5cemu/logs/boot.log`:
+   `/data/botwvr/launcher/logs/boot.log`:
    - `LC_ALL=C grep -a "\[vib\] life:" boot.log`
    - `LC_ALL=C grep -a "\[vib\] damage" boot.log`
    - the `PlayerNormal state` lines with timestamps from 10 s before to 10 s after each fall
@@ -2606,7 +2606,7 @@ Keep `HapticsLogPatterns` on and the Vibration page's Explosions row at 100 % wi
 6. **A save load.** Save, then load the save (or fast travel), a few seconds after a blast. No pulse on the loading
    screen, during the load, or in the first second after it; no `[vib] explosion` line there.
 7. **Quit** to the library and use Settings > Diagnostics > Copy logs to USB. Send, from
-   `/data/ps5cemu/logs/boot.log`:
+   `/data/botwvr/launcher/logs/boot.log`:
    - `LC_ALL=C grep -a "\[vib\] explosion" boot.log`
    - `LC_ALL=C grep -a "\[vib\] damage\|\[vib\] life:" boot.log`
    - the `Event '` and `compose mode mono` lines with timestamps from 10 s before to 10 s after the load
@@ -2656,7 +2656,7 @@ head's green "BetterVR build" run and start Breath of the Wild in VR.
    your head left and right and lean. Is the panel on black from its first frame, with no bad 3D picture behind it
    at any point, and does it stay put in the room when you turn? Is the "Rune extracted" panel readable? If a
    second unclaimed rune is available, repeat once; say which entry point (`Item01`, `Item02`, `Item03`) each was.
-3. **Send**, from `/data/ps5cemu/logs/boot.log`:
+3. **Send**, from `/data/botwvr/launcher/logs/boot.log`:
    - `LC_ALL=C grep -a "2D-only presentation\|Event 'Demo003_0'" boot.log`
    - `LC_ALL=C grep -a "compose mode" boot.log`
    - `LC_ALL=C grep -a "\[draws\]" boot.log`
@@ -2727,7 +2727,7 @@ Headset ticked, Explosions at 100 % with Hands and Headset ticked, and Headset L
 7. **A cancelled remote bomb.** At about 5 m, press the rune to recall/cancel a remote bomb without detonating it.
    An explosion pulse here is the known false positive; send its line and say whether it was felt.
 8. **Quit** to the library and use Settings > Diagnostics > Copy logs to USB. Send, from
-   `/data/ps5cemu/logs/boot.log`:
+   `/data/botwvr/launcher/logs/boot.log`:
    - `LC_ALL=C grep -a "\[vib\] damage\|\[vib\] life:" boot.log`
    - `LC_ALL=C grep -a "\[vib\] explosion" boot.log`
    - `LC_ALL=C grep -a "\[vib\] headset pulse" boot.log`
@@ -2792,7 +2792,7 @@ with both Sense controllers and the headset on.
    starts the stream once, so its `[gaze]` samples should appear twice a second for the first
    minute.
 4. **Quit** to the library and use Settings > Diagnostics > Copy logs to USB.
-5. **Send** `/data/ps5cemu/logs/boot.log`, or these greps:
+5. **Send** `/data/botwvr/launcher/logs/boot.log`, or these greps:
    - `LC_ALL=C grep -a "hmd2: resolve " boot.log`
    - `LC_ALL=C grep -a "\[gaze\]" boot.log`
    - `LC_ALL=C grep -a "headset vibration" boot.log`
@@ -3078,7 +3078,7 @@ verified libSceHmd2 table)` line and does nothing else. The runtime no longer fl
    **straight ahead 5 s**, **far right 5 s**, **far left 5 s**, **up 5 s**, **down 5 s**, then **close your
    eyes 3 s** and open them.
 4. Play about a minute.
-5. Quit to the home screen. Send `/data/ps5cemu/logs/boot.log` (and `boot.1.log` if the game was started
+5. Quit to the home screen. Send `/data/botwvr/launcher/logs/boot.log` (and `boot.1.log` if the game was started
    twice), or paste:
    - every `hmd2: [gaze] ...` line: `bound at the 13.60 table ...`, `InternalGazeStart -> 0x...`, the
      `0x38 rc 0x...:` hex lines with their `dir ... valid ... status ...` fields, the `sample rate ...`
@@ -3124,7 +3124,7 @@ until the next press; the last step is all off. New patch bettervr 0027; no Cemu
    harder as the draw grows, and go slack after the shot or when a draw is cancelled.
 6. With a one-handed weapon and a shield, raise the shield to your chest, then pull L2: a stop at about 20 %.
    Lower the shield and pull again: it must be free.
-7. Send the felt notes from steps 3-6, the step 1 setting, and every line of `/data/ps5cemu/logs/boot.log` that
+7. Send the felt notes from steps 3-6, the step 1 setting, and every line of `/data/botwvr/launcher/logs/boot.log` that
    contains `[trig]` or `trigger effects`. In particular: `hmd2: Sense trigger effects bound (both hands ...)`,
    the eleven `[trig test] step N/11 ... rc=0x...` pairs (one DualSense line and one Sense line a step), the
    `[trig] Sense both hands (0x78) L2 ..., R2 ... -> 0x...` lines from the bow and the shield, and `Sense off`.
@@ -3241,7 +3241,7 @@ Hmd2 submit.
 
 **Test request 54 (v0.6 performance, 13.60 console).** In VR at 1x, play 60 s in a village and 60 s on Hyrule Field,
 then set 1.5x and repeat; send the logs zip. Say whether the picture shimmers less at 1x, whether 1.5x is sharper,
-and what the TV shows while VR runs. From `/data/ps5cemu/logs/boot.log`, send every `[draws]` line (it says how much
+and what the TV shows while VR runs. From `/data/botwvr/launcher/logs/boot.log`, send every `[draws]` line (it says how much
 is still replayed), the `[frame]` lines, the `[perf]` fps lines, and `Graphics pack presets:` (1x must read
 `1984x2048`).
 
@@ -5426,7 +5426,7 @@ below), since M3 can only work if M2's flat screen does.
   (turning and leaning)? Is it the right way up, and are left and right the right way round? Is
   the HUD visible, and where? Flicker, judder, colours?
 - **TV:** what it showed in step 4.
-- **From `/data/ps5cemu/logs/boot.log`:** every line with `[vr]`, `[vr-xr]` or `[bettervr]`, the
+- **From `/data/botwvr/launcher/logs/boot.log`:** every line with `[vr]`, `[vr-xr]` or `[bettervr]`, the
   `[perf]` lines while it ran, and any `[crash]` lines. If it crashed or froze, the whole boot.log
   and the step it happened in.
 - **If BetterVR didn't start:** the last `[bettervr] [ERROR]` line, which says why.
@@ -5474,7 +5474,7 @@ below), since M3 can only work if M2's flat screen does.
   green or wrong in colour? Roughly how big and sharp is it, and does it follow your head?
 - **TV:** did it still show the game? Any difference from flat?
 - **Quit:** did quitting work, and what did the headset show after?
-- **From `/data/ps5cemu/logs/boot.log`:** every line with `[vr]` (including `[vr] hmd2: …`), the
+- **From `/data/botwvr/launcher/logs/boot.log`:** every line with `[vr]` (including `[vr] hmd2: …`), the
   `[perf] … fps over 10 s` lines while VR was on, and any `[crash]` lines. If it crashed, also send
   the whole boot.log.
 - **The flat run in Install step 3:** did it play as before? Two of its `[perf]` lines are enough.
@@ -5523,7 +5523,7 @@ you used.
 
 **Send back:**
 
-- From `/data/ps5cemu/logs/boot.log`, every `[perf] … fps over 10 s; …` line from the game (FPS,
+- From `/data/botwvr/launcher/logs/boot.log`, every `[perf] … fps over 10 s; …` line from the game (FPS,
   long frames, GPU-thread waits, `GPU busy N%`, draws a frame). Also the `[vulkan] VideoOut surface …
   at … Hz` and `[vulkan] frame pacing …` lines.
 - The build you used, the resolution, and the two places.
