@@ -1,0 +1,207 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Fri, 4 Dec 2026 14:52:48 +0100
+Subject: [PATCH] PS5: the backdrop shadow compare also accepts the main matrix
+ fitted to the block's record view; built, untested on console
+
+The per-view block may hold the main camera's shadow matrix as it was captured, or the same matrix
+re-fitted to the block's record view by the game's per-view build. The previous compare accepted only the
+raw matrix, so a re-fitted copy would have left the retime inert.
+
+hook_PrepareBackdropShadowRows now reads the main camera's record view from VFC entry 0 (the view the pack
+uses as monoView when it retimes the main eye) and checks both candidates: the raw matrix and the matrix
+multiplied by V_main_record * inv(V_record). The same correction, S' = S * V_record * inv(V_live), is
+written for a matching cascade either way. The entry line names which candidate the block held, and the
+five-second matched count includes either.
+
+The view is read once per prepare, where the context's view array is still the game's. Both the pack's
+little-endian reading and a big-endian reading are kept, so the comparison does not depend on the array's
+byte order. No draw, pass, readback, allocation or lock is added.
+---
+ src/game/botw/camera/stereo_view.cpp | 94 +++++++++++++++++++++++-----
+ 1 file changed, 78 insertions(+), 16 deletions(-)
+
+diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
+index af0a122..e29aae2 100644
+--- a/src/game/botw/camera/stereo_view.cpp
++++ b/src/game/botw/camera/stereo_view.cpp
+@@ -165,6 +165,11 @@ struct BackgroundGpuViewState {
+     float mainStuff5 = 0.0f;
+     // the pose the game built the background block from; its shadow rows are fitted to this view
+     BEMatrix34 recordView = {};
++    // the main camera's record view (VFC entry 0), the view the captured shadow matrix is fitted to. The view
++    // array is read as little endian like the pack's getRecordCameraView; the big-endian reading is kept as a
++    // fallback so a wrong endianness cannot hide the record-fitted copy.
++    BEMatrix34 mainRecordViewLE = {};
++    BEMatrix34 mainRecordViewBE = {};
+ };
+ 
+ static BackgroundGpuViewState s_backgroundGpuViewState;
+@@ -215,6 +220,27 @@ static bool IsCodecaveRange(uint32_t address, uint32_t size) {
+     return address >= 0x01800000 && address <= 0x01C00000 - size;
+ }
+ 
++// VFC entry 0's view: the main camera's record view the captured shadow matrix is fitted to. The pack's
++// getRecordCameraView reads the same words as host floats, i.e. little endian; the big-endian reading is kept beside
++// it so the comparison does not depend on that reading being right.
++static bool ReadMainRecordView(uint32_t ctx, BEMatrix34& outLE, BEMatrix34& outBE) {
++    const uint32_t vfc = ReadGuestU32(ctx + 0x0C);
++    if (vfc == 0 || !IsGuestRange(vfc, 12 * sizeof(float))) return false;
++    float valuesLE[12];
++    float valuesBE[12];
++    for (uint32_t i = 0; i < 12; i++) {
++        valuesLE[i] = ReadGuestFloatLE(vfc + i * 4);
++        valuesBE[i] = ReadGuestFloat(vfc + i * 4);
++    }
++    outLE.x_x = valuesLE[0]; outLE.y_x = valuesLE[1]; outLE.z_x = valuesLE[2]; outLE.pos_x = valuesLE[3];
++    outLE.x_y = valuesLE[4]; outLE.y_y = valuesLE[5]; outLE.z_y = valuesLE[6]; outLE.pos_y = valuesLE[7];
++    outLE.x_z = valuesLE[8]; outLE.y_z = valuesLE[9]; outLE.z_z = valuesLE[10]; outLE.pos_z = valuesLE[11];
++    outBE.x_x = valuesBE[0]; outBE.y_x = valuesBE[1]; outBE.z_x = valuesBE[2]; outBE.pos_x = valuesBE[3];
++    outBE.x_y = valuesBE[4]; outBE.y_y = valuesBE[5]; outBE.z_y = valuesBE[6]; outBE.pos_y = valuesBE[7];
++    outBE.x_z = valuesBE[8]; outBE.y_z = valuesBE[9]; outBE.z_z = valuesBE[10]; outBE.pos_z = valuesBE[11];
++    return true;
++}
++
+ static void WriteGuestU32(uint32_t address, uint32_t value) {
+     if (!IsGuestRange(address, sizeof(uint32_t))) {
+         return;
+@@ -1351,8 +1377,9 @@ static bool ReadUniformBlockSlotRows(uint32_t blockObject, uint32_t slot, uint32
+ // The background block's own shadow rows (DepthShadowProj, slot 17) are the block's copy of the main eye's shadow
+ // matrix: the rc1 console session's prepared windows never found a captured slot-17 entry in block 22's rows, and
+ // the per-view block is built from the main block's shadow data. The comparison below measures that copy on the
+-// console: only a cascade whose rows equal the main block's is retimed. The block's view is still the record view
+-// the game built it with, so a matching cascade is retimed to the view the block is drawn with:
++// console: it accepts the main block's matrix as-is or the same matrix re-fitted to the block's record view, and
++// only a matching cascade is retimed. The block's view is the record view the game built it with, so a matching
++// cascade is retimed to the view the block is drawn with:
+ // S' = S * V_record * inv(V_live), the same adaptation recalcShadowUniforms writes for the main eye. The rows are
+ // read from block 22 itself, so no captured list is needed; only that block's rows are written. They are staged in
+ // the tail of the captured-entry array (its last five entries are never live) and emit_backdropShadowRows writes them
+@@ -1420,6 +1447,7 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+     StagedRow rows[kMaxStagedRows] = {};
+     uint32_t rowCount = 0;
+     uint32_t matchedCascades = 0;
++    const char* sourceName = "the main eye's matrix";
+     if (reason == nullptr) {
+         // the view the block is drawn with this eye, and the one the game built its rows with. Both are view matrices
+         // (world -> view); S' = S * V_record * inv(V_live), with S and the result row-major like the pack's m[16].
+@@ -1433,23 +1461,45 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+             const glm::mat4 recordView = glm::mat4(state.recordView.getLEMatrix());
+             const glm::mat4 liveView = glm::mat4(live.getLEMatrix());
+             const glm::mat4 correction = recordView * glm::inverse(liveView);
++            // the game fitted the captured matrix to the main record view; the per-view block holds either that
++            // matrix as-is or the same matrix re-fitted to the block's record view. Both candidates are checked,
++            // and the entry line says which one the block held.
++            const glm::mat4 mainRecordLE = glm::mat4(state.mainRecordViewLE.getLEMatrix());
++            const glm::mat4 mainRecordBE = glm::mat4(state.mainRecordViewBE.getLEMatrix());
++            const glm::mat4 toRecordLE = mainRecordLE * glm::inverse(recordView);
++            const glm::mat4 toRecordBE = mainRecordBE * glm::inverse(recordView);
++            const auto matricesMatch = [](const glm::mat4& a, const glm::mat4& b) {
++                const float* aValues = glm::value_ptr(a);
++                const float* bValues = glm::value_ptr(b);
++                for (int i = 0; i < 16; i++) {
++                    float difference = aValues[i] - bValues[i];
++                    if (difference < 0.0f) difference = -difference;
++                    const float scale = std::max(1.0f, std::max(std::fabs(aValues[i]), std::fabs(bValues[i])));
++                    if (difference > scale * 1.0e-6f) return false;
++                }
++                return true;
++            };
++            bool sawRaw = false;
++            bool sawFitted = false;
+ 
+             for (uint32_t cascade = 0; cascade < kCascades && rowCount + kRowsPerCascade <= kMaxStagedRows; cascade++) {
+                 float source[kRowsPerCascade * 4];
+-                bool cascadeMatches = true;
++                float mainSource[kRowsPerCascade * 4];
+                 for (uint32_t row = 0; row < kRowsPerCascade; row++) {
+                     for (uint32_t column = 0; column < 4; column++) {
+                         const uint32_t offset = (cascade * kRowsPerCascade + row) * slotStride + column * 4;
+-                        const float value = ReadGuestFloatLE(slotBase + offset);
+-                        source[row * 4 + column] = value;
+-                        const float mainValue = ReadGuestFloatLE(mainSlotBase + (cascade * kRowsPerCascade + row) * mainSlotStride + column * 4);
+-                        float difference = value - mainValue;
+-                        if (difference < 0.0f) difference = -difference;
+-                        const float scale = std::max(1.0f, std::max(std::fabs(value), std::fabs(mainValue)));
+-                        if (difference > scale * 1.0e-6f) cascadeMatches = false;
++                        source[row * 4 + column] = ReadGuestFloatLE(slotBase + offset);
++                        mainSource[row * 4 + column] = ReadGuestFloatLE(mainSlotBase + (cascade * kRowsPerCascade + row) * mainSlotStride + column * 4);
+                     }
+                 }
+-                if (!cascadeMatches) continue;
++                const glm::mat4 sourceMatrix = glm::transpose(glm::make_mat4(source));
++                const glm::mat4 mainMatrix = glm::transpose(glm::make_mat4(mainSource));
++                const bool rawMatch = matricesMatch(sourceMatrix, mainMatrix);
++                const bool fittedMatch = matricesMatch(sourceMatrix, mainMatrix * toRecordLE)
++                    || matricesMatch(sourceMatrix, mainMatrix * toRecordBE);
++                if (!rawMatch && !fittedMatch) continue;
++                if (rawMatch) sawRaw = true;
++                if (fittedMatch) sawFitted = true;
+ 
+                 // the entry's own four row addresses are guest data too: a row that is not fully in the game's range
+                 // is skipped as a whole matrix instead of being staged for an unchecked write
+@@ -1465,7 +1515,7 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+                 if (!destinationsOk) continue;
+                 matchedCascades++;
+ 
+-                const glm::mat4 retimed = glm::transpose(glm::make_mat4(source)) * correction;
++                const glm::mat4 retimed = sourceMatrix * correction;
+                 const glm::mat4 transposed = glm::transpose(retimed);
+                 const float* words = glm::value_ptr(transposed);
+                 for (uint32_t row = 0; row < kRowsPerCascade; row++) {
+@@ -1476,6 +1526,9 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+                     }
+                 }
+             }
++
++            if (sawRaw && !sawFitted) sourceName = "the main eye's raw matrix";
++            else if (sawFitted && !sawRaw) sourceName = "the main eye's matrix fitted to the record view";
+         }
+     }
+ 
+@@ -1488,18 +1541,18 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+             s_backdropShadowMatched.fetch_add(1, std::memory_order_relaxed);
+         }
+         if (!s_backdropShadowSourceLogged.exchange(true, std::memory_order_relaxed)) {
+-            Log::print<INFO>("[bgcam] backdrop shadow rows: block {}'s slot 17 holds the main eye's copy ({}/{} cascades); {} rows retimed to the replay view (slot 17 at {:08X})",
+-                blockIndex, matchedCascades, kCascades, rowCount, slotBase);
++            Log::print<INFO>("[bgcam] backdrop shadow rows: block {}'s slot 17 holds {} ({}/{} cascades); {} rows retimed to the replay view (slot 17 at {:08X})",
++                blockIndex, sourceName, matchedCascades, kCascades, rowCount, slotBase);
+         }
+         hCPU->gpr[3] = tableAddress;
+         return;
+     }
+ 
+     if (reason == nullptr) {
+-        reason = matchedCascades > 0 ? "only some of its cascades are the main eye's copy" : "its rows are not the main eye's copy";
++        reason = matchedCascades > 0 ? "its matching rows could not be written" : "its rows are not the main eye's matrix";
+     }
+     if (!s_backdropShadowSourceLogged.exchange(true, std::memory_order_relaxed)) {
+-        Log::print<INFO>("[bgcam] backdrop shadow rows: block {}'s slot 17 is not the main eye's copy on this frame ({}/{} cascades, {}): the background keeps the rows the game recorded",
++        Log::print<INFO>("[bgcam] backdrop shadow rows: block {}'s slot 17 is not the main eye's matrix on this frame ({}/{} cascades, {}): the background keeps the rows the game recorded",
+             blockIndex, matchedCascades, kCascades, reason);
+     }
+     hCPU->gpr[3] = 0;
+@@ -1652,6 +1705,13 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
+             const float stuff5 = proj11 != 0.0f ? 1.0f / proj11 : mainStuff5;
+             const float aspect = proj00 != 0.0f && proj11 != 0.0f ? proj11 / proj00 : mainAspect;
+ 
++            // the main camera's record view: the shadow matrix the game fitted for the frame is the one this view
++            // produced, and the per-view block may hold it as-is or fitted to the record view. Read once here, where
++            // the context's view array is still the game's.
++            BEMatrix34 mainRecordViewLE = {};
++            BEMatrix34 mainRecordViewBE = {};
++            ReadMainRecordView(ctx, mainRecordViewLE, mainRecordViewBE);
++
+             s_backgroundGpuViewState.prepared = true;
+             s_backgroundGpuViewState.left = left;
+             s_backgroundGpuViewState.sharedMemAddress = sharedMemAddress;
+@@ -1666,6 +1726,8 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
+             s_backgroundGpuViewState.mainStuff5 = mainStuff5;
+             s_backgroundGpuViewState.blockEntry = lookup.blockEntry;
+             s_backgroundGpuViewState.recordView = record.view;
++            s_backgroundGpuViewState.mainRecordViewLE = mainRecordViewLE;
++            s_backgroundGpuViewState.mainRecordViewBE = mainRecordViewBE;
+ 
+             // the shared view is what both eyes see unless Eye Separation moved them apart. Latest uses the view
+             // rebuilt from the scene's own latch above; Game camera uses the one the record wrote, one latch older.

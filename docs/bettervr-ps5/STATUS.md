@@ -25,7 +25,7 @@ what to send are in its own section below.
 6. **Test request 97 (prompt capture).** Add `"promptDiag": 1` last; mark the dialogue, inventory, shrine
    tutorial and loading tip, and send Cemu's `log.txt` with the mark numbers.
 
-Built, untested on console. **Checks.** The patch check applies all 60 BetterVR patches from `07abe223` and
+Built, untested on console. **Checks.** The patch check applies all 61 BetterVR patches from `07abe223` and
 all 72 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa patches 0006, 0008 and 0009
 and 0001-0006 to `75238ae4` in a temporary index. `tools/tests/test-prompt-diag.sh`,
 `tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
@@ -84,39 +84,42 @@ block was block 0, not block 22. The per-view block is built from the main block
 nothing to match because those rows never appear in the captured list.
 
 **The cause.** The replay rewrites block 22's view from the scene's latch (`hook_PrepareBackgroundGpuView`,
-`stereo_view.cpp:1588,1675-1677`), but its slot-17 rows keep the record view the block was built with. The head
+`stereo_view.cpp:1641,1737-1739`), but its slot-17 rows keep the record view the block was built with. The head
 moves between the two latches, so the shadow lookup trails the mountains by that difference and settles when the
 head stops.
 
-**The fix.** `hook_PrepareBackdropShadowRows` (`stereo_view.cpp:1363-1506`) reads block 22's own slot-17 rows (the
+**The fix.** `hook_PrepareBackdropShadowRows` (`stereo_view.cpp:1390-1559`) reads block 22's own slot-17 rows (the
 four `view space -> shadow UV` cascades, through the block's descriptor as `ReadUniformBlockView` reads slot 0),
-compares each cascade with the main block's slot-17 rows (`[shaderCtx+4]` entry 0), and when a cascade matches,
-retimes it to the view the block is drawn with: `S' = S * V_record * inv(V_live)`, the same adaptation
-`recalcShadowUniforms` writes for the main eye. Only block 22's rows are read and written; the interior's, the
-environment block's and the shadow pre-pass's rows are untouched. The captured-list matching, its count argument and
-its `changed` field are gone. The rows are staged in the tail of `s_shadowMats` and `emit_backdropShadowRows`
-(`patch_RND_StereoReplay.asm`) writes them with the same ordered little-endian packets `gpuWriteWordsLE` builds,
-after the main recalc's write and inside the existing `gpuWriteSetRightView` bracket, so the slot keeps per-eye
-variants as slots 0-7 do. Every row address is range-checked before it is staged, and an empty eye view is skipped.
-No draw, pass, readback, allocation or lock is added; outside a Beast the hooks are the same atomic load as before,
-and with the row's Main view the hook returns before reading anything.
+compares each cascade with the main block's slot-17 rows (`[shaderCtx+4]` entry 0), as captured or re-fitted to the
+block's record view (`V_main_record * inv(V_record)`), and when a cascade matches, retimes it to the view the block
+is drawn with: `S' = S * V_record * inv(V_live)`, the same adaptation `recalcShadowUniforms` writes for the main
+eye. Only block 22's rows are read and written; the interior's, the environment block's and the shadow pre-pass's
+rows are untouched. The captured-list matching, its count argument and its `changed` field are gone. The rows are
+staged in the tail of `s_shadowMats` and `emit_backdropShadowRows` (`patch_RND_StereoReplay.asm`) writes them with
+the same ordered little-endian packets `gpuWriteWordsLE` builds, after the main recalc's write and inside the
+existing `gpuWriteSetRightView` bracket, so the slot keeps per-eye variants as slots 0-7 do. Every row address is
+range-checked before it is staged, and an empty eye view is skipped. No draw, pass, readback, allocation or lock is
+added; outside a Beast the hooks are the same atomic load as before, and with the row's Main view the hook returns
+before reading anything.
 
 **The five-second line.** It now ends with `shadowRows R/P blocks, N rows, M matched`: `P` is the backdrop blocks
 the hook saw in the window, `R` the blocks whose rows were retimed, `N` their rows, and `M` the retimed blocks whose
-four cascades matched the main block's copy. `M > 0` is the proof that block 22's rows are the main eye's shadow
-matrix. `M = 0` with `R = 0` means the rows were not the copy on those frames, and the background kept the rows the
-game recorded. The entry logs one line:
-`[bgcam] backdrop shadow rows: block 22's slot 17 holds the main eye's copy (4/4 cascades); 16 rows retimed to the
-replay view (slot 17 at XXXXXXXX)`, or
-`[bgcam] backdrop shadow rows: block 22's slot 17 is not the main eye's copy on this frame (0/4 cascades, <reason>):
-the background keeps the rows the game recorded`.
+four cascades matched one of those two sources. `M > 0` is the proof that block 22's rows are the main eye's shadow
+matrix; the entry line says whether they were the raw matrix or the record-view-fitted one. `M = 0` with `R = 0`
+means the rows were neither on those frames, and the background kept the rows the game recorded. The entry logs one
+line:
+`[bgcam] backdrop shadow rows: block 22's slot 17 holds the main eye's raw matrix (4/4 cascades); 16 rows retimed
+to the replay view (slot 17 at XXXXXXXX)`, or
+`... holds the main eye's matrix fitted to the record view (4/4 cascades); ...`, or
+`[bgcam] backdrop shadow rows: block 22's slot 17 is not the main eye's matrix on this frame (0/4 cascades,
+<reason>): the background keeps the rows the game recorded`.
 
 **The row.** System, Advanced, "Divine Beast Backdrop (Debug)" keeps "Backdrop shadows" with Backdrop view (the
 default, this fix) and Main view (block 22's rows stay as the game recorded them, the previous build). It has its own
 reset, is part of Reset All Backdrop Values, is saved as `DivineBeastBackdropShadowFrame`, counts in
 `IsBackdropDebugDefault`, and the five-second summary's `debug:` suffix prints `shadows backdrop` or `shadows main`
 when a backdrop row is off its default (`mod_settings.h:704`; `mod_settings.cpp:18,30`; `imgui_menus.cpp:1722`;
-`stereo_view.cpp:1213`).
+`stereo_view.cpp:1239`).
 
 **The frame-wide environment and cloud-shadow frames are unchanged.** The environment inverse view
 (`recalcEnvViewUniforms`) and the baked cloud-shadow yaw frame are written from one frame-wide buffer before the
@@ -149,13 +152,14 @@ Backdrop shadows Backdrop view).
 **What it decides.** Step 1 is the fix: shadows that stay attached to the mountains while the head moves. Step 2 is
 the A/B: if Backdrop view and Main view look the same, the visible shadows are not the background block's slot 17.
 Step 3 is the check that only the background pass changed. The log's `shadowRows R/P blocks, N rows, M matched`
-decides the premise: `M/P` non-zero proves block 22's rows are the main eye's copy and the retime is live; `0/P`
-with `R = 0` means they are not the copy on those frames, and the entry's reason says which guard or mismatch
-stopped it. If `M` is full and the shadows still move, the frame-wide environment inverse view and baked
-cloud-shadow yaw frame are the next place to look; this build leaves them on the main eye like v0.8.0.
+decides the premise: `M/P` non-zero proves block 22's rows are the main eye's matrix (the entry line says raw or
+record-view-fitted) and the retime is live; `0/P` with `R = 0` means they were neither on those frames, and the
+entry's reason says which guard or mismatch stopped it. If `M` is full and the shadows still move, the frame-wide
+environment inverse view and baked cloud-shadow yaw frame are the next place to look; this build leaves them on the
+main eye like v0.8.0.
 
-**Checks.** The patch check applies all 60 patches from the 1.0.2 pin with `git am` in a clean worktree, and the
-resulting tree is `e3630c849421ffd91dd367baf5f862316aefeec4`. `tools/tests/test-bettervr-triggers.sh`,
+**Checks.** The patch check applies all 61 patches from the 1.0.2 pin with `git am` in a clean worktree, and the
+resulting tree is `92a3cc81a016be84e223d23402ea33f3cd154b33`. `tools/tests/test-bettervr-triggers.sh`,
 `tools/tests/test-bettervr-nids.py` and `python3 -B tools/lang.py check` pass. No host test compiles BetterVR, so
 the "BetterVR build" run is the compile check. Built, untested on console.
 
