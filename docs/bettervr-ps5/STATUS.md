@@ -92,7 +92,8 @@ head stops.
 four `view space -> shadow UV` cascades, through the block's descriptor as `ReadUniformBlockView` reads slot 0),
 compares each cascade with the main block's slot-17 rows (`[shaderCtx+4]` entry 0), as captured or re-fitted to the
 block's record view (`V_main_record * inv(V_record)`), and when a cascade matches, retimes it to the view the block
-is drawn with: `S' = S * V_record * inv(V_live)`, the same adaptation `recalcShadowUniforms` writes for the main
+is drawn with: `S' = S * V_main_record * inv(V_live)` for a cascade matched as captured, `S' = S * V_record * inv(V_live)`
+for one matched after the re-fit, the same adaptation `recalcShadowUniforms` writes for the main
 eye. Only block 22's rows are read and written; the interior's, the environment block's and the shadow pre-pass's
 rows are untouched. The captured-list matching, its count argument and its `changed` field are gone. The rows are
 staged in the tail of `s_shadowMats` and `emit_backdropShadowRows` (`patch_RND_StereoReplay.asm`) writes them with
