@@ -6,6 +6,31 @@ tested.
 Test request 77 (v0.8 haptics) is withdrawn with the haptics work; the requests after it move up one, so
 the console keyboard is 77, the tutorial shrine 78 and the cutscene height 79.
 
+## v0.9 test build
+
+One install covers all six requests this build adds: the `BotW-VR-v...zip` from the green "BetterVR build"
+run on this head. Run them in this order so a setting is changed once; each request's steps, log lines and
+what to send are in its own section below.
+
+1. **Test request 95 (dependencies).** Install and play 20-30 minutes, then the rain spot, the long session, a
+   share or archive, and 120 Hz on a 1080p display. Do this first, at every setting's default.
+2. **Test request 93 (backdrop shadows).** Vah Ruta with every backdrop row at its default: turn and nod, the
+   Backdrop view/Main view toggle, the interior, and a leave and re-enter.
+3. **Test request 94 (PlayStation marks).** Both Sense controllers and the DualSense: the menu footer, the four
+   How To Play pages, a switchable cutscene's L3 prompt, Controls and Play Style, and the launcher.
+4. **Test request 98 (footer and one hand).** Set L to Square (and A to Triangle if wanted) in the launcher,
+   then run with no Sense, the left only and the right only; restore the mapping after.
+5. **Test request 96 (1.25x compose).** VR Resolution 1.25x and `"profile": true`: the scaled blit, then
+   `"fastCompose": 0`, in the same rain spot; compare the picture and the compose lines.
+6. **Test request 97 (prompt capture).** Add `"promptDiag": 1` last; mark the dialogue, inventory, shrine
+   tutorial and loading tip, and send Cemu's `log.txt` with the mark numbers.
+
+Built, untested on console. **Checks.** The patch check applies all 59 BetterVR patches from `07abe223` and
+all 72 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa patches 0006, 0008 and 0009
+and 0001-0006 to `75238ae4` in a temporary index. `tools/tests/test-prompt-diag.sh`,
+`tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
+`python3 -B tools/lang.py check` pass.
+
 ## 2026-12-04: the menu footer follows a custom button mapping and only the Sense hands that are there; built, untested on console
 
 The footer's DualSense marks followed the launcher's A and B preset (A on Circle or A on Cross) and fixed L1/R1,
