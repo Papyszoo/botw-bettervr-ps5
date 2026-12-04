@@ -1599,8 +1599,13 @@ int rpc_process_pdu(struct rpc_context *rpc, char *buf, int size)
          * Excluding the reassembled case here left free_zdr clear, the copy
          * skipped, and the caller's buffer untouched while the callback still
          * reported success.
+         *
+         * Only a reply rpc_process_reply() left pending for its payload has one
+         * to copy. When it completed the PDU with an error callback instead,
+         * free_pdu is clear: the payload that follows is not the caller's, and
+         * copying it would write into a buffer it may already have freed.
          */
-        if (rpc->pdu && rpc->pdu->in.base) {
+        if (rpc->pdu && rpc->pdu->in.base && rpc->pdu->free_pdu) {
                 memcpy(&rpc->pdu->zdr, &zdr, sizeof(zdr));
                 rpc->pdu->free_zdr = 1;
         } else {

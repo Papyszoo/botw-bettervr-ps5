@@ -1,7 +1,7 @@
 # The Vulkan driver and Breath of the Wild at 4K60 and 8K30
 
 This is a read-through of the Vulkan driver PS5-ECAM links (Mihawk-99's RADV port: the
-[PS5_Mesa](https://github.com/mihawk-99/PS5_Mesa) fork at `7b59ef27`, built with
+[PS5_Mesa](https://github.com/mihawk-99/PS5_Mesa) fork at `75238ae4`, built with
 [PS5_Vulkan](https://github.com/mihawk-99/PS5_Vulkan)'s recipe at `fde9e37`), of how Cemu drives it,
 and of what could make Breath of the Wild run at 4K and 60 fps, and at 8K and 30. It ends with the
 settings for both, changes ranked, and how to test them.
@@ -12,12 +12,12 @@ console code was compiled against the platform headers. Every number for the con
 from PS5_Vulkan's own measurements, cited by their finding names (R34, R68 and so on in its
 `docs/HARDWARE_FINDINGS.md`), or is marked as an estimate.
 
-## The driver: 7b59ef2, with 120 Hz that works and frame pacing
+## The driver: 120 Hz that works and frame pacing
 
 The app pinned PS5_Mesa `0b2d6d1a` until 2026-10-06. Upstream has since rewritten its commit ids
 (that tree is now `504adad`, and the SDK fork's `95c08f27` is now `b83202b`, the same tree), so the old
-pins may stop being fetchable. `tools/deps.json` now pins upstream's current driver, `7b59ef27`
-(PS5_Vulkan `fde9e37` builds the same), which is `504adad` and four changes to the VideoOut swapchain:
+pins may stop being fetchable. The driver then was `7b59ef27` (PS5_Vulkan `fde9e37` builds the same),
+which is `504adad` and four changes to the VideoOut swapchain:
 
 | Change | What it does | What PS5-ECAM does with it |
 | --- | --- | --- |
@@ -26,7 +26,15 @@ pins may stop being fetchable. `tools/deps.json` now pins upstream's current dri
 | `aa44fa4` `wsi_videoout_set_flip_rate` | Each flip shows for at least 1, 2 or 3 vblanks (`sceVideoOutSetFlipRate`) | **Frame pacing**, a new setting (below) |
 | `7b59ef2` a mode for each size | Modes at 3840x2160, 2560x1440 and 1920x1080, which VideoOut scales to the screen | The surface takes the 3840x2160 mode by size (`port/ps5/vulkan_display.cpp`), as before |
 
-The winsys, where `patches/mesa` apply, is the same in both, and the patches apply unchanged.
+The new pin changes four winsys files, where `patches/mesa` apply; 0001-0005 still apply unchanged; 0006 is
+rebased below.
+
+`tools/deps.json` now pins `75238ae4`, 26 commits past `7b59ef27`. Two of them touch this read-through:
+`47e9eb61` counts 119.88 Hz only where the output offers the mode and the configure returns 0 (a
+vblank period of 0 is a failed wait), and the memory set `53cc83ff`, `249fe49d` and `f5610fe2`
+replaces patch 0007 (`f5610fe2` keeps a freed buffer's memory until the GPU has run what was
+submitted before, sparse ranges and an allocation retry included). Section 2's table says which
+patches remain.
 
 ### Frame pacing
 
@@ -262,17 +270,20 @@ These are in the working tree alongside this document.
   "radvEnvironment": {"RADV_THREADED_RECORDING": "1", "RADV_PS5_GPU_TIME": "1"}
   ```
 
-### 2. Driver patches (`patches/mesa`, against PS5_Mesa `7b59ef27`)
+### 2. Driver patches (`patches/mesa`, against PS5_Mesa `75238ae4`)
 
 Built and run on the PC model: about 110,000 submissions in 11 s, including 3.1M-word command
 buffers split into five AGC submissions in a buffer of their own, with RADV's assertions on (its
 check that the words copied equal the words planned held throughout). The console branch compiles
 against PS5_PayloadSDK's headers. None of them has run on a console. 0001-0004 were written against
 `0b2d6d1a` and apply to `7b59ef27` unchanged (the four commits between touch only the swapchain);
-0005 and 0006 were written against `7b59ef27`. RADV builds with all six there, and with 0006 alone.
-`make radv` builds 0006-0009 by default (0005 needs 0001-0004 under it; 0008 and 0009 replace parts of 0001-0003 and do not apply over them); `RADV_PATCHES` chooses others ([below](#building-with-the-patches)).
-0007 is not a performance change: it is the driver fix 3.0.0's archive was built with (Mesa
-`13aa9a88`), which the newer driver lacks, against GPU faults that stop the console.
+0005 was written against `7b59ef27`, and 0006 is rebased onto `47e9eb61` (the mode counts only where
+the output offers it and the configure returns 0; a vblank period of 0 is a failed wait). RADV builds
+with all six there, and with 0006 alone. `make radv` builds 0006, 0008 and 0009 by default (0005
+needs 0001-0004 under it; 0008 and 0009 replace parts of 0001-0003 and do not apply over them);
+`RADV_PATCHES` chooses others ([below](#building-with-the-patches)). 0007 is gone: Mesa
+`f5610fe2`, in the pin, is the driver fix 3.0.0's archive had (Mesa `13aa9a88`), against GPU faults
+that stop the console, extended to sparse ranges and an allocation retry.
 
 | Patch | What it changes | Expected effect | Risk |
 | --- | --- | --- | --- |
@@ -282,7 +293,6 @@ against PS5_PayloadSDK's headers. None of them has run on a console. 0001-0004 w
 | 0004 GPU busy time | With `RADV_PS5_GPU_TIME=1`, each submission carries a start timestamp (`COPY_DATA` of the GPU clock, RADV's top-of-pipe timestamp) and an end one (the bottom-of-pipe `RELEASE_MEM` the driver's GPU clock read already uses), and the statistics line gains `gpu_busy_pct` | Says whether BotW at 4K is GPU-bound | Low: off by default, and then nothing changes |
 | 0005 Flips on the GPU | With `RADV_PS5_GPU_FLIP=1`, a present puts `sceAgcDcbSetFlip`'s packets (mode 1, the flip's argument as their marker, as ps5vk flipped) on the queue in a submission of their own, behind the frame (`radv_ps5_submit_after`, which the swapchain links weak), instead of handing the frame to the flip thread | The GPU hands the flip to VideoOut as the frame's work ends: no core spinning on each frame's fence, no sleep between the frame and its flip, so a frame done just before a vblank makes it | Medium: off by default. Flips from the CPU and the GPU are never mixed out of order (a present goes to the thread only while the thread still holds flips, or when its frame's submission was deferred, which Cemu's never is), but whether VideoOut paces the GPU's flips with the flip rate as it paces `sceVideoOutSubmitFlip`'s is unmeasured |
 | 0006 Refresh rate asked for again | `wsi_videoout_set_high_frame_rate(high)` configures the open output again once no swapchain presents on it: 119.88 Hz where `param.json` (`PS5_VIDEOOUT_PARAM_JSON`, read again) declares high-frame-rate output, else 59.94 Hz; the display modes offered follow. The app calls it, weak, before each Wii U game (`ps5display::ConfigureOutput`) | **120 Hz output works after the new launcher**, which opens VideoOut first at 59.94 Hz: without it, the driver keeps the launcher's rate for the process. The boot log says `VideoOut configured again for the next surface: 119.88 Hz` | Low: **in the default build**. A process that never calls it behaves as before; it refuses (-1) while a swapchain still presents |
-| 0007 Freed buffers wait for the GPU | A destroyed buffer's direct memory waits, with the newest submission's sequence number, until the queue has run that far; what the GPU is done with is freed at each later destroy | **No GPU fault on memory freed while submitted work still uses it** (the whole console hangs on such a fault: Breath of the Wild's runes and scope did it before 3.0.0) | Low: **in the default build**, as in 3.0.0's driver. Memory is freed a little later |
 | 0008 Submissions on a thread of their own | With `RADV_PS5_SUBMIT_THREAD=1` (the app's `asyncSubmit`), a submission is planned, numbered and copied into the ring where it is made; a thread of the driver's own flushes it and calls `sceAgcDriverSubmitDcb`, in order, spinning `RADV_PS5_SUBMIT_SPIN_US` (2000) before it sleeps. What AGC is told outside a submission (the GPU clock read, the tessellation rings) waits for it to empty | The GPU thread no longer blocks in AGC: measured 8-19% idle before, 30-55% after (BotW at 4K, 2026-10-13) | Low: stress-tested (the real code, up to 8 submitters, sleeps and wakes, a full job ring, a refused submission; clean under ThreadSanitizer); off unless asked |
 | 0009 Waits' spin and sleep at run time | `RADV_PS5_WAIT_SPIN_US` and `RADV_PS5_WAIT_SLEEP_US` (1500 and 1000, as before; the app's `gpuWaitSleepUs`) for the waits for the GPU; `vkGetFenceStatus` answers without the clock. Replaces 0003's fixed 200 us | A wait wakes within a fifth of the time after the GPU gets there | Low: unchanged unless asked |
 
@@ -341,15 +351,16 @@ path is the model.
 ## Building with the patches
 
 `make radv` (`tools/build-radv.sh`) builds the patches `RADV_PATCHES` names, and the app links that
-build. PS5_Vulkan's recipe exports exactly the pinned revision (`git archive 7b59ef27`), so after
-the recipe has run, the script applies the patches to the same revision in a temporary index of
-the fork's repository, exports that tree, and builds it in `.deps/PS5_Vulkan/.deps/work/ps5cemu-radv-build`
-with the recipe's own release options, cross files and `mesa_clc`, into
-`.deps/PS5_Vulkan/.deps/native/radv-ps5cemu` (its `PROVENANCE.txt` lists the patches):
+build. PS5_Vulkan's recipe exports its own Mesa revision (`git archive 7b59ef27`); the script takes
+the port's pin from `tools/deps.json` (`75238ae4`), applies the patches to it in a temporary index
+of the fork's repository, exports that tree, and builds it in
+`.deps/PS5_Vulkan/.deps/work/ps5cemu-radv-build` with the recipe's own release options, cross files
+and `mesa_clc`, into `.deps/PS5_Vulkan/.deps/native/radv-ps5cemu` (its `PROVENANCE.txt` lists the
+patches):
 
 ```sh
-make release                          # 0006-0009, the default: 120 Hz output after the new launcher, freed buffers safe, the submit thread and wait timing the app can ask for
-make release RADV_PATCHES=all         # the earlier experiments, 0001-0007, for the A/B runs below
+make release                          # 0006, 0008 and 0009, the default: 120 Hz output after the new launcher, the submit thread and wait timing the app can ask for
+make release RADV_PATCHES=all         # the earlier experiments, 0001-0006, for the A/B runs below
 make release RADV_PATCHES=0004,0006   # some of them, by number
 make release RADV_PATCHES=            # none: the recipe's archive as it is
 ```
@@ -359,7 +370,7 @@ whenever the archive changed (`tools/build-cemu.sh`; ninja does not track it). T
 the pinned revision while the patches touch only the winsys and WSI, which keeps existing shader
 caches valid; the script gives a patch set that touches anything else, such as the compiler, the
 patched tree's id instead, so caches start over. Moving from
-`0b2d6d1a` to `7b59ef27` is a new id: each game's pipelines are compiled again once, on its first
+`7b59ef27` to `75238ae4` is a new id: each game's pipelines are compiled again once, on its first
 start with the new driver.
 
 The winsys's PC model (`-Dradv-winsys=ps5` without the cross files) builds on Ubuntu 24.04 with
@@ -380,8 +391,8 @@ Plateau tower.
 2. The two columns of "Breath of the Wild at 4K60 and 8K30" as they stand, then with frame pacing
    off, for what pacing changes.
 3. Each row of "Settings to test", one at a time, at 4K.
-4. The default driver at 4K (`make release`: 0006 and 0007, which leave submissions as they were), for
-   the other patches' own effect (`copy_ms`, `flush_ms` and FPS).
+4. The default driver at 4K (`make release`: 0006, 0008 and 0009, which leave submissions as they
+   were unless the app asks), for the other patches' own effect (`copy_ms`, `flush_ms` and FPS).
 5. `RADV_PS5_GPU_FLIP=1` at 4K, with the 4K60 column's settings: the boot log's `flips on the GPU`
    lines, FPS, and with frame pacing at 60 fps whether the pacing still holds.
 6. `cemuSubmitDraws` at 600, 1200 and 1800 at 4K, one per start of the app.

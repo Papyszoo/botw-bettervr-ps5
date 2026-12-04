@@ -64,12 +64,12 @@
     },
     {
       "name": "libzip",
-      "about": "libzip 1.11.4",
+      "about": "libzip 1.12.1",
       "kind": "archive",
-      "url": "https://github.com/nih-at/libzip/releases/download/v1.11.4/libzip-1.11.4.tar.xz",
-      "sha256": "8a247f57d1e3e6f6d11413b12a6f28a9d388de110adc0ec608d893180ed7097b",
+      "url": "https://github.com/nih-at/libzip/releases/download/v1.12.1/libzip-1.12.1.tar.xz",
+      "sha256": "c40062022a1963c80573d48f6070792297cecd7c6bffe3aefcac0d8b9bee8913",
       "extract": ".deps",
-      "creates": ".deps/libzip-1.11.4/CMakeLists.txt"
+      "creates": ".deps/libzip-1.12.1/CMakeLists.txt"
     },
     {
       "name": "glslang",
@@ -91,10 +91,10 @@
     },
     {
       "name": "ps5-mesa",
-      "about": "Mihawk-99's Mesa 26.2 fork: RADV with the PS5 winsys and the VideoOut swapchain, at the revision PS5_Vulkan pins (tools/build-radv.sh builds it with PS5_Vulkan's recipe)",
+      "about": "Mihawk-99's Mesa 26.2 fork: RADV with the PS5 winsys and the VideoOut swapchain, at the newest main the port takes; tools/build-radv.sh builds this revision with patches/mesa, with PS5_Vulkan's recipe for its release options, cross files and mesa_clc",
       "kind": "git",
       "url": "https://github.com/mihawk-99/PS5_Mesa.git",
-      "commit": "7b59ef27c1b09b9671bc4153c41940c3155c3af2",
+      "commit": "75238ae4db3249803df3deeba47340f6de27962e",
       "path": ".deps/PS5_Mesa",
       "creates": ".deps/PS5_Mesa/src/amd/vulkan/winsys/ps5/radv_ps5_winsys.c"
     },

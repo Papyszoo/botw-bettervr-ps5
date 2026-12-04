@@ -1258,8 +1258,14 @@ rpc_read_from_socket(struct rpc_context *rpc)
                                          * pdu->read_count is the amount of read data returned by
                                          * the server in this RPC response.
                                          */
-                                        if (!zdr_uint32_t(&rpc->pdu->zdr, &rpc->pdu->read_count))
+                                        if (!zdr_uint32_t(&rpc->pdu->zdr, &rpc->pdu->read_count)) {
+                                                if (rpc->fragments) {
+                                                        free(rpc->buf);
+                                                        rpc->buf = NULL;
+                                                        rpc_free_all_fragments(rpc);
+                                                }
                                                 return -1;
+                                        }
 
                                         /*
                                          * Now pos is pointing at the start of data, and
@@ -1338,8 +1344,24 @@ rpc_read_from_socket(struct rpc_context *rpc)
                                         free(rpc->buf);
                                         rpc->buf = NULL;
                                         rpc_free_all_fragments(rpc);
+                                        count = 0;
+                                } else {
+                                        /*
+                                         * A zero-copy READ whose reply was completed early (an
+                                         * error, or a status that says there is no payload) was
+                                         * read only to the ZCRP preamble. What is left of the
+                                         * record is still on the socket; read and discard it, or
+                                         * the next record starts in the middle of this one.
+                                         */
+                                        count = rpc->rm_xid[0] - rpc->pdu_size;
                                 }
                                 rpc_finished_pdu(rpc);
+                                if (count > 0 && rpc->fd == saved_fd) {
+                                        rpc->rm_xid[0] = count;
+                                        rpc->state = READ_PADDING;
+                                        rpc->inpos = 0;
+                                        continue;
+                                }
                                 break;
                         case READ_IOVEC:
                                 rpc->pdu->read_count -= rpc->pdu_size;

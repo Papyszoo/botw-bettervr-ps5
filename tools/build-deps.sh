@@ -64,15 +64,15 @@ if ! done_already libzip; then
     # check_function_exists passes. Answer the ones the console does not have: the Windows and
     # Annex K functions, and those its system modules do not export (arc4random, clonefile...).
     no_probe=()
-    for name in _CLOSE _DUP _FDOPEN _FILENO _FSEEKI64 _FSTAT64 _SETMODE _STAT64 _SNPRINTF _SNPRINTF_S \
+    for name in _CLOSE _DUP _FDOPEN _FILENO _FSEEKI64 _FTELLI64 _FSTAT64 _SETMODE _STAT64 _SNPRINTF _SNPRINTF_S \
             _SNWPRINTF_S _STRDUP _STRICMP _STRTOI64 _STRTOUI64 _UNLINK ARC4RANDOM CLONEFILE EXPLICIT_BZERO \
             EXPLICIT_MEMSET GETPROGNAME GETSECURITYINFO LOCALTIME_S MEMCPY_S SETMODE SNPRINTF_S STRERROR_S \
             STRERRORLEN_S STRICMP STRNCPY_S; do
         no_probe+=("-DHAVE_$name=0")
     done
     # As Cemu's vcpkg manifest has it: no default features (zlib only, no encryption).
-    ps5cemu_cmake "$deps/libzip-1.11.4" "$work/libzip" -DENABLE_COMMONCRYPTO=OFF -DENABLE_GNUTLS=OFF \
-        -DENABLE_MBEDTLS=OFF -DENABLE_OPENSSL=OFF -DENABLE_WINDOWS_CRYPTO=OFF -DENABLE_BZIP2=OFF \
+    ps5cemu_cmake "$deps/libzip-1.12.1" "$work/libzip" -DENABLE_COMMONCRYPTO=OFF -DENABLE_GNUTLS=OFF \
+        -DENABLE_OPENSSL=OFF -DENABLE_WINDOWS_CRYPTO=OFF -DENABLE_BZIP2=OFF \
         -DENABLE_LZMA=OFF -DENABLE_ZSTD=OFF -DBUILD_TOOLS=OFF -DBUILD_REGRESS=OFF -DBUILD_OSSFUZZ=OFF \
         -DBUILD_EXAMPLES=OFF -DBUILD_DOC=OFF -DLIBZIP_DO_INSTALL=ON "${no_probe[@]}"
     mark_done libzip

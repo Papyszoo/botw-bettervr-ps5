@@ -255,6 +255,68 @@ resulting tree is the same as the patch stack's own head (a diff of the two is e
 `tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
 `python3 -B tools/lang.py check` pass. No host test compiles BetterVR, so the "BetterVR build" run is the
 compile check. Built, untested on console.
+## 2026-12-03: libnfs 8.0.1's READ fixes, libsmb2 6.3's missing security fixes, libzip 1.12.1 and four Cemu fixes; built, untested on console
+
+- **libnfs.** The two 8.0.1 READ fixes (`5f59d4ff`, `b369bc16`) are in `third_party/libnfs/lib/pdu.c` and
+  `lib/socket.c`: a zero-copy READ whose reply completed with an error is not copied into the caller's
+  buffer and the rest of its record is discarded, and a reassembled reply that ends early frees its
+  buffer. 8.0.1's TLS changes are not taken (`HAVE_TLS` is off), and the pin stays master-based because
+  8.0.1 is a release branch without the two ZDR bounds commits.
+- **libsmb2.** The 6.3 branch's six security fixes were checked against the pinned master (406 commits
+  past 6.2): three are already in it, the DCE/RPC one is not part of the trimmed copy, and the two missing
+  ones are in: a QUERY_INFO success with no output buffer makes `stat`/`fstat`/`statvfs` fail with EIO
+  (`753e218`), and the NTLM encoder no longer copies from a NULL buffer (`5199123`).
+- **libzip 1.12.1.** Pinned in `tools/deps.json` (SHA-256 `c4006202…`), built by `tools/build-deps.sh`;
+  `_FTELLI64` is answered OFF like the other Windows probes and the removed MbedTLS option is dropped.
+  It has 1.12's denial-of-service fix (GHSA-m3wq-j48p-jxwh), SipHash and the CRC-at-EOF checks.
+- **Cemu patch 0070.** The tiling aperture is reworked (`9cac8759`): larger retiles run off the CPU
+  emulation thread, so BotW's texture uploads no longer stall it.
+- **Cemu patch 0071.** Attachments use an identity view (`2f49c079`), Cemu #1856's
+  `VK_ERROR_DEVICE_LOST`. The commit's snd_core hunks belong with its AX accuracy work and are left out.
+- **Cemu patch 0072.** A recompiled function's ranges are a small vector and every range the boundary
+  tracker follows is registered (`922f6179`); the port's 0041 already registered them, so this is
+  upstream's type and storage change.
+- **Cemu patch 0073.** STWCX reads XER.SO, the rotate swaps its operand after the temp move, and a
+  single-precision FMSUB no longer reports failure (`04eaa92a`).
+- **zlib stays 1.3.2/1.3.1.** A 1.4 update is planned in the deps report: the app's zlib is RADV's Mesa
+  wrap (1.3.1) and the host tools' is the boilerplate's hardcoded 1.3.2; neither moves with
+  `tools/deps.json` alone.
+- **PS5_Mesa.** The driver pin moves from `7b59ef27` to `75238ae4` (26 commits): the memory set
+  `53cc83ff`, `249fe49d` and `f5610fe2` backs a large buffer with several direct-memory ranges and
+  keeps a freed buffer's memory and range until the GPU has run what was submitted, sparse ranges
+  and an allocation retry included; `47e9eb61` counts 119.88 Hz only where the output offers the
+  mode and the configure returns 0. `patches/mesa` 0006 is rebased onto `47e9eb61`; 0007 is dropped
+  because `f5610fe2`, in the pin, waits the same way before releasing a freed buffer's memory.
+  The default patch set is now 0006, 0008 and 0009; PS5_Vulkan's pin is unchanged.
+
+**Checks.** The patch check applies all 54 BetterVR patches from the 1.0.2 pin and all 71 Cemu patches
+from `6db0f53a` with `git am` in clean worktrees; the Mesa patch check applies the default set
+(0006, 0008, 0009) and the experiment set (0001-0006) to `75238ae4` in a temporary index.
+`python3 -B tools/lang.py check` passes, and the
+changed libnfs and libsmb2 files compile with clang 18 against their `ps5/config.h`. The Tests
+workflow's netfs and archive tests run the port's share and archive code on the host (with the host's
+libzip), not these PS5 copies; the BetterVR build is their compile check. Built, untested on console.
+
+**Test request 95 (dependencies, 13.60 console).** Install the `BotW-VR-v...zip` from the green
+"BetterVR build" run on this head.
+
+1. **General play.** Play 20-30 minutes around Hyrule Field and a town, enter and leave a shrine, open
+   the map and the inventory, save and load. Watch for a new crash, a Vulkan device-lost, or a stall
+   (the picture stops while the sound continues); note where it happened.
+2. **Zora's Domain and Zora's River in rain.** Play 10-15 minutes in the rain, swim, fight, and cross
+   between the domain and the river. Say whether the frame rate or stutter is worse than v0.8.0.
+3. **A long session.** Play 45-60 minutes without restarting, moving between regions and menus. Report
+   any new crash or stall and whether the frame rate drifts.
+4. **Network share and archive, if used.** Launch one game from the SMB or NFS share and one from a
+   `.zip`, and open an update or DLC once: these are the library paths this build changes.
+5. **120 Hz on a display the console drives at 1080p.** With "120 Hz output" on, start the app and
+   then a game on a display the console drives at 1080p: the display must stay at 59.94 Hz, the boot
+   log must say `VideoOut configured again for the next surface: 59.94 Hz (120 Hz output is on, but
+   the display or VideoOut refused it)`, and its `wsi/videoout:` line must say the 119.88 Hz mode is
+   not offered there. On a 1440p display that takes 120 Hz, the `[vulkan]` line must say 119.88 Hz with no refusal note.
+6. **Send.** The build, the firmware, what each step did, and from `/data/ps5cemu/logs/boot.log` the
+   lines from a crash or a long frame (`[crash]`, `[vulkan]`, `[gpu]`) if there are any; if nothing went
+   wrong, say so.
 
 ## 2026-12-03: the Divine Beast backdrop is written from the scene's own XR latch; built, untested on console
 
