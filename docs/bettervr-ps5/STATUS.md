@@ -25,7 +25,7 @@ what to send are in its own section below.
 6. **Test request 97 (prompt capture).** Add `"promptDiag": 1` last; mark the dialogue, inventory, shrine
    tutorial and loading tip, and send Cemu's `log.txt` with the mark numbers.
 
-Built, untested on console. **Checks.** The patch check applies all 61 BetterVR patches from `07abe223` and
+Built, untested on console. **Checks.** The patch check applies all 64 BetterVR patches from `07abe223` and
 all 72 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa patches 0006, 0008 and 0009
 and 0001-0006 to `75238ae4` in a temporary index. `tools/tests/test-prompt-diag.sh`,
 `tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
@@ -102,7 +102,8 @@ range-checked before it is staged, and an empty eye view is skipped. No draw, pa
 added; outside a Beast the hooks are the same atomic load as before, and with the row's Main view the hook returns
 before reading anything.
 
-**The five-second line.** It now ends with `shadowRows R/P blocks, N rows, M matched`: `P` is the backdrop blocks
+**The five-second line.** It now ends with `shadowRows R/P blocks, N rows, M matched` and then the `spread:` fields:
+`P` is the backdrop blocks
 the hook saw in the window, `R` the blocks whose rows were retimed, `N` their rows, and `M` the retimed blocks whose
 four cascades matched one of those two sources. `M > 0` is the proof that block 22's rows are the main eye's shadow
 matrix; the entry line says whether they were the raw matrix or the record-view-fitted one. `M = 0` with `R = 0`
@@ -160,8 +161,8 @@ entry's reason says which guard or mismatch stopped it. If `M` is full and the s
 environment inverse view and baked cloud-shadow yaw frame are the next place to look; this build leaves them on the
 main eye like v0.8.0.
 
-**Checks.** The patch check applies all 61 patches from the 1.0.2 pin with `git am` in a clean worktree, and the
-resulting tree is `92a3cc81a016be84e223d23402ea33f3cd154b33`. `tools/tests/test-bettervr-triggers.sh`,
+**Checks.** The patch check applies all 64 patches from the 1.0.2 pin with `git am` in a clean worktree, and the
+resulting tree is `cb8eec2ee43ec0776d5e1a704541f1ad738a7e07`. `tools/tests/test-bettervr-triggers.sh`,
 `tools/tests/test-bettervr-nids.py` and `python3 -B tools/lang.py check` pass. No host test compiles BetterVR, so
 the "BetterVR build" run is the compile check. Built, untested on console.
 

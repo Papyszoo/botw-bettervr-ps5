@@ -1,0 +1,85 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Fri, 4 Dec 2026 16:28:15 +0100
+Subject: [PATCH] PS5: the backdrop's raw shadow copy is retimed from the main
+ record view; built, untested on console
+
+When block 22's slot 17 equals the main block's slot 17, its rows are the captured matrix, which the game fitted to the main camera's record view (VFC entry 0); the correction now uses that view instead of the block's record view. The record-view-fitted candidate keeps the block's record view. An unreadable main record view retimes no raw copy. No other change.
+---
+ src/game/botw/camera/stereo_view.cpp | 33 ++++++++++++++++------------
+ 1 file changed, 19 insertions(+), 14 deletions(-)
+
+diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
+index db19153..e416e32 100644
+--- a/src/game/botw/camera/stereo_view.cpp
++++ b/src/game/botw/camera/stereo_view.cpp
+@@ -1450,12 +1450,12 @@ static bool ReadUniformBlockSlotRows(uint32_t blockObject, uint32_t slot, uint32
+ // matrix: the rc1 console session's prepared windows never found a captured slot-17 entry in block 22's rows, and
+ // the per-view block is built from the main block's shadow data. The comparison below measures that copy on the
+ // console: it accepts the main block's matrix as-is or the same matrix re-fitted to the block's record view, and
+-// only a matching cascade is retimed. The block's view is the record view the game built it with, so a matching
+-// cascade is retimed to the view the block is drawn with:
+-// S' = S * V_record * inv(V_live), the same adaptation recalcShadowUniforms writes for the main eye. The rows are
+-// read from block 22 itself, so no captured list is needed; only that block's rows are written. They are staged in
+-// the tail of the captured-entry array (its last five entries are never live) and emit_backdropShadowRows writes them
+-// after the main recalc's shadow write.
++// only a matching cascade is retimed. A raw copy was fitted to the main camera's record view; a refitted copy was
++// fitted to the record view the game built the block with. Each is retimed from its own fit view to the view the
++// block is drawn with: S' = S * V_fit * inv(V_live), the same adaptation recalcShadowUniforms writes for the main
++// eye. The rows are read from block 22 itself, so no captured list is needed; only that block's rows are written.
++// They are staged in the tail of the captured-entry array (its last five entries are never live) and
++// emit_backdropShadowRows writes them after the main recalc's shadow write.
+ // Called from recalcBackgroundGpuView (patch_RND_StereoReplay.asm) with r3 = the staging area and f1 = the eye
+ // offset; returns the staged rows' address in r3. The five-second summary reports the window's retimed/prepared
+ // blocks, rows and matched blocks; the entry's line says whether block 22's rows matched the main block's copy.
+@@ -1521,8 +1521,9 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+     uint32_t matchedCascades = 0;
+     const char* sourceName = "the main eye's matrix";
+     if (reason == nullptr) {
+-        // the view the block is drawn with this eye, and the one the game built its rows with. Both are view matrices
+-        // (world -> view); S' = S * V_record * inv(V_live), with S and the result row-major like the pack's m[16].
++        // the view the block is drawn with this eye, and the view each of the two possible sources was fitted to.
++        // Both are view matrices (world -> view); S' = S * V_fit * inv(V_live), with S and the result row-major
++        // like the pack's m[16].
+         VRSharedMemory sharedMem = {};
+         Guest::Read(state.sharedMemAddress, &sharedMem);
+         const BEMatrix34& live = left ? sharedMem.leftView : sharedMem.rightView;
+@@ -1532,12 +1533,16 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+         else {
+             const glm::mat4 recordView = glm::mat4(state.recordView.getLEMatrix());
+             const glm::mat4 liveView = glm::mat4(live.getLEMatrix());
+-            const glm::mat4 correction = recordView * glm::inverse(liveView);
+-            // the game fitted the captured matrix to the main record view; the per-view block holds either that
+-            // matrix as-is or the same matrix re-fitted to the block's record view. Both candidates are checked,
+-            // and the entry line says which one the block held.
+             const glm::mat4 mainRecordLE = glm::mat4(state.mainRecordViewLE.getLEMatrix());
+             const glm::mat4 mainRecordBE = glm::mat4(state.mainRecordViewBE.getLEMatrix());
++            // a raw copy was fitted by the game to the main camera's record view, a record-view-fitted copy to the
++            // block's own record view. Each is retimed from the view it was fitted to; an unreadable main record
++            // view cannot retime a raw copy, so nothing is written then.
++            const bool mainRecordEmpty = mainRecordLE[0][0] == 0.0f && mainRecordLE[1][1] == 0.0f && mainRecordLE[2][2] == 0.0f;
++            const glm::mat4 rawCorrection = mainRecordLE * glm::inverse(liveView);
++            const glm::mat4 fittedCorrection = recordView * glm::inverse(liveView);
++            // the per-view block holds either that matrix as-is or the same matrix re-fitted to the block's record
++            // view. Both candidates are checked, and the entry line says which one the block held.
+             const glm::mat4 toRecordLE = mainRecordLE * glm::inverse(recordView);
+             const glm::mat4 toRecordBE = mainRecordBE * glm::inverse(recordView);
+             const auto matricesMatch = [](const glm::mat4& a, const glm::mat4& b) {
+@@ -1566,7 +1571,7 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+                 }
+                 const glm::mat4 sourceMatrix = glm::transpose(glm::make_mat4(source));
+                 const glm::mat4 mainMatrix = glm::transpose(glm::make_mat4(mainSource));
+-                const bool rawMatch = matricesMatch(sourceMatrix, mainMatrix);
++                const bool rawMatch = !mainRecordEmpty && matricesMatch(sourceMatrix, mainMatrix);
+                 const bool fittedMatch = matricesMatch(sourceMatrix, mainMatrix * toRecordLE)
+                     || matricesMatch(sourceMatrix, mainMatrix * toRecordBE);
+                 if (!rawMatch && !fittedMatch) continue;
+@@ -1587,7 +1592,7 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+                 if (!destinationsOk) continue;
+                 matchedCascades++;
+ 
+-                const glm::mat4 retimed = sourceMatrix * correction;
++                const glm::mat4 retimed = sourceMatrix * (rawMatch ? rawCorrection : fittedCorrection);
+                 const glm::mat4 transposed = glm::transpose(retimed);
+                 const float* words = glm::value_ptr(transposed);
+                 for (uint32_t row = 0; row < kRowsPerCascade; row++) {
