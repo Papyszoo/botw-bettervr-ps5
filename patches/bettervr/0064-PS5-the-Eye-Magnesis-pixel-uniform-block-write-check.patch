@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Fri, 4 Dec 2026 15:21:55 +0100
+Subject: [PATCH] PS5: the Eye Magnesis pixel uniform block write checks the
+ game pointer first; built, untested on console
+
+hook_ModifyPixelUniformBlockData reads and writes the block the game passes in r5 with Guest::Read/Guest::Write, which are unchecked copies; r5 is guest data. A value outside the game's range (the existing IsGuestRange helper) is now refused before either copy, so the block keeps what the game set; the refusal is logged once per five seconds. No other change.
+---
+ src/game/botw/camera/stereo_view.cpp | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
+index e29aae2..f55db2e 100644
+--- a/src/game/botw/camera/stereo_view.cpp
++++ b/src/game/botw/camera/stereo_view.cpp
+@@ -1976,6 +1976,18 @@ static void hook_ModifyPixelUniformBlockData(PPCInterpreter_t* hCPU) {
+         return;
+     }
+ 
++    // PS5: r5 is the game's pixel uniform block pointer; a value outside the game's range is not read or written
++    // through, and the block keeps what the game set. The refusal is logged once per five seconds, not per block.
++    if (!IsGuestRange(hCPU->gpr[5], sizeof(glm::fvec4))) {
++        static uint64_t s_lastBlockRefusedNs = 0;
++        const uint64_t now = GetTimeStamp();
++        if (now - s_lastBlockRefusedNs >= 5'000'000'000) {
++            s_lastBlockRefusedNs = now;
++            Log::print<WARNING>("[magnesis] pixel uniform block {:08X} is not a guest address: the block is left unchanged", hCPU->gpr[5]);
++        }
++        return;
++    }
++
+     glm::fvec4 ubData = {};
+     Guest::Read(hCPU->gpr[5], &ubData);
+ 
