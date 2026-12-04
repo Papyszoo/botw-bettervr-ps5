@@ -317,6 +317,53 @@ libzip), not these PS5 copies; the BetterVR build is their compile check. Built,
 6. **Send.** The build, the firmware, what each step did, and from `/data/ps5cemu/logs/boot.log` the
    lines from a crash or a long frame (`[crash]`, `[vulkan]`, `[gpu]`) if there are any; if nothing went
    wrong, say so.
+## 2026-12-03: the above-1x compose scales each eye with a blit and fills hmd2's buffer with the copy engine; built, untested on console
+
+At 1.25x the console measured the compose at 7.9-9.0 ms with the GPU otherwise idle (the 30 fps cutscene
+windows) against 4.4-4.6 ms at 1x. The difference is one full-frame compute dispatch over the 3968x2048
+side-by-side buffer: `xrEndFrame` binds each eye image and `compose.comp`'s `sampleEye` takes four
+bilinear taps for every output pixel whenever the source is larger than the eye (2480x2560 at 1.25x),
+then writes the pixel through a storage buffer to hmd2's host-visible eye buffer. At 1x no dispatch
+covers the eye pictures: each 1984x2048 image is copied into the buffer by the copy engine
+(`vkCmdCopyImageToBuffer`) and the shader only blends the HUD quad's box.
+
+**The fast path.** Above 1x, up to 1.25x, `xrEndFrame` now scales each eye with one linear
+`vkCmdBlitImage` into an eye-sized 1984x2048 image, copies those into hmd2's buffer exactly as the 1x
+path does, and keeps the HUD-only dispatch. The four-tap box stays for 1.5x and above (one bilinear tap
+would alias there), the mono picture, a source rect that is not the whole image, and a format without a
+linear blit. `bettervr.json`'s `"fastCompose": 0` keeps the old full-frame shader for an A/B; no key (or
+1) is the new path. The startup log says `compose above 1x: ... (bettervr.json's fastCompose)`, and the
+5 s `[draws]` line now names the path that window used: `compose X.XX ms (scaled blit)`, `(full shader)`
+or `(1x copy)`. The new path allocates two 1984x2048 images (32.5 MB) at its first frame; they are freed
+with the session.
+
+**Test request 96 (above-1x compose A/B at 1.25x, 13.60 console).** Install the `BotW-VR-v...zip` from
+the green "BetterVR build" run on this head. Set BetterVR's menu > System > VR Resolution to 1.25x, keep
+`"profile": true` in the app's `bettervr.json`, and stand in Zora's Domain in the rain for 2-3 minutes
+without moving the camera much.
+
+1. **New (default).** The boot log must say `compose above 1x: a scaled blit and copy into hmd2's
+   buffer` (with `(bettervr.json's fastCompose)`). Read two or three
+   `[vr-xr] [draws] per frame: ... compose X.XX ms (scaled blit) ...` lines and the nearest
+   `[vr-xr] 600 frames, X fps submitted ...` lines. Write down the headset fps and the compose ms.
+2. **Old.** Add `"fastCompose": 0`, restart the app, and run the same spot for the same time. The boot
+   log must say `compose above 1x: the full-frame shader ("fastCompose": 0)` and `[draws]` must say
+   `(full shader)`. Read the same two kinds of line.
+3. **Picture.** At 1.25x, look at the HUD's edges and text and at distant edges while turning. Say
+   whether new is softer, sharper or the same as old; open a menu or the scope once for the mono quad.
+
+**Send back:** the build, the two boot lines, the `[draws]` and 600-frame lines from both runs, and the
+picture comparison.
+
+**What it decides.** If new's compose is near the 1x 4.4-4.6 ms and the headset fps is higher for the
+same `[perf]` game fps, the fast path stays the default. If it is not faster, `fastCompose` stays as the
+A/B and the default returns to the full shader. A visible softening at 1.25x sends the path back to the
+4-tap box.
+
+**Checks.** The patch check applies all 54 BetterVR patches and the Cemu patches from their pins with
+`git am` in a clean worktree; `tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py`
+and `python3 -B tools/lang.py check` pass. No host test compiles the runtime, so the "BetterVR build"
+run is the compile check. Built, untested on console.
 
 ## 2026-12-03: the Divine Beast backdrop is written from the scene's own XR latch; built, untested on console
 
