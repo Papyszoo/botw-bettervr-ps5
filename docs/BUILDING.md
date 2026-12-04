@@ -21,7 +21,7 @@ sudo apt install rsync flex glslang-tools llvm-18-dev libclang-18-dev libclc-18-
 ## Targets
 
 ```bash
-make radv      # RADV, the Vulkan driver, with the driver patches RADV_PATCHES names (0006-0009 by default)
+make radv      # RADV, the Vulkan driver, with the driver patches RADV_PATCHES names (0006, 0008 and 0009 by default)
 make azahar    # Azahar's core and its PS5 frontend (build/azahar)
 make melonds   # melonDS's core and its PS5 frontend (build/melonds)
 make release   # the app (build/app/PPSA99360), dist/PS5-ECAM-vVERSION.zip with its SHA256SUMS,

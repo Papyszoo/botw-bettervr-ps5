@@ -64,7 +64,7 @@ libzip), not these PS5 copies; the BetterVR build is their compile check. Built,
    then a game on a display the console drives at 1080p: the display must stay at 59.94 Hz, the boot
    log must say `VideoOut configured again for the next surface: 59.94 Hz (120 Hz output is on, but
    the display or VideoOut refused it)`, and its `wsi/videoout:` line must say the 119.88 Hz mode is
-   not offered there. On a 1440p display that takes 120 Hz, the same lines must say 119.88 Hz.
+   not offered there. On a 1440p display that takes 120 Hz, the `[vulkan]` line must say 119.88 Hz with no refusal note.
 6. **Send.** The build, the firmware, what each step did, and from `/data/ps5cemu/logs/boot.log` the
    lines from a crash or a long frame (`[crash]`, `[vulkan]`, `[gpu]`) if there are any; if nothing went
    wrong, say so.

@@ -26,7 +26,7 @@ which is `504adad` and four changes to the VideoOut swapchain:
 | `aa44fa4` `wsi_videoout_set_flip_rate` | Each flip shows for at least 1, 2 or 3 vblanks (`sceVideoOutSetFlipRate`) | **Frame pacing**, a new setting (below) |
 | `7b59ef2` a mode for each size | Modes at 3840x2160, 2560x1440 and 1920x1080, which VideoOut scales to the screen | The surface takes the 3840x2160 mode by size (`port/ps5/vulkan_display.cpp`), as before |
 
-The winsys, where `patches/mesa` apply, is the same in both, and 0001-0005 apply unchanged; 0006 is
+The new pin changes four winsys files, where `patches/mesa` apply; 0001-0005 still apply unchanged; 0006 is
 rebased below.
 
 `tools/deps.json` now pins `75238ae4`, 26 commits past `7b59ef27`. Two of them touch this read-through:
