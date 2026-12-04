@@ -14,8 +14,9 @@ whether either Sense controller was connected, so with one Sense it drew the mis
 while the DualSense's buttons did those. The footer now reads the same mapping Cemu's input path reads, the
 launcher's Settings > Controls > Buttons through `app/controllers.cpp`'s `ListMappings`, for A, B, L and R, and
 each Sense hand's own connected state (`port/bettervr/xr/runtime.cpp`): a connected hand's marks, the DualSense's
-mapped button for the rest. The marks are the Kenney font's; an input it has no mark for keeps its name. No
-setting is added.
+mapped button for the rest. Navigate is the left hand's stick when that hand is connected; with only the right
+hand, the pad's sticks are not joined, so it is the pad's D-pad, which moves the cursor. The marks are the Kenney
+font's; an input it has no mark for keeps its name. No setting is added.
 
 **Test request 98 (menu footer with a custom mapping and one Sense, 13.60 console; new in this build).** Install
 the `BotW-VR-v...zip` from the green "BetterVR build" run on this head. Start Breath of the Wild in VR with the
@@ -24,17 +25,18 @@ DualSense as player 1.
 1. **A custom mapping, no Sense.** In the launcher's Settings > Controls > Buttons, set L to Square (and, if you
    like, A to Triangle). Turn both Sense controllers off, start the game and open BetterVR's menu: the footer
    should show Square for Previous Page (Triangle for Select), not L1 (or Circle).
-2. **One Sense.** With the left Sense on and the right one off, open the menu: Previous Page should be the left
-   hand's L2, and Select, Exit and Next Page the DualSense's mapped A, B and R (Circle, Cross and R1 by default),
-   not the right hand's Cross, Circle and R2. With the right Sense on and the left one off, Previous Page should
-   be the DualSense's L.
+2. **One Sense.** With the left Sense on and the right one off, open the menu: Navigate should be the left
+   hand's stick, Previous Page the left hand's L2, and Select, Exit and Next Page the DualSense's mapped A, B and
+   R (Circle, Cross and R1 by default), not the right hand's Cross, Circle and R2. With the right Sense on and
+   the left one off, Navigate should be the pad's D-pad (the pad's sticks do not move the cursor while a Sense
+   is connected) and Previous Page the DualSense's L.
 3. **Both, and neither.** With both Sense controllers on, the footer should read as test request 94 step 1; with
    neither, the DualSense's mapped A, B, L and R.
 
 **What it decides.** Steps 1-3 say whether the footer names the button that acts after a custom mapping and with a
 missing hand. A wrong mark is a mapping or glyph problem; say which footer item and which button acted.
 
-**Checks.** The patch check applies all 57 patches from the 1.0.2 pin with `git am` in a clean worktree;
+**Checks.** The patch check applies all 58 patches from the 1.0.2 pin with `git am` in a clean worktree;
 `tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py`,
 `bash tools/tests/test-prompt-diag.sh` and `python3 -B tools/lang.py check` pass. No host test compiles BetterVR,
 so the "BetterVR build" run is the compile check. Built, untested on console.
@@ -57,8 +59,10 @@ size, once. For each sampled texture small enough to be UI (2D, colour, 2048 wid
 it is a 128/256x1024 font sheet or a 48x48 mask), a key made of an FNV-1a 64 hash of the decoded upload bytes, its
 width, height, GX2 format and the guest address of the copy the draw sampled. A mark also says whether each key came
 from a depth-test-off draw. The log holds no pixels and no game file: only paths, sizes, formats, addresses and
-hashes. The caps are 128 file lines, 2048 keys, 4096 addresses, 32 marks and 64 keys a mark, each said once when
-reached; the boot log's mark line follows the same 32-mark cap.
+hashes. The caps are 128 file lines, 2048 keys, 4096 addresses, 32 marks and 64 keys a mark. The file, key,
+address and mark caps each write one line when reached; a mark with more than 64 live keys writes its own
+`mark N (+K keys not listed)` line, so two such marks write two. The boot log's mark line follows the same
+32-mark cap.
 
 **Patch.** Cemu 0090 adds `port/cemu/PromptDiag.h/.cpp` and six small hooks: the decoded texture upload
 (`LatteTextureLoader.cpp`), the texture unit each draw binds (`LatteTextureLegacy.cpp`), the Font/ and Layout/
