@@ -143,11 +143,13 @@ Backdrop shadows Backdrop view).
 3. **The interior.** Look at the Beast's own walls and floor, and at Link, while moving the head and while the
    backdrop is on screen. The interior's own shadows must not move with the head or change between the two views.
 4. **Leave and re-enter.** Leave Vah Ruta and enter it again: step 1 holds on the new entry.
-5. **Send.** The build, what each step did, and from `/data/botwvr/launcher/logs/boot.log`
+5. **Still head.** Hold the head still for 10 s inside Vah Ruta, once with the default compose and once with
+   bettervr.json's `"fastCompose": 0`; the `summary` lines' `spread:` fields say which input moved.
+6. **Send.** The build, what each step did, and from `/data/botwvr/launcher/logs/boot.log`
    `LC_ALL=C grep -a "\[bgcam\]" boot.log`: two or three `summary` lines from the turns with their
    `shadowRows ... matched` field; the entry's `backdrop shadow rows:` line; and any line that differs from the
-   previous session. At all defaults there is no `debug:` suffix; the summary ends with `shadowRows`. `matched` is
-   the proof at defaults.
+   previous session. At all defaults there is no `debug:` suffix; the summary carries `shadowRows ... matched` and
+   then the `spread:` fields. `matched` is the proof at defaults.
 
 **What it decides.** Step 1 is the fix: shadows that stay attached to the mountains while the head moves. Step 2 is
 the A/B: if Backdrop view and Main view look the same, the visible shadows are not the background block's slot 17.

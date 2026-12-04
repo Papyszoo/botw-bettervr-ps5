@@ -1,0 +1,152 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Fri, 4 Dec 2026 15:30:35 +0100
+Subject: [PATCH] PS5: the backdrop summary reports the window's spread of its
+ pose inputs; built, untested on console
+
+The five-second [bgcam] summary now ends with a spread block: the max minus
+the min, over the window, of the game camera's base position (x, y, z), the
+backdrop's base yaw, the written backdrop yaw and pitch, and the head pose's
+yaw, pitch and position (x, y, z). A still-head window with a moving backdrop
+therefore names the input that moved; all zero spreads leave the compose.
+
+The record hook keeps each input's min and max in plain floats while it
+already holds the record lock. The summary copies and resets them under the
+same lock once per five seconds, so there is no per-frame log, allocation or
+lock. The head yaw is the entry's continuous yaw, so a turn through +-180
+reads as the turn and not as a whole revolution. Outside a Beast nothing in
+this path runs.
+---
+ src/game/botw/camera/stereo_view.cpp | 76 +++++++++++++++++++++++++++-
+ 1 file changed, 74 insertions(+), 2 deletions(-)
+
+diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
+index e29aae2..24ce607 100644
+--- a/src/game/botw/camera/stereo_view.cpp
++++ b/src/game/botw/camera/stereo_view.cpp
+@@ -140,6 +140,58 @@ static std::atomic<uint32_t> s_backdropShadowPrepared{ 0 };
+ static std::atomic<uint32_t> s_backdropShadowRetimed{ 0 };
+ static std::atomic<uint32_t> s_backdropShadowRows{ 0 };
+ static std::atomic<uint32_t> s_backdropShadowMatched{ 0 };
++// the five-second line's pose window: for each input, the smallest and largest value the record hook saw since the
++// last summary. The record hook already holds s_backgroundRecordMutex, so these are plain floats; the summary copies
++// and resets them under the same lock once per five seconds. No per-frame lock, allocation or log is added.
++struct BackgroundSpread {
++    float min = 1.0e30f;
++    float max = -1.0e30f;
++
++    void Add(float value) {
++        min = std::min(min, value);
++        max = std::max(max, value);
++    }
++
++    float Value() const {
++        return max >= min ? max - min : 0.0f;
++    }
++};
++
++struct BackgroundPoseSpread {
++    BackgroundSpread gameBaseX;
++    BackgroundSpread gameBaseY;
++    BackgroundSpread gameBaseZ;
++    BackgroundSpread backdropBaseYaw;
++    BackgroundSpread viewYaw;
++    BackgroundSpread viewPitch;
++    BackgroundSpread headYaw;
++    BackgroundSpread headPitch;
++    BackgroundSpread headPosX;
++    BackgroundSpread headPosY;
++    BackgroundSpread headPosZ;
++};
++
++static BackgroundPoseSpread s_backgroundPoseSpread; // guarded by s_backgroundRecordMutex
++
++static void ResetBackgroundPoseSpread() {
++    s_backgroundPoseSpread = BackgroundPoseSpread{};
++}
++
++static void AddBackgroundPoseSpread(const glm::vec3& gameBasePos, float backdropBaseYaw, float viewYaw, float viewPitch,
++    float headYaw, float headPitch, const glm::vec3& headPos) {
++    s_backgroundPoseSpread.gameBaseX.Add(gameBasePos.x);
++    s_backgroundPoseSpread.gameBaseY.Add(gameBasePos.y);
++    s_backgroundPoseSpread.gameBaseZ.Add(gameBasePos.z);
++    s_backgroundPoseSpread.backdropBaseYaw.Add(backdropBaseYaw);
++    s_backgroundPoseSpread.viewYaw.Add(viewYaw);
++    s_backgroundPoseSpread.viewPitch.Add(viewPitch);
++    s_backgroundPoseSpread.headYaw.Add(headYaw);
++    s_backgroundPoseSpread.headPitch.Add(headPitch);
++    s_backgroundPoseSpread.headPosX.Add(headPos.x);
++    s_backgroundPoseSpread.headPosY.Add(headPos.y);
++    s_backgroundPoseSpread.headPosZ.Add(headPos.z);
++}
++
+ // the yaw the game's background camera carries over the base the scene's own view is built on. It is the outside
+ // world's placement for the Beast, not the entry's, so it is kept across entries: a cutscene that holds the camera
+ // can follow a loading screen (a respawn) and still needs the relation of the Beast the player is in. It is measured
+@@ -334,6 +386,7 @@ static void ClearBackgroundEntryState() {
+     s_backgroundPoseLagMsSum.store(0.0f, std::memory_order_relaxed);
+     s_backgroundPoseLagMsMax.store(0.0f, std::memory_order_relaxed);
+     s_backgroundPoseLagCount.store(0, std::memory_order_relaxed);
++    ResetBackgroundPoseSpread();
+     s_backdropShadowSourceLogged.store(false, std::memory_order_relaxed);
+     s_backdropShadowPrepared.store(0, std::memory_order_relaxed);
+     s_backdropShadowRetimed.store(0, std::memory_order_relaxed);
+@@ -805,6 +858,7 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+     // the head's own middle pose: the rotation the scene's own view is built on, and the contribution the follow rows
+     // scale
+     const glm::mat4 headPose = views->MiddlePose();
++    const glm::vec3 headPos = glm::vec3(headPose[3]);
+     float headOnlyPitch = 0.0f;
+     float headOnlyYaw = 0.0f;
+     CameraPitchYawDegrees(headPose, headOnlyPitch, headOnlyYaw);
+@@ -901,6 +955,7 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+             s_backgroundPoseLagMsSum.store(0.0f, std::memory_order_relaxed);
+             s_backgroundPoseLagMsMax.store(0.0f, std::memory_order_relaxed);
+             s_backgroundPoseLagCount.store(0, std::memory_order_relaxed);
++            ResetBackgroundPoseSpread();
+         }
+         else {
+             record.loggedViewProbe = s_backgroundRecord.loggedViewProbe;
+@@ -1017,6 +1072,11 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+             BuildBackgroundEyeViews(basePos, worldRot, settings.backdropEyeSeparation.load(), record.viewLeft, record.viewRight);
+         }
+ 
++        // the window's min/max for the summary: the game-camera inputs, the pose written this frame and the head
++        // pose the write used, so a still-head window says which of them moved. The yaw is the unwrapped head yaw,
++        // so a turn through +-180 reads as the turn and not as a whole revolution.
++        AddBackgroundPoseSpread(gameBasePos, backdropBaseYaw, backdropYaw, backdropPitch, headYawContinuous, headOnlyPitch, headPos);
++
+         s_backgroundLastGamePitch.store(gamePitch, std::memory_order_relaxed);
+         // the head's own pitch: in every mode the scene's base is a world-Y yaw, so this is also the pitch its view
+         // has. A zero here means the head was level, not that the game camera sample was missing.
+@@ -1285,8 +1345,16 @@ static void LogBackgroundSummary(bool left, bool wrote, uint32_t blockIndex) {
+     const uint32_t shadowRetimed = s_backdropShadowRetimed.exchange(0, std::memory_order_relaxed);
+     const uint32_t shadowRows = s_backdropShadowRows.exchange(0, std::memory_order_relaxed);
+     const uint32_t shadowMatched = s_backdropShadowMatched.exchange(0, std::memory_order_relaxed);
++    // the pose window is the record hook's, so it is copied and cleared under the record lock; the summary itself
++    // prints outside the lock, once per five seconds
++    BackgroundPoseSpread spread;
++    {
++        std::scoped_lock lock(s_backgroundRecordMutex);
++        spread = s_backgroundPoseSpread;
++        s_backgroundPoseSpread = BackgroundPoseSpread{};
++    }
+     const std::string debug = BackgroundDebugSummary();
+-    Log::print<INFO>("[bgcam] summary: block {}, left {}/{} right {}/{} (written/prepared), bgPitch {:.1f} headPitch {:.1f} bgViewPitch {:.1f} bgRoll {:.1f} headRoll {:.1f} poseLag mean {:.2f} max {:.2f} frames ({:.1f}/{:.1f} ms) shadowRows {}/{} blocks, {} rows, {} matched{}",
++    Log::print<INFO>("[bgcam] summary: block {}, left {}/{} right {}/{} (written/prepared), bgPitch {:.1f} headPitch {:.1f} bgViewPitch {:.1f} bgRoll {:.1f} headRoll {:.1f} poseLag mean {:.2f} max {:.2f} frames ({:.1f}/{:.1f} ms) shadowRows {}/{} blocks, {} rows, {} matched spread: gameBasePos {:.3f}/{:.3f}/{:.3f} backdropBaseYaw {:.2f} bgViewYaw {:.2f} bgViewPitch {:.2f} headYaw {:.2f} headPitch {:.2f} headPos {:.3f}/{:.3f}/{:.3f}{}",
+         s_backgroundLastBlockIndex.load(std::memory_order_relaxed),
+         s_backgroundLeftWrites.load(std::memory_order_relaxed), s_backgroundLeftPrepares.load(std::memory_order_relaxed),
+         s_backgroundRightWrites.load(std::memory_order_relaxed), s_backgroundRightPrepares.load(std::memory_order_relaxed),
+@@ -1294,7 +1362,11 @@ static void LogBackgroundSummary(bool left, bool wrote, uint32_t blockIndex) {
+         s_backgroundLastViewPitch.load(std::memory_order_relaxed),
+         s_backgroundLastGameRoll.load(std::memory_order_relaxed), s_backgroundLastHeadRoll.load(std::memory_order_relaxed),
+         poseLagFramesMean, poseLagFramesMax, poseLagMsMean, poseLagMsMax,
+-        shadowRetimed, shadowPrepared, shadowRows, shadowMatched, debug);
++        shadowRetimed, shadowPrepared, shadowRows, shadowMatched,
++        spread.gameBaseX.Value(), spread.gameBaseY.Value(), spread.gameBaseZ.Value(),
++        spread.backdropBaseYaw.Value(), spread.viewYaw.Value(), spread.viewPitch.Value(),
++        spread.headYaw.Value(), spread.headPitch.Value(),
++        spread.headPosX.Value(), spread.headPosY.Value(), spread.headPosZ.Value(), debug);
+     s_backgroundLeftPrepares.store(0, std::memory_order_relaxed);
+     s_backgroundLeftWrites.store(0, std::memory_order_relaxed);
+     s_backgroundRightPrepares.store(0, std::memory_order_relaxed);
