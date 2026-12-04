@@ -16,15 +16,16 @@ textures the game samples so the next build can recognise the prompts without gu
 **Switch.** `"promptDiag": 1` in `/data/botwvr/launcher/bettervr.json`, read once as the game starts; with no key the
 diagnostic is off and every hook is one flag check. The launcher's boot log says
 `[promptdiag] on (bettervr.json's promptDiag)`. While it is on, the Wii U in-game menu has one extra row,
-"Mark prompt visible": each press writes the textures sampled since the previous mark to Cemu's `log.txt` in one
-group, so the owner maps a mark number to the scene.
+"Mark prompt visible": each press, up to 32, writes the textures sampled since the previous mark to Cemu's `log.txt`
+in one group, so the owner maps a mark number to the scene.
 
 **What it writes.** Under Font/ and Layout/ (also `.sbfarc`, `.sblarc` and `Bootup.pack`) each opened path and its
 size, once. For each sampled texture small enough to be UI (2D, colour, 2048 wide and high at most, one mip unless
 it is a 128/256x1024 font sheet or a 48x48 mask), a key made of an FNV-1a 64 hash of the decoded upload bytes, its
-width, height, GX2 format and guest address. A mark also says whether each key came from a depth-test-off draw.
-The log holds no pixels and no game file: only paths, sizes, formats, addresses and hashes. The caps are 128 file
-lines, 2048 keys, 32 marks and 64 keys a mark, each said once when reached.
+width, height, GX2 format and the guest address of the copy the draw sampled. A mark also says whether each key came
+from a depth-test-off draw. The log holds no pixels and no game file: only paths, sizes, formats, addresses and
+hashes. The caps are 128 file lines, 2048 keys, 4096 addresses, 32 marks and 64 keys a mark, each said once when
+reached; the boot log's mark line follows the same 32-mark cap.
 
 **Patch.** Cemu 0090 adds `port/cemu/PromptDiag.h/.cpp` and six small hooks: the decoded texture upload
 (`LatteTextureLoader.cpp`), the texture unit each draw binds (`LatteTextureLegacy.cpp`), the Font/ and Layout/
@@ -52,8 +53,8 @@ prompt's scene has no such key, the capture filter is what to correct before any
 whether the TV and VR paths sample the same keys.
 
 **Checks.** `bash tools/tests/test-prompt-diag.sh`, `python3 -B tools/lang.py check`, and the patch check: all 68
-patches in this branch apply from Cemu's pin with `git am` in a clean clone, and the resulting tree is the one they
-were made from. The same 0090 also applies after the v0.9 deps patches 0070-0073. No console result is claimed.
+patches in this branch apply from Cemu's pin with `git am` in a clean clone. The same 0090 also applies after the
+v0.9 deps patches 0070-0073. No console result is claimed.
 
 ## 2026-12-03: the menus name the Sense controllers' buttons and draw PlayStation marks; built, untested on console
 

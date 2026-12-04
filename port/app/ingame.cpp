@@ -472,9 +472,10 @@ namespace
 			SetVolume(chosen && config.tv_volume >= 100 ? 0 : config.tv_volume + change * 10);
 		else if (id == "promptdiag-mark")
 		{
-			// the button-prompt diagnostic: the textures sampled since the last mark, in Cemu's log.txt
-			ps5promptdiag::Mark("in-game menu", LatteGPUState.frameCounter);
-			ps5log::Line("[promptdiag] mark asked from the in-game menu (frame {})", LatteGPUState.frameCounter);
+			// the button-prompt diagnostic: the textures sampled since the last mark, in Cemu's log.txt.
+			// The boot line follows Mark's answer, so the two logs stop at the same 32-mark cap.
+			if (ps5promptdiag::Mark("in-game menu", LatteGPUState.frameCounter))
+				ps5log::Line("[promptdiag] mark asked from the in-game menu (frame {})", LatteGPUState.frameCounter);
 		}
 		else if (id == "library")
 			s_libraryRequested = true; // held to here

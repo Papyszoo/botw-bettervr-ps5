@@ -2,8 +2,8 @@
 // The button-prompt diagnostic's keys, marks and caps (port/cemu/PromptDiag.cpp), on a PC.
 //
 // The keys are FNV-1a 64 over the decoded upload bytes, so they must be the same every boot; the
-// marks group what the draws sampled since the last one; and all four tables (files, keys, marks,
-// keys a mark) must stay capped. The Cemu hooks only supply the values tested here.
+// marks group what the draws sampled since the last one; and all five tables (files, keys,
+// addresses, marks, keys a mark) must stay capped. The Cemu hooks only supply the values tested here.
 
 #include "PromptDiag.h"
 
@@ -72,7 +72,7 @@ static void TestOff()
 	ps5promptdiag::FileOpened("/vol/content/Font/Font_EUen.sbfarc", 1);
 	ps5promptdiag::TextureUploaded(0x1000, 128, 1024, 0x34, 1);
 	ps5promptdiag::TextureSampled(0x1000, 128, 1024, 0x34);
-	ps5promptdiag::Mark("off", 1);
+	Check(!ps5promptdiag::Mark("off", 1), "a mark with the diagnostic off reports nothing written");
 	Check(g_lines.empty(), "off writes no line and keeps no keys");
 }
 
@@ -124,6 +124,16 @@ static void TestMarks()
 	Check(Has("1 keys live (1 ui)"), "the same content at two addresses is one key");
 
 	Start();
+	ps5promptdiag::TextureUploaded(0x1000, 64, 64, 0x01, 0x789);
+	ps5promptdiag::TextureUploaded(0x2000, 64, 64, 0x01, 0x789);
+	ps5promptdiag::BeginDraw(true);
+	ps5promptdiag::TextureSampled(0x2000, 64, 64, 0x01);
+	ps5promptdiag::EndDraw();
+	ps5promptdiag::Mark("sampled copy", 1);
+	Check(Has("0000000000000789-64x64-0001@0x00002000 ui=1") &&
+		!Has("0000000000000789-64x64-0001@0x00001000"), "the key line names the copy the draw sampled");
+
+	Start();
 	ps5promptdiag::TextureUploaded(0x3000, 64, 64, 0x01, 0x456);
 	ps5promptdiag::Mark("not sampled", 1);
 	Check(Has("no textures"), "an uploaded texture no draw sampled is not live");
@@ -147,15 +157,25 @@ static void TestCaps()
 	Check(Has("[promptdiag] file cap:"), "the file cap is said once");
 
 	Start();
-	for (uint32_t i = 0; i < 33; i++)
-		ps5promptdiag::Mark("cap", i);
+	bool lastMark = true;
+	for (uint32_t i = 0; i < 40; i++)
+		lastMark = ps5promptdiag::Mark("cap", i);
 	Check(Has("[promptdiag] mark cap:"), "the mark table stops at 32 marks");
 	Check(Has("[promptdiag] mark 32 \"cap\""), "the 32nd mark is still written");
+	Check(!lastMark, "a mark past the cap reports nothing written");
+	Check(Count("[promptdiag] mark cap:") == 1, "the mark cap is said once");
+	Check(!Has("[promptdiag] mark 0 "), "no mark is written past the cap");
 
 	Start();
 	for (uint32_t i = 0; i < 2049; i++)
 		ps5promptdiag::TextureUploaded(0x10000 + i, 128, 1024, 0x34, 0x500000 + i);
 	Check(Has("[promptdiag] key cap:"), "the key table stops at 2048 keys");
+
+	Start();
+	for (uint32_t i = 0; i < 4097; i++)
+		ps5promptdiag::TextureUploaded(0x700000 + i * 4, 48, 48, 0x01, 0x777);
+	Check(Has("[promptdiag] address cap:"), "the address table stops at 4096 addresses");
+	Check(Count("[promptdiag] address cap:") == 1, "the address cap is said once");
 
 	Start();
 	for (uint32_t i = 0; i < 70; i++)

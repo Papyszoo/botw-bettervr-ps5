@@ -26,6 +26,9 @@ namespace ps5promptdiag
 		constexpr std::size_t kMaxKeys = 2048;
 		constexpr std::size_t kMarkKeyLines = 64;
 		constexpr uint32_t kMaxMarks = 32;
+		// The address table maps uploads to keys: two addresses for every key is plenty, and a cap
+		// keeps the table bounded when the game re-uploads one texture at many addresses.
+		constexpr std::size_t kMaxAddresses = 4096;
 
 		// A texture the game might draw a prompt from: small enough to be UI, not a world surface.
 		constexpr uint32_t kMaxDimension = 2048;
@@ -73,6 +76,7 @@ namespace ps5promptdiag
 		bool s_fileCapLogged = false;
 		bool s_keyCapLogged = false;
 		bool s_markCapLogged = false;
+		bool s_addressCapLogged = false;
 
 		bool EndsWith(const std::string& text, const char* suffix)
 		{
@@ -133,6 +137,15 @@ namespace ps5promptdiag
 				kMaxMarks);
 			Log(buffer);
 		}
+
+		void LogAddressCap()
+		{
+			char buffer[192];
+			std::snprintf(buffer, sizeof(buffer),
+				"[promptdiag] address cap: %zu texture addresses recorded; later uploads are not matched to a key (restart the game for a new table)",
+				kMaxAddresses);
+			Log(buffer);
+		}
 	}
 
 	void SetEnabled(bool enabled)
@@ -149,6 +162,7 @@ namespace ps5promptdiag
 			s_fileCapLogged = false;
 			s_keyCapLogged = false;
 			s_markCapLogged = false;
+			s_addressCapLogged = false;
 		}
 		if (enabled)
 		{
@@ -218,6 +232,7 @@ namespace ps5promptdiag
 			return;
 		const std::string key = FormatKey(hash, width, height, format);
 		bool cap = false;
+		bool addressCap = false;
 		{
 			std::lock_guard lock(s_mutex);
 			if (!Enabled())
@@ -247,10 +262,24 @@ namespace ps5promptdiag
 				}
 			}
 			if (found != s_keys.end())
-				s_byTexture[TextureId{address, width, height, format}] = key;
+			{
+				const TextureId id{address, width, height, format};
+				if (s_byTexture.find(id) == s_byTexture.end() && s_byTexture.size() >= kMaxAddresses)
+				{
+					if (!s_addressCapLogged)
+					{
+						s_addressCapLogged = true;
+						addressCap = true;
+					}
+				}
+				else
+					s_byTexture[id] = key;
+			}
 		}
 		if (cap)
 			LogKeyCap();
+		if (addressCap)
+			LogAddressCap();
 	}
 
 	void TextureSampled(uint32_t address, uint32_t width, uint32_t height, uint32_t format)
@@ -265,6 +294,8 @@ namespace ps5promptdiag
 		const auto key = s_keys.find(texture->second);
 		if (key == s_keys.end())
 			return;
+		// the key line names the copy this draw sampled, not the first one uploaded
+		key->second.address = address;
 		key->second.live = true;
 		key->second.ui = key->second.ui || ui;
 	}
@@ -281,10 +312,10 @@ namespace ps5promptdiag
 		s_uiDraw.store(false, std::memory_order_relaxed);
 	}
 
-	void Mark(const char* label, uint32_t frame)
+	bool Mark(const char* label, uint32_t frame)
 	{
 		if (!Enabled())
-			return;
+			return false;
 		struct Live
 		{
 			uint32_t id;
@@ -297,13 +328,15 @@ namespace ps5promptdiag
 		};
 		std::vector<Live> live;
 		uint32_t mark = 0;
+		bool full = false;
 		bool cap = false;
 		{
 			std::lock_guard lock(s_mutex);
 			if (!Enabled())
-				return;
+				return false;
 			if (s_marks >= kMaxMarks)
 			{
+				full = true;
 				if (!s_markCapLogged)
 				{
 					s_markCapLogged = true;
@@ -324,10 +357,11 @@ namespace ps5promptdiag
 				}
 			}
 		}
-		if (cap)
+		if (full)
 		{
-			LogMarkCap();
-			return;
+			if (cap)
+				LogMarkCap();
+			return false;
 		}
 		const char* name = label && label[0] ? label : "mark";
 		if (live.empty())
@@ -335,7 +369,7 @@ namespace ps5promptdiag
 			char buffer[256];
 			std::snprintf(buffer, sizeof(buffer), "[promptdiag] mark %u \"%.48s\" frame %u: no textures", mark, name, frame);
 			Log(buffer);
-			return;
+			return true;
 		}
 		std::sort(live.begin(), live.end(), [](const Live& a, const Live& b) {
 			if (a.ui != b.ui)
@@ -368,5 +402,6 @@ namespace ps5promptdiag
 			std::snprintf(buffer, sizeof(buffer), "[promptdiag] mark %u (+%zu keys not listed)", mark, live.size() - shown);
 			Log(buffer);
 		}
+		return true;
 	}
 }

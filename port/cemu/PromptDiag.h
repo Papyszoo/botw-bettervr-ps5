@@ -8,10 +8,10 @@
 // samples. The player marks a prompt from the in-game menu, and the keys sampled since the last
 // mark are written to Cemu's log.txt in one group.
 //
-// Off unless bettervr.json's "promptDiag" is 1, read once as the game starts: each hook is then a
-// flag check. On, the table, the files and the marks are capped so a session stays a few hundred
-// KiB of text. Only paths, sizes, formats, addresses and hashes are written: no pixels and no
-// game files.
+// Off unless bettervr.json's "promptDiag" is non-zero (1 or true), read once as the game starts:
+// each hook is then a flag check. On, the tables, the files and the marks are capped so a session
+// stays a few hundred KiB of text. Only paths, sizes, formats, addresses and hashes are written:
+// no pixels and no game files.
 
 #pragma once
 
@@ -50,6 +50,8 @@ namespace ps5promptdiag
 	void EndDraw();
 
 	// Writes the keys sampled since the last mark, UI first, then starts again. The in-game menu's
-	// "Mark prompt visible" row calls this with the game's frame counter.
-	void Mark(const char* label, uint32_t frame);
+	// "Mark prompt visible" row calls this with the game's frame counter. Returns false when the
+	// diagnostic is off or the mark cap has been reached, so the caller logs only a mark that was
+	// written.
+	bool Mark(const char* label, uint32_t frame);
 }
