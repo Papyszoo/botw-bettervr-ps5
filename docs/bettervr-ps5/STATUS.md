@@ -78,8 +78,8 @@ a prepared block printed `R = 0, N = 0, C = 0` (for example
 `none found in block 22's slot 17 (no captured entry lies in its rows)` (`rc1-logs/boot.log:639,664,677,688,933`).
 The slot-17 setter that fills the captured list wrote another block: the `[bgcam] shadow context 3CE44F0C` line says
 its block's slot 0 is at the main camera position while the background position is thousands of units away
-(`... match no`, `boot.log:637`). The list was not empty, so the game did write the shadow matrix; it did not write
-block 22's rows through that setter. The per-view block is built from the main block's shadow data; the new
+(`... match no`, `boot.log:637`). The captured list was not empty, so the frame's setter ran; the slot-17 setter's
+block was block 0, not block 22. The per-view block is built from the main block's shadow data; the new
 `matched` field measures on the console whether block 22's slot-17 rows are that copy. The previous retime had
 nothing to match because those rows never appear in the captured list.
 
