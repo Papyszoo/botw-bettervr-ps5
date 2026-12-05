@@ -25,11 +25,27 @@ what to send are in its own section below.
 6. **Test request 97 (prompt capture).** Add `"promptDiag": 1` last; mark the dialogue, inventory, shrine
    tutorial and loading tip, and send Cemu's `log.txt` with the mark numbers.
 
-Built, untested on console. **Checks.** The patch check applies all 64 BetterVR patches from `07abe223` and
-all 73 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa patches 0006, 0008 and 0009
+Built, untested on console. **Checks.** The patch check applies all 65 BetterVR patches from `07abe223` and
+all 74 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa patches 0006, 0008 and 0009
 and 0001-0006 to `75238ae4` in a temporary index. `tools/tests/test-prompt-diag.sh`,
 `tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
 `python3 -B tools/lang.py check` pass.
+
+## 2026-12-05: the Beast backdrop's guest reads are checked, and a refused GPU write names its packet; built, untested on console
+
+The CRASH3 verification found four guest reads in the 0.9 backdrop code that only rejected zero or checked the
+start of the range: the shadow probe's shader context, the model render context, and the block and descriptor
+reads at the top of MEM2. Each now uses `IsGuestRange` with the size it reads and skips the frame's work when
+the check fails.
+
+The pack's GPU write emitters (`gpuWrites.cpp`) refuse a destination outside the game's guest range before a
+packet is built and log at most one `GPUWRITE <caller>: dstVA ...` line per 300 replayed frames. Cemu's
+unmapped-write line now ends with the display-list address the packet came from and its total word count, or
+`(ring buffer, N words)` for the top-level parser's stack copy. The pack's C++ sources are compiled to
+`patch_compiled.asm` by BetterVR's Windows CemuPatchCompiler; the checked-in file is not regenerated here.
+
+**What to send.** Cemu's `log.txt` from a Vah Ruta entry: any `GPU: Invalid itMemWrite` line and any
+`GPUWRITE` line.
 
 ## 2026-12-05: a GPU memory write to an unmapped address is skipped; built, untested on console
 

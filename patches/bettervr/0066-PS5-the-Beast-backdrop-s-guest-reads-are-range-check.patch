@@ -1,0 +1,347 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Sat, 5 Dec 2026 15:22:47 +0100
+Subject: [PATCH] PS5: the Beast backdrop's guest reads are range-checked and
+ GPU writes name their caller; built, untested on console
+
+---
+ .../src/gpuWrites.cpp                         | 41 +++++++++++++++++--
+ .../BreathOfTheWild_BetterVR/src/shared.h     | 12 ++++--
+ .../src/updateEnvUniforms.cpp                 |  2 +-
+ .../src/updateLightUniforms.cpp               | 20 ++++-----
+ .../src/updateParticles.cpp                   |  8 ++--
+ .../src/updateRegisterUniforms.cpp            |  2 +-
+ .../src/updateShadows.cpp                     |  2 +-
+ .../src/updateSharedMemory.cpp                |  2 +-
+ src/game/botw/camera/stereo_view.cpp          | 22 +++++++---
+ 9 files changed, 80 insertions(+), 31 deletions(-)
+
+diff --git a/resources/BreathOfTheWild_BetterVR/src/gpuWrites.cpp b/resources/BreathOfTheWild_BetterVR/src/gpuWrites.cpp
+index 63da808..aa043c7 100644
+--- a/resources/BreathOfTheWild_BetterVR/src/gpuWrites.cpp
++++ b/resources/BreathOfTheWild_BetterVR/src/gpuWrites.cpp
+@@ -10,6 +10,27 @@
+ static uint32 s_batch[GPU_WRITE_BATCH_WORDS];
+ static uint32 s_batchWords = 0;
+ 
++// the game's mapped effective range, the same one the pack's guest pointer checks use (stereo_view.cpp's
++// IsGuestRange). A destination outside it is refused before its display-list packet is emitted: a write
++// to a null pointer's field would be lost on a PC's GPU but faults the PS5's GPU thread.
++static bool isGuestWriteRange(uint32 dstVA, uint32 count) {
++    if (dstVA < 0x04000000 || dstVA >= 0x50000000) return false;
++    return count <= (0x50000000 - dstVA) / 4;
++}
++
++// one refusal line per 300 replayed frames, so a game that keeps handing over a bad pointer cannot flood
++// the log; the line names the pack function that called the emitter
++static const uint32 kRefusedWriteLogFrames = 300;
++static bool s_refusedWriteLogged = false;
++static uint32 s_lastRefusedWriteFrame = 0;
++
++static void refuseWrite(uint32 dstVA, uint32 count, const char* caller) {
++    if (s_refusedWriteLogged && sFrameCounter - s_lastRefusedWriteFrame < kRefusedWriteLogFrames) return;
++    s_refusedWriteLogged = true;
++    s_lastRefusedWriteFrame = sFrameCounter;
++    printToLog("GPUWRITE %s: dstVA %08X (%u words) is not guest memory; the write is skipped", caller, dstVA, count);
++}
++
+ // s_syncEnd == 0 means there's no sync pending
+ static uint32 s_syncBegin = 0;
+ static uint32 s_syncEnd = 0;
+@@ -108,8 +129,12 @@ extern "C" ATTR_KEEP void gpuWriteMonoSection(uint32 isMonoSection) {
+ }
+ 
+ // Cemu writes the 64-bit modes with a 64-bit atomic, so only aligned pairs can use them
+-static void writeRun(uint32 dstVA, const uint32* src, uint32 count, bool littleEndian) {
++static void writeRun(uint32 dstVA, const uint32* src, uint32 count, bool littleEndian, const char* caller) {
+     if (count == 0) return;
++    if (!isGuestWriteRange(dstVA, count)) {
++        refuseWrite(dstVA, count, caller);
++        return;
++    }
+     uint32 phys = _IMPORT_COREINIT_OSEffectiveToPhysical(dstVA);
+     if (s_rightView != 0) {
+         writeRightViewRun(phys, src, count, littleEndian);
+@@ -144,12 +169,22 @@ static void writeRun(uint32 dstVA, const uint32* src, uint32 count, bool littleE
+     if (littleEndian) addSyncRange(phys, count * 4);
+ }
+ 
++// the raw entry: the hand-written replay's emit_backdropShadowRows is its only caller
+ extern "C" ATTR_KEEP void gpuWriteWordsLE(uint32 dstVA, const void* src, uint32 count) {
+-    writeRun(dstVA, (const uint32*)src, count, true);
++    writeRun(dstVA, (const uint32*)src, count, true, "emit_backdropShadowRows");
+ }
+ 
+ extern "C" ATTR_KEEP void gpuWriteWordsBE(uint32 dstVA, const void* src, uint32 count) {
+-    writeRun(dstVA, (const uint32*)src, count, false);
++    writeRun(dstVA, (const uint32*)src, count, false, "emit_backdropShadowRows");
++}
++
++// the pack's C++ callers name themselves, so the one refusal line says which one handed over the pointer
++extern "C" ATTR_KEEP void gpuWriteWordsLEFrom(uint32 dstVA, const void* src, uint32 count, const char* caller) {
++    writeRun(dstVA, (const uint32*)src, count, true, caller);
++}
++
++extern "C" ATTR_KEEP void gpuWriteWordsBEFrom(uint32 dstVA, const void* src, uint32 count, const char* caller) {
++    writeRun(dstVA, (const uint32*)src, count, false, caller);
+ }
+ 
+ #define IT_HLE_SET_VIEW 0xE1
+diff --git a/resources/BreathOfTheWild_BetterVR/src/shared.h b/resources/BreathOfTheWild_BetterVR/src/shared.h
+index 3c9e835..73e5d13 100644
+--- a/resources/BreathOfTheWild_BetterVR/src/shared.h
++++ b/resources/BreathOfTheWild_BetterVR/src/shared.h
+@@ -157,8 +157,12 @@ static inline void writeWordByteReversed(uint32* dst, uint32 value) {
+ }
+ 
+ extern "C" {
++// the raw entries are the replay's; every C++ caller goes through the From entries, which name themselves
++// in the one refusal line when the destination is outside guest memory
+ void gpuWriteWordsLE(uint32 dstVA, const void* src, uint32 count);
+ void gpuWriteWordsBE(uint32 dstVA, const void* src, uint32 count);
++void gpuWriteWordsLEFrom(uint32 dstVA, const void* src, uint32 count, const char* caller);
++void gpuWriteWordsBEFrom(uint32 dstVA, const void* src, uint32 count, const char* caller);
+ // picks which view the next IT_HLE_VIEW_ALU_CONST packets load from
+ void gpuWriteSetView(uint32 view);
+ // Cemu draws everything inside a stereo scope for both eyes
+@@ -171,11 +175,11 @@ void gpuWriteFlush(void);
+ }
+ 
+ static inline void gpuWriteFloatLE(uint32 dstVA, float value) {
+-    gpuWriteWordsLE(dstVA, &value, 1);
++    gpuWriteWordsLEFrom(dstVA, &value, 1, "gpuWriteFloatLE");
+ }
+ 
+ static inline void gpuWriteWordBE(uint32 dstVA, uint32 value) {
+-    gpuWriteWordsBE(dstVA, &value, 1);
++    gpuWriteWordsBEFrom(dstVA, &value, 1, "gpuWriteWordBE");
+ }
+ 
+ static inline void resolveSlot(uint32 uniformBlock, uint32 slot, uint32* outDstVA, uint32* outWordsPerRow) {
+@@ -200,11 +204,11 @@ static inline uint32 getStrideBytes(uint32 uniformBlock, uint32 typeIdx) {
+ 
+ static inline void gpuWriteRows(uint32 dstVA, uint32 strideBytes, const float* src, uint32 rowCount) {
+     if (strideBytes == 16) {
+-        gpuWriteWordsLE(dstVA, src, rowCount * 4);
++        gpuWriteWordsLEFrom(dstVA, src, rowCount * 4, "gpuWriteRows");
+         return;
+     }
+     for (uint32 r = 0; r < rowCount; r++) {
+-        gpuWriteWordsLE(dstVA + r * strideBytes, src + r * 4, 4);
++        gpuWriteWordsLEFrom(dstVA + r * strideBytes, src + r * 4, 4, "gpuWriteRows");
+     }
+ }
+ 
+diff --git a/resources/BreathOfTheWild_BetterVR/src/updateEnvUniforms.cpp b/resources/BreathOfTheWild_BetterVR/src/updateEnvUniforms.cpp
+index 3ea887e..ed06cba 100644
+--- a/resources/BreathOfTheWild_BetterVR/src/updateEnvUniforms.cpp
++++ b/resources/BreathOfTheWild_BetterVR/src/updateEnvUniforms.cpp
+@@ -165,6 +165,6 @@ extern "C" ATTR_KEEP void recalcEnvViewUniforms(void* modelRenderContext, float
+         if (e->blockPtr == 0 || !e->valid) continue;
+         uint32 liveBuf = readU32((void*)e->blockPtr, 4);
+         if (liveBuf == 0) continue;
+-        gpuWriteWordsLE(liveBuf + e->rowOff, invEye, 12);
++        gpuWriteWordsLEFrom(liveBuf + e->rowOff, invEye, 12, __func__);
+     }
+ }
+diff --git a/resources/BreathOfTheWild_BetterVR/src/updateLightUniforms.cpp b/resources/BreathOfTheWild_BetterVR/src/updateLightUniforms.cpp
+index 2117879..7fe162b 100644
+--- a/resources/BreathOfTheWild_BetterVR/src/updateLightUniforms.cpp
++++ b/resources/BreathOfTheWild_BetterVR/src/updateLightUniforms.cpp
+@@ -412,8 +412,8 @@ static void RecalcSpotLightUniforms(float eyeOffset) {
+         for (uint32 r = 0; r < 3; r++) {
+             viewDir[r] = view[r * 4] * e->worldDir[0] + view[r * 4 + 1] * e->worldDir[1] + view[r * 4 + 2] * e->worldDir[2];
+         }
+-        gpuWriteWordsLE(e->buf + e->posOff, viewPos, 3);
+-        gpuWriteWordsLE(e->buf + e->dirOff, viewDir, 3);
++        gpuWriteWordsLEFrom(e->buf + e->posOff, viewPos, 3, __func__);
++        gpuWriteWordsLEFrom(e->buf + e->dirOff, viewDir, 3, __func__);
+ 
+         if (e->texStride == 0) continue;
+         float eyePos[3];
+@@ -474,8 +474,8 @@ static void RecalcGrudgeUniforms(float eyeOffset) {
+         }
+         float mvp[16];
+         mulProjView(proj, viewModel, mvp);
+-        gpuWriteWordsLE(bind->buf, mvp, 16);
+-        gpuWriteWordsLE(bind->buf + 0x40, inverse, 12);
++        gpuWriteWordsLEFrom(bind->buf, mvp, 16, __func__);
++        gpuWriteWordsLEFrom(bind->buf + 0x40, inverse, 12, __func__);
+     }
+ }
+ 
+@@ -506,7 +506,7 @@ extern "C" ATTR_KEEP void hook_recalcPointLightUniforms(float eyeOffset) {
+         mtx34MulVec(monoView, e->worldX, e->worldY, e->worldZ, m);
+ 
+         // row 5: view-space position
+-        gpuWriteWordsLE(dst + 0x50, v, 3);
++        gpuWriteWordsLEFrom(dst + 0x50, v, 3, __func__);
+ 
+         // row 6, applied as a difference on top of the original values
+         if (v[2] != 0.0f && m[2] != 0.0f) {
+@@ -520,7 +520,7 @@ extern "C" ATTR_KEEP void hook_recalcPointLightUniforms(float eyeOffset) {
+             row6[0] = e->mono60 + (v[0] / v[2] - m[0] / m[2]);
+             row6[1] = e->mono64 + sy * (v[1] / v[2] - rayMy);
+             row6[2] = e->mono68 * (v[2] * v[2]) / (m[2] * m[2]);
+-            gpuWriteWordsLE(dst + 0x60, row6, 3);
++            gpuWriteWordsLEFrom(dst + 0x60, row6, 3, __func__);
+         }
+     }
+ 
+@@ -545,7 +545,7 @@ extern "C" ATTR_KEEP void hook_recalcPointLightUniforms(float eyeOffset) {
+         mtx34MulVec(monoView, e->w1x, e->w1y, e->w1z, m1);
+ 
+         // +0x00, view space light position
+-        gpuWriteWordsLE(liveBuf + 0x00, v1, 3);
++        gpuWriteWordsLEFrom(liveBuf + 0x00, v1, 3, __func__);
+ 
+         // +0x40, same as row 6
+         if (v1[2] != 0.0f && m1[2] != 0.0f) {
+@@ -559,7 +559,7 @@ extern "C" ATTR_KEEP void hook_recalcPointLightUniforms(float eyeOffset) {
+             center[0] = e->c1x + (v1[0] / v1[2] - m1[0] / m1[2]);
+             center[1] = e->c1y + sy * (v1[1] / v1[2] - rayMy);
+             center[2] = e->c1z * (v1[2] * v1[2]) / (m1[2] * m1[2]);
+-            gpuWriteWordsLE(liveBuf + 0x40, center, 3);
++            gpuWriteWordsLEFrom(liveBuf + 0x40, center, 3, __func__);
+         }
+     }
+ }
+@@ -579,8 +579,8 @@ extern "C" ATTR_KEEP void hook_resetPointLightUBOs(void) {
+         ProxyMVPEntry* e = &s_proxyBlocks[idx - 1];
+         if (!e->ok) continue;
+         if (e->blockToken == 0) continue;
+-        gpuWriteWordsLE(bind->buf, e->monoMVP, 16);
+-        gpuWriteWordsLE(bind->buf + 0x40, e->monoInverse, 12);
++        gpuWriteWordsLEFrom(bind->buf, e->monoMVP, 16, __func__);
++        gpuWriteWordsLEFrom(bind->buf + 0x40, e->monoInverse, 12, __func__);
+     }
+     s_stampBindCount = 0;
+ }
+diff --git a/resources/BreathOfTheWild_BetterVR/src/updateParticles.cpp b/resources/BreathOfTheWild_BetterVR/src/updateParticles.cpp
+index 31fe505..8245bf2 100644
+--- a/resources/BreathOfTheWild_BetterVR/src/updateParticles.cpp
++++ b/resources/BreathOfTheWild_BetterVR/src/updateParticles.cpp
+@@ -107,7 +107,7 @@ static void recalcStarCamera(const StarBlockEntry* entry, const float* eyeView,
+         out[2 * 4 + k] = m[2 * 4 + k] + depthScale * (vn[2 * 4 + k] - v[2 * 4 + k]);
+         out[3 * 4 + k] = -vn[2 * 4 + k];
+     }
+-    gpuWriteWordsLE(entry->va, out, 16);
++    gpuWriteWordsLEFrom(entry->va, out, 16, __func__);
+ }
+ 
+ // handle = {VA, size, flag} from sub_3B684D8, still big endian here
+@@ -165,9 +165,9 @@ extern "C" ATTR_KEEP void hook_recalcParticleUniforms(float eyeOffset) {
+         float vp[16];
+         mulProjView(proj, eyeView, vp);
+ 
+-        gpuWriteWordsLE(e->va + 0x00, eyeView, 12);
+-        gpuWriteWordsLE(e->va + 0x40, proj, 8);
+-        gpuWriteWordsLE(e->va + 0x80, vp, 16);
++        gpuWriteWordsLEFrom(e->va + 0x00, eyeView, 12, __func__);
++        gpuWriteWordsLEFrom(e->va + 0x40, proj, 8, __func__);
++        gpuWriteWordsLEFrom(e->va + 0x80, vp, 16, __func__);
+     }
+ 
+     uint32 starCount = s_starCount;
+diff --git a/resources/BreathOfTheWild_BetterVR/src/updateRegisterUniforms.cpp b/resources/BreathOfTheWild_BetterVR/src/updateRegisterUniforms.cpp
+index e10a990..fd94526 100644
+--- a/resources/BreathOfTheWild_BetterVR/src/updateRegisterUniforms.cpp
++++ b/resources/BreathOfTheWild_BetterVR/src/updateRegisterUniforms.cpp
+@@ -350,7 +350,7 @@ static void bakedFillViewSlots(const VRSharedMemory* sm) {
+     if (!bakedBuildEyeValues(sm->leftView, sm->leftProj, values[0]) || !bakedBuildEyeValues(sm->rightView, sm->rightProj, values[1])) return;
+     for (uint32 eye = 0; eye < 2; eye++) {
+         for (uint32 kind = 0; kind < BAKED_KIND_COUNT; kind++) {
+-            gpuWriteWordsBE((uint32)s_bakedViewSlots[kind][eye], values[eye][kind], s_bakedKindWords[kind]);
++            gpuWriteWordsBEFrom((uint32)s_bakedViewSlots[kind][eye], values[eye][kind], s_bakedKindWords[kind], __func__);
+         }
+     }
+     s_bakedViewSlotsFilled = 1;
+diff --git a/resources/BreathOfTheWild_BetterVR/src/updateShadows.cpp b/resources/BreathOfTheWild_BetterVR/src/updateShadows.cpp
+index 8156f34..846e401 100644
+--- a/resources/BreathOfTheWild_BetterVR/src/updateShadows.cpp
++++ b/resources/BreathOfTheWild_BetterVR/src/updateShadows.cpp
+@@ -126,7 +126,7 @@ extern "C" ATTR_KEEP void recalcShadowUniforms(void* modelRenderContext, float e
+             o[3] = s0 * C[3] + s1 * C[7] + s2 * C[11] + s3;
+             uint32 base = e->rowAddr[row];
+             if (base == 0) continue;
+-            gpuWriteWordsLE(base, o, 4);
++            gpuWriteWordsLEFrom(base, o, 4, __func__);
+         }
+     }
+ }
+diff --git a/resources/BreathOfTheWild_BetterVR/src/updateSharedMemory.cpp b/resources/BreathOfTheWild_BetterVR/src/updateSharedMemory.cpp
+index 6118743..56d01d9 100644
+--- a/resources/BreathOfTheWild_BetterVR/src/updateSharedMemory.cpp
++++ b/resources/BreathOfTheWild_BetterVR/src/updateSharedMemory.cpp
+@@ -36,7 +36,7 @@ extern "C" {
+         frameState[0] = frameIdx;
+         frameState[1] = sMonoCaptureFrames != 0 ? 1u : 0u;
+         gpuWriteWordBE(timelineMemAddr + offsetof(VRGpuTimelineMemory, currentEye), currentEye);
+-        gpuWriteWordsBE(timelineMemAddr + offsetof(VRGpuTimelineMemory, currentFrameCounter), frameState, 2);
++        gpuWriteWordsBEFrom(timelineMemAddr + offsetof(VRGpuTimelineMemory, currentFrameCounter), frameState, 2, __func__);
+ 
+         if (sMonoCaptureFrames > 0) {
+             sMonoCaptureFrames--;
+diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
+index e416e32..85d7b27 100644
+--- a/src/game/botw/camera/stereo_view.cpp
++++ b/src/game/botw/camera/stereo_view.cpp
+@@ -107,6 +107,9 @@ static constexpr uint64_t kBackgroundActiveMaxAgeNs = 100'000'000;
+ static constexpr uint64_t kBackgroundNoMatchAfterNs = 2'000'000'000;
+ // the summary line, at most one per five seconds while a Beast's background is drawn
+ static constexpr uint64_t kBackgroundSummaryIntervalNs = 5'000'000'000;
++// the longest field FindBackgroundBlock reads from the model render context: the shader context pointer at
++// +0x1A8, beside the view array pointer and count at +0x0C/+0x08
++static constexpr uint32_t kBackgroundContextBytes = 0x1A8 + sizeof(uint32_t);
+ static uint64_t s_backgroundLastSummaryNs = 0;
+ static std::atomic<float> s_backgroundLastGamePitch{ 0.0f };
+ static std::atomic<float> s_backgroundLastHeadPitch{ 0.0f };
+@@ -336,11 +339,13 @@ static float CameraRollDegrees(const glm::mat4& cameraWorld) {
+ // is big endian like the game's own structures; the rows are read as little endian with the row stride, as
+ // updateUniforms.cpp's readUniformSlot does.
+ static bool ReadUniformBlockView(uint32_t uniformBlock, float out[12]) {
+-    if (uniformBlock < 0x04000000 || uniformBlock >= 0x50000000) return false;
++    // the block and its two pointers are guest data: each read is checked with its own size, so a value in
++    // the last bytes of MEM2 cannot carry a word past 0x50000000
++    if (!IsGuestRange(uniformBlock, 2 * sizeof(uint32_t))) return false;
+     const uint32_t descriptorPtr = ReadGuestU32(uniformBlock);
+-    if (descriptorPtr < 0x04000000 || descriptorPtr >= 0x50000000) return false;
++    if (!IsGuestRange(descriptorPtr, sizeof(uint32_t))) return false;
+     const uint32_t descriptorTable = ReadGuestU32(descriptorPtr);
+-    if (descriptorTable < 0x04000000 || descriptorTable >= 0x50000000) return false;
++    if (!IsGuestRange(descriptorTable, 12)) return false;
+     const uint16_t descriptorOffset = ReadGuestU16(descriptorTable + 4);
+     const uint8_t typeIndex = ReadGuestU8(descriptorTable + 8);
+     const uint8_t wordsPerRow = ReadGuestU8(0x10362A70 + typeIndex * 4);
+@@ -411,7 +416,9 @@ static void hook_ProbeBackgroundShadowContext(PPCInterpreter_t* hCPU) {
+         return;
+     }
+     const uint32_t shaderCtx = hCPU->gpr[3];
+-    if (shaderCtx == 0) {
++    // the probe reads the context's block pointer at +4, like FindBackgroundBlock: a value that is not a
++    // guest address is skipped, so the read cannot reach the unmapped edge of MEM2
++    if (shaderCtx == 0 || !IsGuestRange(shaderCtx, 2 * sizeof(uint32_t))) {
+         return;
+     }
+     // the record hook leaves the pose alone in these modes, so their shadow slot says nothing about the background
+@@ -1431,7 +1438,8 @@ static float ApplyBackgroundDebugToProjection(BEMatrix44& proj, const Background
+ // the display list's per-view block descriptor: the block object -> descriptor table -> slot offset and type, the
+ // layout ReadUniformBlockView uses for slot 0 and updateShadows.cpp's capture uses for slot 17
+ static bool ReadUniformBlockSlotRows(uint32_t blockObject, uint32_t slot, uint32_t& dstVA, uint32_t& strideBytes) {
+-    if (!IsGuestRange(blockObject, sizeof(uint32_t))) return false;
++    // the buffer base is the block's second word, so the check has to cover both it and the descriptor pointer
++    if (!IsGuestRange(blockObject, 2 * sizeof(uint32_t))) return false;
+     const uint32_t descriptorPtr = ReadGuestU32(blockObject);
+     if (!IsGuestRange(descriptorPtr, sizeof(uint32_t))) return false;
+     const uint32_t descriptorTable = ReadGuestU32(descriptorPtr);
+@@ -1692,7 +1700,9 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
+         }
+         record = s_backgroundRecord;
+     }
+-    if (ctx == 0) {
++    // FindBackgroundBlock reads the context's shader pointer and view-array fields: a context that is not
++    // wholly inside guest memory is skipped, so the frame keeps the game's own block
++    if (ctx == 0 || !IsGuestRange(ctx, kBackgroundContextBytes)) {
+         return;
+     }
+ 

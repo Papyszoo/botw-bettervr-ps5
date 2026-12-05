@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Sat, 5 Dec 2026 15:22:47 +0100
+Subject: [PATCH] Cemu: an invalid itMemWrite names its display list and word
+ count; built, untested on console
+
+---
+ src/Cafe/HW/Latte/Core/LatteCommandProcessor.cpp | 15 ++++++++++++++-
+ 1 file changed, 14 insertions(+), 1 deletion(-)
+
+diff --git a/src/Cafe/HW/Latte/Core/LatteCommandProcessor.cpp b/src/Cafe/HW/Latte/Core/LatteCommandProcessor.cpp
+index 5135ebf..40c25f0 100644
+--- a/src/Cafe/HW/Latte/Core/LatteCommandProcessor.cpp
++++ b/src/Cafe/HW/Latte/Core/LatteCommandProcessor.cpp
+@@ -583,7 +583,20 @@ LatteCMDPtr LatteCP_itMemWrite(LatteCMDPtr cmd, uint32 nWords)
+ 		if (nowMs - s_lastUnmappedMemWriteLogMs >= 5000)
+ 		{
+ 			s_lastUnmappedMemWriteLogMs = nowMs;
+-			cemuLog_log(LogType::Force, "GPU: Invalid itMemWrite to {:#010x} ({} bytes, not mapped guest memory): the write is skipped", (uint32)valuePhysAddr, writeSize);
++			// cmd is the packet's first data word while the header sits just before it. In a display-list
++			// parser that is guest memory, so the line names where the packet came from and how long it is;
++			// the top-level parser copies each packet into a stack buffer, which is named instead of a stack
++			// address. The count includes the header.
++			const bool packetInDisplayList = MMU_IsInPPCMemorySpace(cmd);
++			if (packetInDisplayList)
++			{
++				const uint32 packetAddress = memory_getVirtualOffsetFromPointer(cmd) - sizeof(uint32);
++				cemuLog_log(LogType::Force, "GPU: Invalid itMemWrite to {:#010x} ({} bytes, not mapped guest memory): the write is skipped (display list {:#010x}, {} words)", (uint32)valuePhysAddr, writeSize, packetAddress, nWords + 1);
++			}
++			else
++			{
++				cemuLog_log(LogType::Force, "GPU: Invalid itMemWrite to {:#010x} ({} bytes, not mapped guest memory): the write is skipped (ring buffer, {} words)", (uint32)valuePhysAddr, writeSize, nWords + 1);
++			}
+ 		}
+ 		return cmd;
+ 	}
