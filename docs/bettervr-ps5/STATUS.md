@@ -26,10 +26,32 @@ what to send are in its own section below.
    tutorial and loading tip, and send Cemu's `log.txt` with the mark numbers.
 
 Built, untested on console. **Checks.** The patch check applies all 64 BetterVR patches from `07abe223` and
-all 72 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa patches 0006, 0008 and 0009
+all 73 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa patches 0006, 0008 and 0009
 and 0001-0006 to `75238ae4` in a temporary index. `tools/tests/test-prompt-diag.sh`,
 `tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
 `python3 -B tools/lang.py check` pass.
+
+## 2026-12-05: a GPU memory write to an unmapped address is skipped; built, untested on console
+
+The v0.9 rc2 session crashed entering Vah Ruta with `signal 11 at 0x1000000008` (`rc2-logs/boot.log:1589`).
+That address is Cemu's guest base plus 8, and the faulting code is Cemu's GPU command parser: a display
+list's `IT_MEM_WRITE` packet named guest physical address 8, and the 64-bit little-endian store in
+`LatteCP_itMemWrite` (`src/Cafe/HW/Latte/Core/LatteCommandProcessor.cpp:597`) went through
+`memory_getPointerFromPhysicalOffset(8)` into the page below the lowest mapped MMU range, `LOW0` at
+`0x00010000` (`src/Cafe/HW/MMU/MMU.cpp:111`). The old check caught only address 0: Cemu's log has
+`GPU: Invalid itMemWrite to null pointer` at the same millisecond as the crash (`rc2-logs/cemu-log.txt`),
+while the write at 8 faulted. The backdrop shadow retime is not that writer: its row destinations are
+checked against the game's range before they are staged, and its own entry line names slot 17 at
+`3CE619A0` (`rc2-logs/boot.log:1588`).
+
+The destination of every such packet, and the whole write (4 bytes for `0x40000`, 8 for the two 64-bit
+modes), is now checked with `memory_isAddressRangeAccessible`; an unmapped write is skipped and said at most
+once per five seconds as `GPU: Invalid itMemWrite to 0x00000008 (8 bytes, not mapped guest memory): the write
+is skipped`. A mapped write, and every other packet, is unchanged. The line names the address the next
+session's game or pack writer tried but not which one it was.
+
+**What to send.** Cemu's `log.txt` from a Vah Ruta entry: any `GPU: Invalid itMemWrite` line and the
+`[crash]` report if one appears.
 
 ## 2026-12-04: the menu footer follows a custom button mapping and only the Sense hands that are there; built, untested on console
 

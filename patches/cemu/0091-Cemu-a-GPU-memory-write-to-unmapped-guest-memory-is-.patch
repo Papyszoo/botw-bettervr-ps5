@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Sat, 5 Dec 2026 14:16:45 +0100
+Subject: [PATCH] Cemu: a GPU memory write to unmapped guest memory is skipped;
+ built, untested on console
+
+The rc2 crash was signal 11 at 0x1000000008: a display list's IT_MEM_WRITE
+packet (0x20000, a 64-bit little-endian store, the type GX2QueryBegin and the
+pack's gpuWriteWordsLE emit) named guest physical address 8, and the store in
+LatteCP_itMemWrite went through memory_getPointerFromPhysicalOffset(8) into the
+page below the lowest mapped range (MMU.cpp:111, LOW0 at 0x00010000). The old
+check only caught address 0, which is why the packet at 0 in the same frame was
+logged and the next one, at 8, faulted.
+
+The destination and the packet's whole write (4 bytes for 0x40000, 8 for the
+two 64-bit modes) are checked with memory_isAddressRangeAccessible, the MMU's
+own range helper, and an unmapped write is skipped and logged at most once per
+five seconds. A mapped write, and every other packet, is unchanged.
+---
+ src/Cafe/HW/Latte/Core/LatteCommandProcessor.cpp | 16 ++++++++++++++--
+ 1 file changed, 14 insertions(+), 2 deletions(-)
+
+diff --git a/src/Cafe/HW/Latte/Core/LatteCommandProcessor.cpp b/src/Cafe/HW/Latte/Core/LatteCommandProcessor.cpp
+index 1dfae0e..5135ebf 100644
+--- a/src/Cafe/HW/Latte/Core/LatteCommandProcessor.cpp
++++ b/src/Cafe/HW/Latte/Core/LatteCommandProcessor.cpp
+@@ -20,6 +20,7 @@ namespace coreinit
+ #include "Cafe/HW/Latte/Core/LatteSurfaceCopy.h"
+ #include "Cafe/HW/Latte/Core/LatteHostEvent.h"
+ #include "Cafe/HW/Latte/Core/LatteView.h"
++#include "Cafe/HW/MMU/MMU.h" // memory_isAddressRangeAccessible: itMemWrite's destination is checked
+ 
+ #include "Cafe/OS/libs/coreinit/coreinit_Time.h"
+ #include "Cafe/OS/libs/TCL/TCL.h" // TCL currently handles the GPU command ringbuffer
+@@ -570,9 +571,20 @@ LatteCMDPtr LatteCP_itMemWrite(LatteCMDPtr cmd, uint32 nWords)
+ 	uint32 word3 = LatteReadCMD();
+ 
+ 	MPTR valuePhysAddr = (word0 & ~3);
+-	if (valuePhysAddr == 0)
++	// The GPU writes through this address. One that is not mapped guest memory (a null pointer, or a
++	// null pointer plus the small offset of one of its fields) is lost on a PC's GPU but faults the
++	// PS5's GPU thread, so it is skipped and said once per five seconds instead of once per packet: a
++	// game that keeps doing it would flood log.txt. 0x40000 writes one word, the two 64-bit modes two.
++	const uint32 writeSize = (word1 == 0x40000) ? 4 : 8;
++	if (!memory_isAddressRangeAccessible(valuePhysAddr, writeSize))
+ 	{
+-		cemuLog_log(LogType::Force, "GPU: Invalid itMemWrite to null pointer");
++		static uint32 s_lastUnmappedMemWriteLogMs = 0;
++		const uint32 nowMs = GetTickCount();
++		if (nowMs - s_lastUnmappedMemWriteLogMs >= 5000)
++		{
++			s_lastUnmappedMemWriteLogMs = nowMs;
++			cemuLog_log(LogType::Force, "GPU: Invalid itMemWrite to {:#010x} ({} bytes, not mapped guest memory): the write is skipped", (uint32)valuePhysAddr, writeSize);
++		}
+ 		return cmd;
+ 	}
+ 	uint32be* memPtr = (uint32be*)memory_getPointerFromPhysicalOffset(valuePhysAddr);
