@@ -160,6 +160,9 @@ jobs:
             tools/tests/test-bettervr-shadow-match.cpp -o test-bettervr-shadow-match
           ./test-bettervr-shadow-match
 
+      - name: BetterVR backdrop relation tracker
+        run: bash tools/tests/test-bettervr-relation.sh
+
       - name: BetterVR late-frame display time
         run: |
           clang++-18 -std=c++20 -Wall -Wextra -Werror \

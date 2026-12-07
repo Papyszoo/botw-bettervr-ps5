@@ -33,12 +33,43 @@ what to send are in its own section below.
 10. **Test request 102 (reprojection rows).** In Vah Ruta and at far lights at night, System > Advanced >
     Reprojection (Debug): Reprojection Off, then On with Position Off; say what changes. Restore both rows.
 
-Built, untested on console. **Checks.** The patch check applies all 69 BetterVR patches from `07abe223` and
+Built, untested on console. **Checks.** The patch check applies all 71 BetterVR patches from `07abe223` and
 all 75 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa patches 0006, 0008 and 0009
-and 0001-0006 to `75238ae4` in a temporary index. `tools/tests/test-bettervr-late-frame.cpp` (compiled and
+and 0001-0006 to `75238ae4` in a temporary index. `tools/tests/test-bettervr-relation.sh` (the relation tracker,
+compiled from the patch and run), `tools/tests/test-bettervr-late-frame.cpp` (compiled and
 run), `tools/tests/test-bettervr-shadow-match.cpp` (compiled and run), `tools/tests/test-prompt-diag.sh`,
 `tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
 `python3 -B tools/lang.py check` pass.
+
+## 2026-12-07: the backdrop's relation to the scene is tracked, not sampled; built, untested on console
+
+Inside Vah Ruta the backdrop's base relation (`gameOwnYaw - appliedHeadYaw - sceneBaseYaw`, `stereo_view.cpp`,
+patch 0072) toggled between two levels about 0.14 degrees apart 3-17 times a second, which is the fast vibration.
+The logged sizes (0.06-0.17 degrees, independent of head speed) fit a float32 look-at far from the origin; that the
+game's own look-at is short (`|at - pos|` about 0.1) is UNPROVEN until the new `atPos` field is read on the console.
+
+- **No unquantised source was found in the code.** The only exact inputs are the gameplay camera's own yaw and the
+  head's (`camera.cpp`, `hook_UpdateCameraForGameplay`); the Beast's own rotation, which the relation is, is read
+  nowhere but from the game's quantised background camera.
+- **The relation is now an alpha-beta tracker** (`BackgroundRelationTracker`): position and velocity, gains per
+  1/60 s scaled by the time between samples (alpha 0.04, beta 0.002). A sample more than 0.6 degrees from the
+  prediction is adopted at once (a Beast's own change of 3-7 degrees), a new Beast entry and a sample after half a
+  second without one adopt the first sample, and a velocity under 0.5 degrees per second is not applied. A steady
+  drift (a Beast that circles) is followed with no steady lag.
+- **Summary.** The five-second `[bgcam] summary` gains ` atPos min A max B`: the smallest and largest `|at - pos|`
+  of the game's own background camera on the frames it refreshed it (0 when none). `baseSteps` counts the filtered
+  base now, so a still head should read `baseSteps 0`. No per-frame log is added.
+
+**Host test** (`tools/tests/test-bettervr-relation.sh`, which compiles the tracker block from the patch): toggle
+noise (3, 6, 10 and 17 per second, 0.14 and 0.2 degrees) leaves the output's deviation at 0.24-0.56 of the input's
+with no frame step above 0.01 degrees; a 5 degree and a 1 degree jump are adopted by the next sample; a drift of 5,
+-5 and 2 degrees per second is followed to within 0.02 degrees of the lattice's middle after 4 s, with a lag of up to
+0.58 degrees (under the 0.6 degree gate) while the velocity is being learned; a drift across +-180 and a new entry
+are followed. The toggle's slow part (a level that stays for a third of a second) is not removed: the tracker turns
+the vibration into a slow wobble of a few hundredths of a degree, it does not hold the relation fixed.
+
+**Test request 93's still-head step** now asks for the filtered result: still head 10 s in Vah Ruta, no vibration,
+`baseSteps 0`, and a look at the summary's `atPos min A max B`. Built, untested on console.
 
 ## 2026-12-07: the menu has live Reprojection rows; built, untested on console
 
@@ -420,10 +451,12 @@ Backdrop shadows Backdrop view).
 5. **Still head.** Hold the head still for 10 s inside Vah Ruta in a window with no turn or snap turn, once with
    the default compose, once with bettervr.json's `"fastCompose": 0`, and once at System, Advanced, "Divine Beast
    Backdrop (Debug)" with Yaw Follow = 0 (then Reset All Backdrop Values). In the `summary` lines read the `spread:`
-   fields and the `baseSteps N max D gameOwnYaw G appliedHeadYaw H` fields: `baseSteps` is the number of frames
-   that moved the base yaw by more than 0.05°, `max` is the largest move, and whichever of `gameOwnYaw`/
-   `appliedHeadYaw` is as large as `max` is the input that moved. At Yaw Follow 0 the head's yaw is taken out of the
-   backdrop (`stereo_view.cpp:701-715`), so a step that remains is in the base.
+   fields, the `baseSteps N max D gameOwnYaw G appliedHeadYaw H` fields and the `atPos min A max B` fields.
+   `baseSteps` counts the frames that moved the (now filtered) base yaw by more than 0.05°: with the head still it
+   should read 0 and the backdrop should not vibrate. `max` is the largest move, and whichever of `gameOwnYaw`/
+   `appliedHeadYaw` is as large as `max` is the input that moved. `atPos` is the length of the game's own
+   background look-at (about 0.1 would confirm the float32 cause). At Yaw Follow 0 the head's yaw is taken out of
+   the backdrop (`stereo_view.cpp:701-715`), so a step that remains is in the base.
 6. **Send.** The build, what each step did, and from `/data/botwvr/launcher/logs/boot.log`
    `LC_ALL=C grep -a "\[bgcam\]" boot.log`: two or three `summary` lines from the turns with their
    `shadowRows ... M matched (left ML right MR), S snap, O own` fields; two or three `summary` lines from the
@@ -442,7 +475,8 @@ passed the affine check and was retimed from the block's own rows. `M < P` means
 entry's reason or the descriptor/range guard names which. If `M = P` and the shadows still move, the frame-wide
 environment inverse view and baked cloud-shadow yaw frame are the next place to look; this build leaves them on the
 main eye like v0.8.0. Step 5's `baseSteps N max D gameOwnYaw G appliedHeadYaw H` is the breathing measurement: a
-still-head window with `baseSteps 0` has no base-yaw step; a non-zero `baseSteps` is the step count, `max` its
+still-head window with `baseSteps 0` has no base-yaw step (the relation is filtered since patch 0072, so a
+vibration that remains with `baseSteps 0` is not the base); a non-zero `baseSteps` is the step count, `max` its
 largest move, and the input whose largest change is as large as `max` is the input that moved. A step that remains
 at Yaw Follow 0 is in the base, not the head's yaw contribution.
 

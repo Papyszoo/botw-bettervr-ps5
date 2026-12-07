@@ -1,0 +1,186 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Mon, 7 Dec 2026 12:29:29 +0100
+Subject: [PATCH] PS5: the backdrop's relation to the scene is tracked, not
+ sampled; built, untested on console
+
+The game's background camera is a float32 look-at far from the origin, so the relation measured from its yaw moves in steps of about 0.14 degrees and toggles between two levels while the Beast has not moved. The relation is now an alpha-beta tracker (position and velocity, gains per 1/60 s): the lattice's noise is averaged out, a steady drift is followed without a steady lag, a change over 0.6 degrees from the prediction is adopted at once, and a new Beast entry (or a sample after a gap of half a second) adopts the first sample. The five-second summary adds atPos min/max, the length |at - pos| of the game's own camera on the frames it refreshed it. No per-frame log is added.
+---
+ src/game/botw/camera/stereo_view.cpp | 101 +++++++++++++++++++++++----
+ 1 file changed, 86 insertions(+), 15 deletions(-)
+
+diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
+index 3def4b6..2b703be 100644
+--- a/src/game/botw/camera/stereo_view.cpp
++++ b/src/game/botw/camera/stereo_view.cpp
+@@ -167,6 +167,15 @@ struct BackgroundSpread {
+     float Value() const {
+         return max >= min ? max - min : 0.0f;
+     }
++
++    // the window's extremes; an empty window reads 0
++    float Min() const {
++        return max >= min ? min : 0.0f;
++    }
++
++    float Max() const {
++        return max >= min ? max : 0.0f;
++    }
+ };
+ 
+ struct BackgroundPoseSpread {
+@@ -181,6 +190,9 @@ struct BackgroundPoseSpread {
+     BackgroundSpread headPosX;
+     BackgroundSpread headPosY;
+     BackgroundSpread headPosZ;
++    // the length |at - pos| of the game's own background camera, on the frames the game refreshed it: the look-at's
++    // direction is taken from that vector, so its length sets how coarsely a float32 position quantises the yaw
++    BackgroundSpread cameraAtDistance;
+     // the breathing check: the frames since the last summary whose recorded base yaw moved by more than
+     // kBackgroundBaseStepDegrees, the largest such move, and the two yaw inputs' largest changes on those frames.
+     // The game camera's yaw and the applied head yaw are the base's two terms, so the pair says which one moved
+@@ -237,13 +249,6 @@ static void AddBackgroundPoseSpread(const glm::vec3& gameBasePos, float backdrop
+     s_backgroundPoseSpread.previousAppliedHeadYaw = appliedHeadYaw;
+ }
+ 
+-// the yaw the game's background camera carries over the base the scene's own view is built on. It is the outside
+-// world's placement for the Beast, not the entry's, so it is kept across entries: a cutscene that holds the camera
+-// can follow a loading screen (a respawn) and still needs the relation of the Beast the player is in. It is measured
+-// again on every frame where the background camera's source is the pose the scene uses. Guarded by the record lock.
+-static float s_backgroundWorldRelationDegrees = 0.0f;
+-static bool s_hasBackgroundWorldRelation = false;
+-
+ // one display list's prepared write, consumed by hook_RestoreBackgroundGpuView
+ struct BackgroundGpuViewState {
+     bool prepared = false;
+@@ -691,6 +696,66 @@ static float ShortestAngleDegrees(float fromDegrees, float toDegrees) {
+     return delta;
+ }
+ 
++// BEGIN backdrop relation tracker (tools/tests/test-bettervr-relation.sh compiles this block from the patch)
++// The game's background camera is a float32 look-at far from the origin, so its yaw moves in steps of about 0.14
++// degrees: the measured relation between it and the scene's base toggles between two levels while the world has not
++// moved, and the backdrop vibrates. The tracker follows the relation as a position and a velocity (an alpha-beta
++// filter): the lattice's noise is averaged out, a steady drift (a Beast that circles) is followed with no steady lag,
++// and a change too large for the lattice to explain is adopted at once. The gains are per 1/60 s and scale with the
++// time between two measurements.
++static constexpr float kRelationAlpha = 0.04f;
++static constexpr float kRelationBeta = 0.002f;
++// a measurement this far from the prediction is a real change (the lattice's own noise stays under 0.2 degrees)
++static constexpr float kRelationJumpDegrees = 0.6f;
++// a velocity below this is the filter's own noise and is not applied, so a still world stays still
++static constexpr float kRelationMinVelocityDegreesPerSecond = 0.5f;
++// no measurement for this long (a held cutscene) leaves nothing to predict from: the next one is adopted
++static constexpr float kRelationMaxGapSeconds = 0.5f;
++
++struct BackgroundRelationTracker {
++    float degrees = 0.0f;
++    float velocity = 0.0f; // degrees per second
++    uint64_t lastNs = 0;
++    bool has = false;
++    // the next measurement replaces the relation at once (a new Beast); the old value stays readable until then
++    bool adoptNext = false;
++
++    void Update(float measuredDegrees, uint64_t nowNs) {
++        const float dt = has ? (float)(nowNs - lastNs) * 1.0e-9f : 0.0f;
++        if (!has || adoptNext || nowNs <= lastNs || dt > kRelationMaxGapSeconds) {
++            Adopt(measuredDegrees, nowNs);
++            return;
++        }
++        const float frames = dt * 60.0f;
++        const float appliedVelocity = std::fabs(velocity) >= kRelationMinVelocityDegreesPerSecond ? velocity : 0.0f;
++        const float predicted = degrees + appliedVelocity * dt;
++        const float residual = NormalizeDegrees(measuredDegrees - predicted);
++        lastNs = nowNs;
++        if (std::fabs(residual) > kRelationJumpDegrees) {
++            // a real change moves the relation; the velocity is the world's own and stays
++            degrees = NormalizeDegrees(measuredDegrees);
++            return;
++        }
++        degrees = NormalizeDegrees(predicted + std::min(1.0f, kRelationAlpha * frames) * residual);
++        velocity += kRelationBeta * frames * residual / dt;
++    }
++
++    void Adopt(float measuredDegrees, uint64_t nowNs) {
++        degrees = NormalizeDegrees(measuredDegrees);
++        velocity = 0.0f;
++        lastNs = nowNs;
++        has = true;
++        adoptNext = false;
++    }
++};
++// END backdrop relation tracker
++
++// the yaw the game's background camera carries over the base the scene's own view is built on. It is the outside
++// world's placement for the Beast, not the entry's, so it is kept across entries: a cutscene that holds the camera
++// can follow a loading screen (a respawn) and still needs the relation of the Beast the player is in. It is measured
++// again on every frame where the background camera's source is the pose the scene uses. Guarded by the record lock.
++static BackgroundRelationTracker s_backgroundWorldRelation;
++
+ // the debug menu's pose values. Pitch follows the head's pitch about the camera's right axis, so 1 keeps the pose the
+ // record hook built (the game's base with the head's own pitch), 0 drops the head's pitch and 2 doubles it; yaw
+ // follows the head's yaw about the world up axis the same way. Roll sets the camera's roll about its own forward to
+@@ -1013,6 +1078,7 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+             s_backgroundPoseLagMsMax.store(0.0f, std::memory_order_relaxed);
+             s_backgroundPoseLagCount.store(0, std::memory_order_relaxed);
+             ResetBackgroundPoseSpread();
++            s_backgroundWorldRelation.adoptNext = true;
+         }
+         else {
+             record.loggedViewProbe = s_backgroundRecord.loggedViewProbe;
+@@ -1033,9 +1099,13 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+         // the stored game view stays the base; a refreshed camera is the game's own and replaces it. The pose rows
+         // below always start from that game pose, never from a pose this hook wrote, so they cannot compound.
+         BEMatrix34 gameView = camera.mtx;
+-        if (!logEntry && SameView(camera.mtx, s_backgroundRecord.view)) {
++        const bool cameraIsOwnWrite = !logEntry && SameView(camera.mtx, s_backgroundRecord.view);
++        if (cameraIsOwnWrite) {
+             gameView = s_backgroundRecord.gameView;
+         }
++        else {
++            s_backgroundPoseSpread.cameraAtDistance.Add(glm::distance(camera.pos.getLE(), camera.at.getLE()));
++        }
+         const BEMatrix34& poseView = poseDebug ? gameView : camera.mtx;
+         const glm::mat4 gameWorld = glm::inverse(glm::mat4(poseView.getLEMatrix()));
+         glm::fquat worldRot = glm::quat_cast(gameWorld);
+@@ -1077,15 +1147,14 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+         // measured, so the head yaw taken off is the one that camera was derived with; a new Beast's relation then
+         // replaces the last one. Measured in both head-pose choices, so switching back to Latest has it at once.
+         if (sceneBase.has_value() && gameplayHeadYaw.has_value() && Camera::GetFramesSinceLastUpdate() == 0) {
+-            s_backgroundWorldRelationDegrees = NormalizeDegrees(gameOwnYaw - appliedHeadYaw - sceneBaseYaw);
+-            s_hasBackgroundWorldRelation = true;
++            s_backgroundWorldRelation.Update(NormalizeDegrees(gameOwnYaw - appliedHeadYaw - sceneBaseYaw), record.recordedAtNs);
+         }
+         if (latestHeadPose) {
+             if (!sceneBase.has_value()) {
+                 backdropBaseYaw = gameOwnYaw;
+             }
+-            else if (s_hasBackgroundWorldRelation) {
+-                backdropBaseYaw = NormalizeDegrees(sceneBaseYaw + s_backgroundWorldRelationDegrees);
++            else if (s_backgroundWorldRelation.has) {
++                backdropBaseYaw = NormalizeDegrees(sceneBaseYaw + s_backgroundWorldRelation.degrees);
+             }
+             else {
+                 // an entry whose first frames are a held third-person cutscene, before any gameplay frame measured the
+@@ -1419,8 +1488,9 @@ static void LogBackgroundSummary(bool left, bool wrote, uint32_t blockIndex) {
+     const std::string debug = BackgroundDebugSummary();
+     // the baseSteps block is the breathing check: the record frames in the window whose base yaw moved by more than
+     // kBackgroundBaseStepDegrees, the largest of those moves, and the largest game camera and applied head yaw changes
+-    // on those frames. It stays on the five-second line; no per-frame log is added.
+-    Log::print<INFO>("[bgcam] summary: block {}, left {}/{} right {}/{} (written/prepared), bgPitch {:.1f} headPitch {:.1f} bgViewPitch {:.1f} bgRoll {:.1f} headRoll {:.1f} poseLag mean {:.2f} max {:.2f} frames ({:.1f}/{:.1f} ms) shadowRows {}/{} blocks, {} rows, {} matched (left {} right {}), {} snap, {} own spread: gameBasePos {:.3f}/{:.3f}/{:.3f} backdropBaseYaw {:.2f} bgViewYaw {:.2f} bgViewPitch {:.2f} headYaw {:.2f} headPitch {:.2f} headPos {:.3f}/{:.3f}/{:.3f} baseSteps {} max {:.2f} gameOwnYaw {:.2f} appliedHeadYaw {:.2f}{}",
++    // on those frames. atPos is the smallest and largest |at - pos| of the game's own background camera in the window.
++    // It stays on the five-second line; no per-frame log is added.
++    Log::print<INFO>("[bgcam] summary: block {}, left {}/{} right {}/{} (written/prepared), bgPitch {:.1f} headPitch {:.1f} bgViewPitch {:.1f} bgRoll {:.1f} headRoll {:.1f} poseLag mean {:.2f} max {:.2f} frames ({:.1f}/{:.1f} ms) shadowRows {}/{} blocks, {} rows, {} matched (left {} right {}), {} snap, {} own spread: gameBasePos {:.3f}/{:.3f}/{:.3f} backdropBaseYaw {:.2f} bgViewYaw {:.2f} bgViewPitch {:.2f} headYaw {:.2f} headPitch {:.2f} headPos {:.3f}/{:.3f}/{:.3f} baseSteps {} max {:.2f} gameOwnYaw {:.2f} appliedHeadYaw {:.2f} atPos min {:.4f} max {:.4f}{}",
+         s_backgroundLastBlockIndex.load(std::memory_order_relaxed),
+         s_backgroundLeftWrites.load(std::memory_order_relaxed), s_backgroundLeftPrepares.load(std::memory_order_relaxed),
+         s_backgroundRightWrites.load(std::memory_order_relaxed), s_backgroundRightPrepares.load(std::memory_order_relaxed),
+@@ -1434,7 +1504,8 @@ static void LogBackgroundSummary(bool left, bool wrote, uint32_t blockIndex) {
+         spread.backdropBaseYaw.Value(), spread.viewYaw.Value(), spread.viewPitch.Value(),
+         spread.headYaw.Value(), spread.headPitch.Value(),
+         spread.headPosX.Value(), spread.headPosY.Value(), spread.headPosZ.Value(),
+-        spread.baseStepCount, spread.baseStepMax, spread.baseStepGameOwnYawMax, spread.baseStepAppliedHeadYawMax, debug);
++        spread.baseStepCount, spread.baseStepMax, spread.baseStepGameOwnYawMax, spread.baseStepAppliedHeadYawMax,
++        spread.cameraAtDistance.Min(), spread.cameraAtDistance.Max(), debug);
+     s_backgroundLeftPrepares.store(0, std::memory_order_relaxed);
+     s_backgroundLeftWrites.store(0, std::memory_order_relaxed);
+     s_backgroundRightPrepares.store(0, std::memory_order_relaxed);
