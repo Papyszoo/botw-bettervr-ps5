@@ -13,23 +13,25 @@ against [perf]'s 59.4).
 With bettervr.json's "lateFrames" on (the default), StartFrame advances the last pumped state's
 predictedDisplayTime by one period, so the game draws for the headset frame this frame will be shown
 on; EndFrame then takes the pump's state for that frame before xrEndFrame, so the picture goes to it
-with that frame's display time. A late frame whose own state arrives after its EndFrame has that state
-dropped, so one Hmd2 frame never gets two game frames; a pump more than two periods behind still
-skips, since its next frame cannot be named. No wait, fence or other block is added to the game or
-audio thread.
+with that frame's display time. A state the pump returns for the following headset frame (a wait that
+came back while this frame drew) is left for the next game frame instead: the picture keeps the
+display time it was drawn for, not one period ahead. A late frame whose own state arrives after its
+EndFrame has that state dropped, so one Hmd2 frame never gets two game frames; a pump more than two
+periods behind still skips, since its next frame cannot be named. No wait, fence or other block is
+added to the game or audio thread.
 
 The runtime's 600-frame [vr-xr] line counts late frames beside skipped ones, and the startup line
 says which way the key is; "lateFrames": 0 restores the skipping. No new per-frame log.
 ---
- src/rendering/renderer.cpp | 104 ++++++++++++++++++++++++++++++++++---
- src/rendering/renderer.h   |   9 ++++
- 2 files changed, 106 insertions(+), 7 deletions(-)
+ src/rendering/renderer.cpp | 123 ++++++++++++++++++++++++++++++++++---
+ src/rendering/renderer.h   |   9 +++
+ 2 files changed, 125 insertions(+), 7 deletions(-)
 
 diff --git a/src/rendering/renderer.cpp b/src/rendering/renderer.cpp
-index b80da86..cfd8f90 100644
+index b80da86..e83e295 100644
 --- a/src/rendering/renderer.cpp
 +++ b/src/rendering/renderer.cpp
-@@ -11,6 +11,35 @@ static constexpr XrTime DefaultDisplayPeriodNs = 11'111'111;
+@@ -11,6 +11,44 @@ static constexpr XrTime DefaultDisplayPeriodNs = 11'111'111;
  static constexpr XrTime MaxInputExtrapolationPeriods = 4;
  static constexpr XrTime MinInputSampleDeltaNs = 2'000'000;
  
@@ -62,10 +64,19 @@ index b80da86..cfd8f90 100644
 +#endif
 +}
 +
++// Whether a pumped state is the one a late frame was drawn for, not the following headset frame's. The
++// state's display time comes from Hmd2's microsecond clock and the drawn time was advanced by the
++// nanosecond frame period, so the two can differ by a few microseconds: half a period still separates
++// them from a state one headset frame on.
++static bool SameFrameStateTime(XrTime pumped, XrTime drawn, XrDuration period) {
++    const XrTime tolerance = (period > 0 ? period : DefaultDisplayPeriodNs) / 2;
++    return pumped >= drawn - tolerance && pumped <= drawn + tolerance;
++}
++
  long RND_Renderer::SelectNewestHudReadyFrame() const {
      long selectedFrameIdx = -1;
      uint64_t newestOrdinal = 0;
-@@ -122,7 +151,7 @@ void RND_Renderer::StartFrame() {
+@@ -122,7 +160,7 @@ void RND_Renderer::StartFrame() {
                      Log::print<VERBOSE>("PROFILER {}: avg={:.3f}ms last={:.3f}ms max={:.3f}ms calls={}", snapshot.name, snapshot.averageFrameMs, snapshot.lastFrameMs, snapshot.maxFrameMs, snapshot.lastFrameCalls);
                  }
              }
@@ -74,7 +85,7 @@ index b80da86..cfd8f90 100644
          }
      }
  
-@@ -141,17 +170,36 @@ void RND_Renderer::StartFrame() {
+@@ -141,17 +179,36 @@ void RND_Renderer::StartFrame() {
      {
          std::lock_guard<std::mutex> lock(m_framePumpMutex);
          if (m_framePumpSlotReady) {
@@ -116,7 +127,7 @@ index b80da86..cfd8f90 100644
          // without this the whole game frame would reuse the previous controller pose and timestamp
          std::scoped_lock lock(m_frameLatchMutex);
          m_frameInputLatched = false;
-@@ -159,11 +207,22 @@ void RND_Renderer::StartFrame() {
+@@ -159,11 +216,22 @@ void RND_Renderer::StartFrame() {
          return;
      }
      m_xrFrameActive = true;
@@ -140,45 +151,55 @@ index b80da86..cfd8f90 100644
  
      if (m_lastPredictedDisplayTime != 0 && m_frameState.predictedDisplayTime > m_lastPredictedDisplayTime) {
          const XrTime deltaNs = m_frameState.predictedDisplayTime - m_lastPredictedDisplayTime;
-@@ -258,6 +317,28 @@ void RND_Renderer::EndFrame() {
+@@ -258,6 +326,38 @@ void RND_Renderer::EndFrame() {
          return;
      }
  
 +    // A late frame was drawn for the next headset frame; the pump's wait for that frame has usually
-+    // returned by now. Take its state before xrEndFrame, so the picture is submitted with the display time
-+    // of the frame it was drawn for, and the next game frame starts a wait of its own instead of using the
-+    // same state for two game frames.
++    // returned by now. Take its state before xrEndFrame only when its display time is the one this frame
++    // was drawn for, so the picture is submitted with the display time of the headset frame it is shown
++    // on. A state the pump returned for the following frame (its wait came back while this frame drew) is
++    // left for the next game frame; the picture keeps the time it was drawn for, not one period ahead.
 +    bool adoptedState = false;
++    bool keptNextState = false;
 +    if (m_lateXrFrame) {
 +        std::lock_guard<std::mutex> lock(m_framePumpMutex);
 +        if (m_framePumpSlotReady) {
 +            if (m_dropNextState) {
 +                m_dropNextState = false; // the late frame's own state: its picture went to that frame
++                m_framePumpSlotReady = false;
 +            }
-+            else {
++            else if (SameFrameStateTime(m_pumpedFrameState.predictedDisplayTime, m_frameState.predictedDisplayTime,
++                         m_frameState.predictedDisplayPeriod)) {
 +                std::scoped_lock latchLock(m_frameLatchMutex);
 +                m_frameState = m_pumpedFrameState;
 +                m_frameStateReceivedAt = m_pumpedFrameStateReceivedAt;
 +                m_lastXrStateAt = m_pumpedFrameStateReceivedAt;
 +                adoptedState = true;
++                m_framePumpSlotReady = false;
 +            }
-+            m_framePumpSlotReady = false;
++            else if (m_pumpedFrameState.predictedDisplayTime > m_frameState.predictedDisplayTime) {
++                keptNextState = true; // the following frame's state, for the next game frame
++            }
++            else {
++                m_framePumpSlotReady = false; // a state for an older frame: neither this one nor the next
++            }
 +        }
 +    }
 +
      static uint32_t s_endFrameCount = 0;
      s_endFrameCount++;
  
-@@ -443,6 +524,15 @@ void RND_Renderer::EndFrame() {
+@@ -443,6 +543,15 @@ void RND_Renderer::EndFrame() {
      if (XR_FAILED(xrResult)) {
          Log::print<ERROR>("xrEndFrame #{} FAILED with result {}", s_endFrameCount, (int)xrResult);
      }
 +    if (m_lateXrFrame) {
 +        m_lateXrFrame = false;
 +        if (XR_SUCCEEDED(xrResult)) {
-+            // the state for this frame had not arrived: the pump's next one is this frame's own, not the next
-+            // game frame's
-+            m_dropNextState = !adoptedState;
++            // the state for this frame had not arrived, and no following frame's state was kept: the pump's
++            // next one is this frame's own, not the next game frame's
++            m_dropNextState = !adoptedState && !keptNextState;
 +            NoteLateFrame();
 +        }
 +    }

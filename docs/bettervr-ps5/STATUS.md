@@ -8,7 +8,7 @@ the console keyboard is 77, the tutorial shrine 78 and the cutscene height 79.
 
 ## v0.9 test build
 
-One install covers all eight requests this build adds: the `BotW-VR-v...zip` from the green "BetterVR build"
+One install covers all nine requests this build adds: the `BotW-VR-v...zip` from the green "BetterVR build"
 run on this head. Run them in this order so a setting is changed once; each request's steps, log lines and
 what to send are in its own section below.
 
@@ -33,9 +33,10 @@ what to send are in its own section below.
 
 Built, untested on console. **Checks.** The patch check applies all 69 BetterVR patches from `07abe223` and
 all 75 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa patches 0006, 0008 and 0009
-and 0001-0006 to `75238ae4` in a temporary index. `tools/tests/test-bettervr-shadow-match.cpp` (compiled and
-run), `tools/tests/test-prompt-diag.sh`, `tools/tests/test-bettervr-triggers.sh`,
-`tools/tests/test-bettervr-nids.py` and `python3 -B tools/lang.py check` pass.
+and 0001-0006 to `75238ae4` in a temporary index. `tools/tests/test-bettervr-late-frame.cpp` (compiled and
+run), `tools/tests/test-bettervr-shadow-match.cpp` (compiled and run), `tools/tests/test-prompt-diag.sh`,
+`tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
+`python3 -B tools/lang.py check` pass.
 
 ## 2026-12-07: a frame the pump misses is submitted on the next headset frame; built, untested on console
 
@@ -43,22 +44,24 @@ On the way to Zora's Domain the game drew about 60 frames a second while the hea
 `[draws]` counted 211 submitted frames in 5 s (`rc3-logs/boot.1.log:1648`) against `[perf]`'s 59.4 and
 `5053 draws a frame` (`rc3-logs/boot.1.log:1651`), and `[draws]`'s 7027.0 draws a submitted frame are 1.391x
 that 5053, so about 30% of the game's drawn frames were skipped. The only path that dropped a drawn frame is
-`RND_Renderer::StartFrame` finding no pumped XR frame (`.deps/BotW-BetterVR/src/rendering/renderer.cpp:199-208`):
+`RND_Renderer::StartFrame` finding no pumped XR frame (`.deps/BotW-BetterVR/src/rendering/renderer.cpp:208-217`):
 the frame rendered, and `EndFrame` returned before `xrEndFrame`
-(`.deps/BotW-BetterVR/src/rendering/renderer.cpp:316-318`).
+(`.deps/BotW-BetterVR/src/rendering/renderer.cpp:325-327`).
 
 With `/data/botwvr/launcher/bettervr.json`'s `"lateFrames"` on (the default; no key or `1` is on),
 `StartFrame` advances the last pumped frame state's `predictedDisplayTime` by one period and the game draws
-the frame for that headset frame (`.deps/BotW-BetterVR/src/rendering/renderer.cpp:190-219`); the views are
-located at that display time as usual. At `EndFrame` the pump's own state for that frame is taken before
-`xrEndFrame` (`renderer.cpp:320-340`), so the picture is submitted with the display time of the frame Hmd2 will
-show; if the pump's slot is a period farther (the headset skipped one), the runtime hands Hmd2 the head pose
-the views were located from, and Hmd2 reprojects the picture to that display time (`third_party/hmd2/hmd2.h:193-196`,
-`port/bettervr/xr/runtime.cpp:3042`). A late frame whose own state arrives after its `EndFrame` has that state
-dropped (`renderer.cpp:172-188,328-337,528-533`), so one Hmd2 frame never gets two game frames; a pump more
-than two periods behind still skips the frame. No wait, fence or other block is added to the game or audio
-thread, and the audio path is untouched. `"lateFrames": 0` restores the skip. The startup log says which way
-it is: `frames the frame pump misses: ... (bettervr.json's lateFrames)` (`port/bettervr/xr/runtime.cpp:2566`).
+the frame for that headset frame (`.deps/BotW-BetterVR/src/rendering/renderer.cpp:204-228`); the views are
+located at that display time as usual. At `EndFrame` the pump's state for that frame is taken before
+`xrEndFrame` only when its display time is the one the frame was drawn for (`renderer.cpp:329-359`); a state
+the pump returned for the following frame is left for the next game frame, so the picture is submitted with
+the display time of the frame it is shown on, not one period ahead. The runtime hands Hmd2 the head pose the
+views were located from (`port/bettervr/xr/runtime.cpp:3042`), and Hmd2 reprojects a picture whose render pose
+differs from its own (`third_party/hmd2/hmd2.h:193-196`). A late frame whose own state arrives after its
+`EndFrame` has that state dropped (`renderer.cpp:181-198,338-351,546-552`), so one Hmd2 frame never gets two
+game frames; a pump more than two periods behind still skips the frame. No wait, fence or other block is added
+to the game or audio thread, and the audio path is untouched. `"lateFrames": 0` restores the skip. The startup
+log says which way it is: `frames the frame pump misses: ... (bettervr.json's lateFrames)`
+(`port/bettervr/xr/runtime.cpp:2566`).
 
 The 600-frame `[vr-xr]` line gains `late frames N` right after `skipped N`
 (`port/bettervr/xr/runtime.cpp:3076`); `skipped` counts the frames the app did not submit (with
@@ -84,10 +87,10 @@ that used to be dropped, and motion is no worse than run 2, `lateFrames` stays o
 laggier, `"lateFrames": 0` is the fallback without a rebuild.
 
 **Checks.** The patch check applies all 69 BetterVR patches from `07abe223` and all 75 Cemu patches from
-`6db0f53a` with `git am` in clean clones. `tools/tests/test-bettervr-shadow-match.cpp` (compiled and run),
-`tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
-`python3 -B tools/lang.py check` pass; the "BetterVR build" run is the compile check. Built, untested on
-console.
+`6db0f53a` with `git am` in clean clones. `tools/tests/test-bettervr-late-frame.cpp` (compiled and run),
+`tools/tests/test-bettervr-shadow-match.cpp` (compiled and run), `tools/tests/test-bettervr-triggers.sh`,
+`tools/tests/test-bettervr-nids.py` and `python3 -B tools/lang.py check` pass; the "BetterVR build" run is
+the compile check. Built, untested on console.
 
 ## 2026-12-07: a snap turn's comfort fade has its own option; built, untested on console
 

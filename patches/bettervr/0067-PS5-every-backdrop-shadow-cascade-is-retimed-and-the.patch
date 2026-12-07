@@ -4,7 +4,7 @@ Date: Mon, 7 Dec 2026 01:20:07 +0100
 Subject: [PATCH] PS5: every backdrop shadow cascade is retimed and the summary
  splits its matches by eye; built, untested on console
 
-The 1-texel shadow snap rewrites only the two translation words of each cascade, so the full-matrix compare skipped the per-view copy whenever the snap had moved it; the rc3 log's exact N = 4(P + 3M) shows every unmatched prepared block retimed exactly one cascade. The hook now also matches the linear part, retimes the snapped captured source, accepts the block's own rows only after an affine check, and reports M split by eye plus the snap-only and own-row subsets.
+The 1-texel shadow snap rewrites only the two translation words of each cascade, so the full-matrix compare skipped the per-view copy whenever the snap had moved it. The rc3 log proves the aggregate N = 4(P + 3M); it does not show the per-block split. The hook now also matches the linear part, retimes the snapped captured source, accepts the block's own rows only after an affine check, and reports M split by eye plus the snap-only and own-row subsets.
 ---
  src/game/botw/camera/stereo_view.cpp | 196 +++++++++++++++++++++++----
  1 file changed, 168 insertions(+), 28 deletions(-)
