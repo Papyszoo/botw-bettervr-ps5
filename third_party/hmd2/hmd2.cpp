@@ -342,6 +342,7 @@ struct State {
     bool have_last = false;
     uint32_t last_buf = 0;
     Pose last_pose = {{0, 0, 0}, {0, 0, 0, 1}, false};
+    uint64_t last_time = 0;  // the display time last_pose was submitted with (0: the slot's own)
     int repeated = 0;
     int queue_full = 0;
     int missed = 0;
@@ -1807,7 +1808,7 @@ void show_last(uint64_t frame, uint64_t display) {
     drop_pending(frame);
     s.repeated++;
     if (s.have_last) {
-        submit_flip(s.last_buf, frame, display, s.last_pose);
+        submit_flip(s.last_buf, frame, s.last_time != 0 ? s.last_time : display, s.last_pose);
         return;
     }
     const Pose still = {{0, 0, 0}, {0, 0, 0, 1}, false};
@@ -1953,6 +1954,7 @@ bool submit(const Pose &render_pose, uint64_t render_time_us) {
     s.have_last = true;
     s.last_buf = static_cast<uint32_t>(s.buf);
     s.last_pose = render_pose;
+    s.last_time = render_time_us;
     s.last_work_us = now_us() - s.frame_started_us;
     s.submits++;
     s.buf = (s.buf + 1) % s.buffers;

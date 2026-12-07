@@ -23,6 +23,47 @@ namespace ps5ft
 		return render ? renderTimeUs : 0;
 	}
 
+	// The render time a frame is submitted with, kept inside what the display can still use: no earlier than one display
+	// period plus the largest latch-to-display lateness measured so far (ms) before the landing slot. An older time (a kept
+	// pair, a still head's match) would ask Hmd2 to re-aim from a moment far in the past. 0 (not known) stays 0.
+	inline uint64_t ClampRenderTimeUs(uint64_t renderTimeUs, uint64_t landingTimeUs, uint64_t periodUs, double maxLatchToDisplayMs, bool* clamped)
+	{
+		*clamped = false;
+		if (renderTimeUs == 0 || landingTimeUs == 0)
+			return renderTimeUs;
+		const double window = (double)periodUs + (maxLatchToDisplayMs > 0.0 ? maxLatchToDisplayMs * 1000.0 : 0.0);
+		const uint64_t windowUs = window >= (double)landingTimeUs ? landingTimeUs : (uint64_t)window;
+		const uint64_t earliest = landingTimeUs - windowUs;
+		if (renderTimeUs >= earliest)
+			return renderTimeUs;
+		*clamped = true;
+		return earliest;
+	}
+
+	// The same eye render: x and z within a hundredth of a millimetre and the orientation within about 0.08 degrees (y is left
+	// out because BetterVR lifts the views it renders from to a seated eye height, runtime.cpp's xrEndFrame). q is x, y, z, w.
+	inline bool SameEyePose(float ax, float az, const float aq[4], float bx, float bz, const float bq[4])
+	{
+		if (std::fabs(ax - bx) >= 1e-5f || std::fabs(az - bz) >= 1e-5f)
+			return false;
+		const float dot = aq[0] * bq[0] + aq[1] * bq[1] + aq[2] * bq[2] + aq[3] * bq[3];
+		return std::fabs(dot) > 1.0f - 1e-6f;
+	}
+
+	// The index of the newest entry of a ring (`next` is the slot written next) that `match` accepts, or -1. Newest first, so
+	// a head that stood still and filled the ring with one pose still finds the entry it was located with last.
+	template <class Entry, class Match>
+	inline int NewestMatch(const Entry* ring, int size, int next, Match match)
+	{
+		for (int i = 1; i <= size; i++)
+		{
+			const int index = ((next - i) % size + size) % size;
+			if (match(ring[index]))
+				return index;
+		}
+		return -1;
+	}
+
 	// q (x, y, z, w) turned by `degrees` about +y, applied after q (the world's yaw): out = yaw * q, normalised
 	inline void YawedQuat(const float q[4], float degrees, float out[4])
 	{

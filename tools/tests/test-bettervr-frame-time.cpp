@@ -43,6 +43,56 @@ int main() {
     Check(ps5ft::SubmitTimeUs(false, 123456) == 0, "Landing submits 0, which hmd2 takes as the landing frame's own time");
     Check(ps5ft::SubmitTimeUs(true, 0) == 0, "Render with no known time falls back to the landing time");
 
+    // the ring match: newest first, on position and orientation
+    {
+        struct Entry { float x, z, q[4]; unsigned time; };
+        const int size = 8;
+        Entry ring[size] = {};
+        const float still[4] = {0, 0, 0, 1};
+        // a still head: every entry holds the same pose, times 100..107, the newest written last (next = 0 after wrapping)
+        for (int i = 0; i < size; i++) ring[i] = {1.0f, 2.0f, {0, 0, 0, 1}, (unsigned)(100 + i)};
+        const auto same = [&](const Entry& e) { return ps5ft::SameEyePose(e.x, e.z, e.q, 1.0f, 2.0f, still); };
+        int index = ps5ft::NewestMatch(ring, size, 0, same);
+        Check(index == size - 1 && ring[index].time == 107, "a still head matches the newest entry, not an old one");
+        index = ps5ft::NewestMatch(ring, size, 3, same);
+        Check(index == 2 && ring[index].time == 102, "newest first follows the write position round the ring");
+        // 256 identical entries, as a head still for a second at 250 Hz
+        static Entry big[256];
+        for (int i = 0; i < 256; i++) big[i] = {1.0f, 2.0f, {0, 0, 0, 1}, (unsigned)i};
+        index = ps5ft::NewestMatch(big, 256, 10, same);
+        Check(index == 9, "a full ring of one pose answers with the entry just written");
+        // the orientation is part of the match
+        const float turned[4] = {0, 0.0436194f, 0, 0.9990482f}; // 5 degrees of yaw
+        for (int i = 0; i < size; i++) ring[i] = {1.0f, 2.0f, {0, 0, 0, 1}, (unsigned)i};
+        ring[5] = {1.0f, 2.0f, {turned[0], turned[1], turned[2], turned[3]}, 55};
+        const auto turnedMatch = [&](const Entry& e) { return ps5ft::SameEyePose(e.x, e.z, e.q, 1.0f, 2.0f, turned); };
+        Check(ps5ft::NewestMatch(ring, size, 0, turnedMatch) == 5, "the same position with another orientation is not the same render");
+        Check(ps5ft::NewestMatch(ring, size, 0, same) == size - 1, "and the entry with the head's orientation is still found");
+        // no match
+        const float far[4] = {0, 0, 0, 1};
+        const auto none = [&](const Entry& e) { return ps5ft::SameEyePose(e.x, e.z, e.q, 9.0f, 2.0f, far); };
+        Check(ps5ft::NewestMatch(ring, size, 0, none) == -1, "no entry with the eye's position: no match");
+        Entry zero[4] = {};
+        Check(ps5ft::NewestMatch(zero, 4, 0, [&](const Entry& e) { return ps5ft::SameEyePose(e.x, e.z, e.q, 0.0f, 0.0f, still); }) == -1,
+            "a ring entry nothing wrote to never matches");
+        const float negated[4] = {0, 0, 0, -1};
+        Check(ps5ft::SameEyePose(1, 2, still, 1, 2, negated), "q and -q are the same orientation");
+        Check(!ps5ft::SameEyePose(1, 2, still, 1.0001f, 2, still), "a tenth of a millimetre apart is not the same position");
+    }
+
+    // the render time clamp: at most a display period plus the measured latch-to-display maximum before the landing slot
+    {
+        bool clamped = true;
+        Check(ps5ft::ClampRenderTimeUs(990000, 1000000, 16667, 0.0, &clamped) == 990000 && !clamped, "a time inside the period is kept");
+        Check(ps5ft::ClampRenderTimeUs(900000, 1000000, 16667, 0.0, &clamped) == 983333 && clamped, "an older time is held one period before the landing slot");
+        Check(ps5ft::ClampRenderTimeUs(900000, 1000000, 16667, 10.0, &clamped) == 973333 && clamped, "the measured maximum widens the window");
+        Check(ps5ft::ClampRenderTimeUs(975000, 1000000, 16667, 10.0, &clamped) == 975000 && !clamped, "a time inside period plus maximum is kept");
+        Check(ps5ft::ClampRenderTimeUs(0, 1000000, 16667, 10.0, &clamped) == 0 && !clamped, "an unknown time stays unknown");
+        Check(ps5ft::ClampRenderTimeUs(5, 0, 16667, 10.0, &clamped) == 5 && !clamped, "no landing time, no clamp");
+        Check(ps5ft::ClampRenderTimeUs(1, 10000, 16667, 10.0, &clamped) == 1 && !clamped, "a window longer than the clock's age does not wrap");
+        Check(ps5ft::ClampRenderTimeUs(1010000, 1000000, 16667, 10.0, &clamped) == 1010000 && !clamped, "a time after the landing slot is not touched");
+    }
+
     // the Pose Test's yaw
     {
         const float identity[4] = {0, 0, 0, 1};
@@ -93,15 +143,22 @@ int main() {
         render.Add(-123456.7), render.Add(123456.7), landing.Add(-123456.7), landing.Add(123456.7);
         char text[256];
         ps5ft::FormatLateness(text, sizeof(text), render, landing);
-        Check(std::string(text).size() + 140 < 512, "the worst-case state line fits the log's buffer");
+        Check(std::string(text).size() + 190 < 512, "the worst-case state line fits the log's buffer");
     }
 
     // the wiring in runtime.cpp: the pair is kept from xrEndFrame to the submit, and the frames line is not lengthened
     {
         const std::string runtime = FileText("port/bettervr/xr/runtime.cpp");
-        Check(Contains(runtime, "s.located[s.nextLocated] = {eyePose.p, trackerHead, (uint64_t)(info->displayTime / 1000), sceKernelGetProcessTime()};"),
+        Check(Contains(runtime, "s.located[s.nextLocated] = {eyePose.p, eyePose.q, trackerHead, (uint64_t)(info->displayTime / 1000), sceKernelGetProcessTime()};"),
             "the located ring keeps the time and wall clock beside each pose");
         Check(Contains(runtime, "renderHead = located.trackerHead;\n\t\t\t\t\trenderTimeUs = located.timeUs;"), "a ring match takes the pose and its time together");
+        Check(Contains(runtime, "ps5ft::NewestMatch(s.located,") && Contains(runtime, "ps5ft::SameEyePose(located.leftEye.x"), "the ring is searched newest first on the eye's pose");
+        Check(Contains(runtime, "\t\trenderHead = TrackerHeadAt(info->displayTime);\n\t\trenderTimeUs = (uint64_t)(info->displayTime / 1000);\n\t\trenderLatchAt = 0;"),
+            "a stale pair takes the live head with the frame's own time (removing the time assignment must fail this test)");
+        Check(Contains(runtime, "if (!found && s.reproject)\n\t\t{\n\t\t\trenderTimeUs = 0;") && Contains(runtime, "++session->timeNoMatch;"),
+            "a frame with no matching pair goes with the landing time and is counted");
+        Check(Contains(runtime, "ps5ft::ClampRenderTimeUs(session->composeTimeUs, landingTimeUs,") && Contains(runtime, "session->timeClamps += timeClamped ? 1 : 0;"),
+            "the render time is clamped before the submit and the clamps are counted");
         Check(Contains(runtime, "renderHead = s.shownHead;\n\t\t\t\trenderTimeUs = s.shownTimeUs;"), "a kept pair takes the pose and its time together");
         Check(Contains(runtime, "session->composeHead = renderHead;\n\tsession->composeTimeUs = renderTimeUs;"), "xrEndFrame stores the time with composeHead");
         Check(Contains(runtime, "hmd2::submit(renderPose, reprojectionOn ? submitTimeUs : 0)"), "the submit passes the render time");
@@ -114,7 +171,7 @@ int main() {
                   Contains(runtime, "Reflection Eye Shift %s, Light Cap %u") &&
                   Contains(runtime, "s_lightCap48.load(std::memory_order_relaxed) ? 48u : 160u"),
             "Light Cap defaults to 48 and the rows' text names it");
-        Check(Contains(runtime, "Log(\"Reprojection (Debug) state: %s; latch to display ms min/avg/max: %s\", rows, lateness);"), "the state line is its own Log call");
+        Check(Contains(runtime, "Log(\"Reprojection (Debug) state: %s; latch to display ms min/avg/max: %s; render time clamped %llu, no matching pair %llu\", rows, lateness,"), "the state line is its own Log call");
         Check(Contains(runtime, "\"plane quads %llu; TV mirror %s, shown %llu skipped %llu%s\""), "the frames line's format is unchanged");
     }
 

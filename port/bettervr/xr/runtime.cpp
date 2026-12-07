@@ -443,6 +443,10 @@ struct XrSession_T
 	uint64_t composeTimeUs = 0, composeLatchAt = 0;
 	// the latch-to-display lateness (ms) of the frames since the last 600-frame state line, for the render time and for the landing time
 	ps5ft::Lateness latenessRender, latenessLanding;
+	// the largest latch-to-display lateness (ms) of the landing time so far, and the frames whose render time was clamped
+	// to it, or went with the landing time because no located pair matched the views
+	double latchToDisplayMaxMs = 0;
+	uint64_t timeClamps = 0, timeNoMatch = 0;
 	uint32_t composeFlags = 0;
 	// what xrEndFrame knew of the frame it composed, kept only while a Capture Both Eyes (Debug) burst runs: the
 	// finish takes it for its own frame (`meta.frame` equals the submitted-frame count then), else the frame is dropped
@@ -634,6 +638,7 @@ namespace
 		struct Located
 		{
 			Vec3 leftEye;
+			Quat leftQ; // the left eye's orientation, with leftEye what a submitted view is matched on
 			Pose trackerHead;
 			uint64_t timeUs;  // the display time (us) trackerHead was predicted for: xrLocateViews's displayTime
 			uint64_t latchAt; // sceKernelGetProcessTime (us) when the views were located
@@ -2970,7 +2975,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrLocateViews(XrSession session, const XrViewLoca
 		views[eye].fov = eye == 0 ? XrFovf{-out, in, up, -down} : XrFovf{-in, out, up, -down};
 		if (eye == 0)
 		{
-			s.located[s.nextLocated] = {eyePose.p, trackerHead, (uint64_t)(info->displayTime / 1000), sceKernelGetProcessTime()};
+			s.located[s.nextLocated] = {eyePose.p, eyePose.q, trackerHead, (uint64_t)(info->displayTime / 1000), sceKernelGetProcessTime()};
 			s.nextLocated = (s.nextLocated + 1) % (int)(sizeof(s.located) / sizeof(s.located[0]));
 		}
 	}
@@ -3201,13 +3206,20 @@ namespace
 		// submits the pair xrLocateViews made (composeTimeUs with composeHead, kept together from xrEndFrame, also when
 		// the compose finishes on the frame pump); Landing the display time of the frame it lands on. With Reprojection
 		// Off the pose is Hmd2's own for its own frame, so Frame Time does not apply.
-		const uint64_t renderTimeUs = session->composeTimeUs;
+		// A time more than a display period plus the largest latch-to-display lateness measured so far before the landing slot
+		// is held to that (a kept pair can be seconds old); such frames are counted in the state line.
+		const uint64_t landingTimeUs = hmd2::display_time_us();
+		if (session->composeLatchAt != 0 && landingTimeUs != 0)
+			session->latchToDisplayMaxMs = std::max(session->latchToDisplayMaxMs, ps5ft::LatenessMs(landingTimeUs, session->composeLatchAt));
+		bool timeClamped = false;
+		const uint64_t renderTimeUs = ps5ft::ClampRenderTimeUs(session->composeTimeUs, landingTimeUs, (uint64_t)(kFramePeriod / 1000), session->latchToDisplayMaxMs, &timeClamped);
+		session->timeClamps += timeClamped ? 1 : 0;
 		const uint64_t submitTimeUs = ps5ft::SubmitTimeUs(frameTimeRender, renderTimeUs);
 		// the latch-to-display lateness of both times, for the state line; a frame whose views were not located (no latch) has none
-		if (session->composeLatchAt != 0 && renderTimeUs != 0 && hmd2::display_time_us() != 0)
+		if (session->composeLatchAt != 0 && renderTimeUs != 0 && landingTimeUs != 0)
 		{
 			session->latenessRender.Add(ps5ft::LatenessMs(renderTimeUs, session->composeLatchAt));
-			session->latenessLanding.Add(ps5ft::LatenessMs(hmd2::display_time_us(), session->composeLatchAt));
+			session->latenessLanding.Add(ps5ft::LatenessMs(landingTimeUs, session->composeLatchAt));
 		}
 		hmd2::Pose renderPose = reprojectionOn ? ToHmd(renderHead) : hmd2::predicted_pose();
 		if (reprojectionOn && !reprojectionPosition)
@@ -3263,7 +3275,8 @@ namespace
 			char rows[128], lateness[160];
 			ReprojectionRowsText(rows, sizeof(rows));
 			ps5ft::FormatLateness(lateness, sizeof(lateness), session->latenessRender, session->latenessLanding);
-			Log("Reprojection (Debug) state: %s; latch to display ms min/avg/max: %s", rows, lateness);
+			Log("Reprojection (Debug) state: %s; latch to display ms min/avg/max: %s; render time clamped %llu, no matching pair %llu", rows, lateness,
+				(unsigned long long)session->timeClamps, (unsigned long long)session->timeNoMatch);
 			session->latenessRender.Reset();
 			session->latenessLanding.Reset();
 			Log("%llu frames, %.1f fps submitted over the last 600: nap %.2f ms, BeginFrame %.2f ms, ahead %.2f ms, step %.2f ms; flip shown %llu pending %d; "
@@ -3532,9 +3545,18 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInf
 			};
 			// the ring first: a fresh frame's pair is in it, and so is a pair the submit thread shows
 			// again until the pose thread's 250 Hz writes push it out (256 entries, about a second)
-			for (const auto& located : s.located)
-				if (s.reproject && sameEye(located.leftEye, eyePoses[0].p))
+			// newest first, on the eye's position and orientation: a head that stood still fills the ring with one
+			// position, and the entry the views were located with is the newest of them
+			if (s.reproject)
+			{
+				const float eyeQ[4] = {eyePoses[0].q.x, eyePoses[0].q.y, eyePoses[0].q.z, eyePoses[0].q.w};
+				const int index = ps5ft::NewestMatch(s.located, (int)(sizeof(s.located) / sizeof(s.located[0])), s.nextLocated, [&](const auto& located) {
+					const float locatedQ[4] = {located.leftQ.x, located.leftQ.y, located.leftQ.z, located.leftQ.w};
+					return ps5ft::SameEyePose(located.leftEye.x, located.leftEye.z, locatedQ, eyePoses[0].p.x, eyePoses[0].p.z, eyeQ);
+				});
+				if (index >= 0)
 				{
+					const auto& located = s.located[index];
 					renderHead = located.trackerHead;
 					renderTimeUs = located.timeUs;
 					renderLatchAt = located.latchAt;
@@ -3545,8 +3567,8 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInf
 					s.shownKnown = true;
 					s.shownAtFrame = session->frames;
 					s.poseKeepLogged = false;
-					break;
 				}
+			}
 			// poseKeep: only when the ring cannot answer, a pair the submit thread shows again is a
 			// hold that outlives the ring (the rune window's case, a cutscene's frozen frame). The
 			// compose below leaves such a pair's eye pictures out and draws the frame's 2D quad
@@ -3569,6 +3591,13 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInf
 			}
 		}
 		(found ? session->poseFound : session->poseLost)++;
+		// no entry the views were located with: the frame goes with the landing time, not a time that is not its own
+		if (!found && s.reproject)
+		{
+			renderTimeUs = 0;
+			renderLatchAt = 0;
+			++session->timeNoMatch;
+		}
 	}
 	else
 	{
