@@ -227,7 +227,7 @@ case unchanged, and stays off until it measures faster in a game. **PS5-ECAM nev
 
 From Cemu's Vulkan renderer at the pinned commit:
 
-- **Submissions:** every 900 draws (`cemuSubmitDraws` in `ps5cemu.json` changes it, below; Cemu's own is 300), within
+- **Submissions:** every 2700 draws (`cemuSubmitDraws` in `ps5cemu.json` changes it, below; Cemu's own is 300), within
   10 draws of any occlusion query ending, on texture readbacks, and at each swap. Each waits on the previous one's semaphore and has a fence.
 - **Polling:** `vkGetFenceStatus` on the oldest unfinished command buffers after every submit.
 - **At swap:** a wait for the *previous* frame's last command buffer, so one frame is in flight.
@@ -245,7 +245,7 @@ From Cemu's Vulkan renderer at the pinned commit:
 | --- | --- | --- | --- |
 | Clock reads while submitting | Cemu's GPU thread | 7 per submission: 6-140 us each submission at R68/R34 costs, times 10-30 submissions | Estimate |
 | Copy and eviction of every word | Cemu's GPU thread | Two passes over everything recorded | Code; host benchmark below |
-| `sceAgcDriverSubmitDcb` | Cemu's GPU thread | `agc_ms` in the statistics line | Unmeasured for Cemu |
+| `sceAgcDriverSubmitDcb` | Cemu's GPU thread | On the Zora's Domain path, 7437 submissions in 10 s: 12.5 a frame at 59.4 fps, `agc_ms` 9.36 s of the 10 (15.8 ms a frame) | `agc_ms` in the statistics line |
 | RADV recording (state, descriptors, draws) | Cemu's GPU thread | Thousands of draws | Unmeasured; threaded recording moves it |
 | Each AGC submission's state reset, preamble and L2 write-back and invalidate | GPU | A bubble at each submission boundary | Unmeasured |
 | Waits waking up to 1 ms late | Swap wait; flip thread | Up to a missed vblank | Code |
@@ -312,7 +312,7 @@ GPU`, and says so if a flip ever goes to the thread instead.
 | 120 Hz output and frame pacing at 60 fps | Settings > Video | A late frame costs 8.3 ms instead of 16.7 ms, so "mostly 60" looks closer to 60; with the driver before `7b59ef2`, 120 Hz never reached a jailbroken process |
 | `RADV_PERFTEST=pswave32` | `radvEnvironment` | RADV recommends wave64 for pixel shaders; a quick check, low expectations |
 | `RADV_PS5_GPU_FLIP=1` (patch 0005) | `radvEnvironment` | The flip on the GPU behind the frame: compare FPS and how often a frame shows for two refreshes at 119.88 Hz with frame pacing off |
-| `cemuSubmitDraws` at 600, 1200 and 1800 | `ps5cemu.json` (a number; 0 is the port's 900, Cemu's own is 300) | Fewer submissions a frame, each a copy, an AGC submission, a state reset and an L2 write-back; too few delay the GPU's start on a frame. Read `count=` and `gpu_busy_pct` |
+| `cemuSubmitDraws` at 900, 1800 and 2700 | `ps5cemu.json` (a number; 0 is the port's 2700, the old default was 900, Cemu's own is 300) | Fewer submissions a frame, each a copy, an AGC submission, a state reset and an L2 write-back; too few delay the GPU's start on a frame. Read `count=` and `gpu_busy_pct` |
 
 ### 4. Driver changes proposed, not written
 
@@ -321,8 +321,10 @@ GPU`, and says so if a flip ever goes to the thread instead.
 2. **Fewer AGC submissions per frame: a setting now.** Each one resets state, replays the preamble
    and empties the L2. Cemu's 300-draw threshold (`VulkanRenderer::SubmitCommandBuffer`) comes from
    `cemuSubmitDraws` in `ps5cemu.json` (`patches/cemu` 0020, `port/app/emulator.cpp`; 0 keeps the
-   port's 900), read when the app starts. Too few submissions delay the GPU's start on a frame, so
-   it is a measurement.
+   port's 2700), read when the app starts. On the Zora's Domain path one 10 s `[driver]` window
+   measured 7437 submissions, 12.5 a frame, and `agc_ms` 9359.5 ms, 15.8 ms a frame, so the batch
+   default rose from 900 to 2700; `cemuSubmitDraws` 900 restores the old default for an A/B without a
+   new build. Too few submissions delay the GPU's start on a frame, so it is a measurement.
 3. **Investigate the base PS5's late start (R68).** If each idle start of the GPU waits for a
    refresh on a base console, Cemu's many submissions are the worst case for it. A probe like R67's
    stamps, run on a base PS5 with several submissions per frame, would settle it.
@@ -395,7 +397,7 @@ Plateau tower.
    were unless the app asks), for the other patches' own effect (`copy_ms`, `flush_ms` and FPS).
 5. `RADV_PS5_GPU_FLIP=1` at 4K, with the 4K60 column's settings: the boot log's `flips on the GPU`
    lines, FPS, and with frame pacing at 60 fps whether the pacing still holds.
-6. `cemuSubmitDraws` at 600, 1200 and 1800 at 4K, one per start of the app.
+6. `cemuSubmitDraws` at 900, 1800 and 2700 at 4K, one per start of the app.
 
 Reading the lines (per 10 s window):
 

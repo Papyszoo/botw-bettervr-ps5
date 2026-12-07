@@ -8,7 +8,7 @@ the console keyboard is 77, the tutorial shrine 78 and the cutscene height 79.
 
 ## v0.9 test build
 
-One install covers all six requests this build adds: the `BotW-VR-v...zip` from the green "BetterVR build"
+One install covers all seven requests this build adds: the `BotW-VR-v...zip` from the green "BetterVR build"
 run on this head. Run them in this order so a setting is changed once; each request's steps, log lines and
 what to send are in its own section below.
 
@@ -22,7 +22,9 @@ what to send are in its own section below.
    then run with no Sense, the left only and the right only; restore the mapping after.
 5. **Test request 96 (1.25x compose).** VR Resolution 1.25x and `"profile": true`: the scaled blit, then
    `"fastCompose": 0`, in the same rain spot; compare the picture and the compose lines.
-6. **Test request 97 (prompt capture).** Add `"promptDiag": 1` last; mark the dialogue, inventory, shrine
+6. **Test request 99 (draw batch).** The same Zora's Domain path at the default 2700-draw batch, then
+   `"cemuSubmitDraws": 900` in `ps5cemu.json`; compare `[vr-xr]` fps and `[driver]` `agc_ms` with rc3.
+7. **Test request 97 (prompt capture).** Add `"promptDiag": 1` last; mark the dialogue, inventory, shrine
    tutorial and loading tip, and send Cemu's `log.txt` with the mark numbers.
 
 Built, untested on console. **Checks.** The patch check applies all 66 BetterVR patches from `07abe223` and
@@ -30,6 +32,46 @@ all 74 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa 
 and 0001-0006 to `75238ae4` in a temporary index. `tools/tests/test-bettervr-shadow-match.cpp` (compiled and
 run), `tools/tests/test-prompt-diag.sh`, `tools/tests/test-bettervr-triggers.sh`,
 `tools/tests/test-bettervr-nids.py` and `python3 -B tools/lang.py check` pass.
+
+## 2026-12-07: Cemu's submit batch defaults to 2700 draws, and the boot log prints it; built, untested on console
+
+On the Zora's Domain path `sceAgcDriverSubmitDcb` measured 15.8 ms a drawn frame in one 10 s window:
+7437 submissions and `agc_ms=9359.5` (`rc3-logs/boot.1.log:1649`) at 59.4 game frames a second
+(`rc3-logs/boot.1.log:1651`), 12.5 submissions a frame. Cemu submits every
+`cemuSubmitDraws` draws and at each swap (`docs/DRIVER-PERFORMANCE.md`; `patches/cemu` 0020 sets the
+threshold), so the port's default is now 2700 draws instead of 900 (`port/app/emulator.cpp:136`). The
+setting is unchanged: `ps5cemu.json`'s `"cemuSubmitDraws": 900` restores the old default without a new
+build, and `0` or no key keeps 2700 (`port/frontend/settings.cpp:356`). The other submit points are
+unchanged: within 10 draws of any occlusion query ending, on a texture readback and at each swap.
+
+The boot log now prints the value in use once, with the renderer settings: `[vulkan] Cemu submits a
+command buffer every 2700 draws (cemuSubmitDraws in ps5cemu.json; the port's default is 2700)`
+(`port/app/emulator.cpp:757`, called from `port/main_ps5.cpp:509`). Before, the line appeared only for a
+non-zero setting, so a run at the default had no such line (the rc3 log has none).
+
+**Test request 99 (draw batch at 2700 and 900, 13.60 console; new in this build).** Install the
+`BotW-VR-v...zip` from the green "BetterVR build" run on this head. Stand in Zora's Domain, on the path
+the rc3 session took, for 2-3 minutes without moving the camera much, at that session's settings (VR
+Resolution 1.25x, `"fastCompose"` at its default). Do both runs at the same spot.
+
+1. **2700 (default).** The boot log must say `[vulkan] Cemu submits a command buffer every 2700 draws`
+   and `(cemuSubmitDraws in ps5cemu.json; the port's default is 2700)`. Read the last two or three
+   `[vr-xr] N frames, X fps submitted over the last 600` lines and the `[driver] radv/ps5 submissions:
+   window count=... agc_ms=...` lines nearest them. Write down the headset fps, `count=` and `agc_ms`.
+2. **900.** Set `"cemuSubmitDraws": 900` in `/data/botwvr/launcher/ps5cemu.json` (leave the rest of the
+   file as it is), restart the app and run the same spot for the same time. The boot log must say `[vulkan]
+   Cemu submits a command buffer every 900 draws ... the port's default is 2700`. Read the same lines.
+
+**Send back:** the build, both boot lines, the `[vr-xr]` and `[driver]` lines from both runs, and the two
+`[perf] N draws a frame` lines nearest them.
+
+**What it decides.** If 2700's `[driver]` `agc_ms` is lower and the `[vr-xr]` fps is higher for the same
+`[perf]` draw count, 2700 stays the default. If the fps falls, the larger batch delays the GPU's start on
+a frame, and the default returns to 900. `count=` says how many submissions the batch removed.
+
+**Checks.** The patch check applies all 66 BetterVR patches and all 75 Cemu patches from their pins with
+`git am` in clean worktrees; the host tests and `python3 -B tools/lang.py check` pass; the "BetterVR
+build" run is the compile check. No host test compiles `port/app/emulator.cpp`.
 
 ## 2026-12-07: every backdrop shadow cascade is retimed, and the summary splits the matches by eye; built, untested on console
 

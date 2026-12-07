@@ -129,9 +129,11 @@ namespace ps5emu
 		bool s_keepGameList = false; // Options::keepGameList, for LibraryInit
 		std::atomic<bool> s_exitAfterGame{false}; // SetExitAfterGame: read by the in-game menus' threads
 		// the draws Cemu records in a command buffer before it submits it (PS5Cemu_SubmitDraws).
-		// 900: each submission costs a copy, an AGC submission, a state reset and a cache write-back,
-		// while Cemu's own 300 starts the GPU sooner on a frame
-		constexpr uint32_t kCemuSubmitDraws = 900;
+		// 2700: each submission costs a copy, an AGC submission, a state reset and a cache write-back;
+		// on the Zora's Domain path the stereo pass spent 10-16 ms in sceAgcDriverSubmitDcb over 12.5
+		// submissions a frame (~1 ms each), so fewer and larger batches, while Cemu's own 300 starts
+		// the GPU sooner on a frame; ps5cemu.json's cemuSubmitDraws 900 is the old default for an A/B
+		constexpr uint32_t kCemuSubmitDraws = 2700;
 		std::atomic<uint32_t> s_submitDraws{kCemuSubmitDraws};
 		// the frames the GPU may still be drawing as the next is presented (PS5Cemu_FramesInFlight)
 		std::atomic<uint32_t> s_framesInFlight{1};
@@ -752,9 +754,9 @@ namespace ps5emu
 	void SetSubmitDraws(int draws)
 	{
 		s_submitDraws = draws > 0 ? (uint32_t)draws : kCemuSubmitDraws;
-		if (draws > 0)
-			ps5log::Line("[vulkan] Cemu submits a command buffer every {} draws (cemuSubmitDraws in ps5cemu.json; its own is {})", draws,
-				kCemuSubmitDraws);
+		ps5log::Line("[vulkan] Cemu submits a command buffer every {} draws (cemuSubmitDraws in ps5cemu.json; "
+					 "the port's default is {})",
+			s_submitDraws.load(std::memory_order_relaxed), kCemuSubmitDraws);
 	}
 
 	void SetFramesInFlight(int frames)
