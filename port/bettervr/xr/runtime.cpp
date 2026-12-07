@@ -2293,15 +2293,19 @@ extern "C" int BetterVR_PS5_PadTriggersAvailable()
 // Frame Time: Render (default) submits each frame with the display time its views were located with, Landing with the
 // display time of the Hmd2 frame it lands on (earlier builds). Pose Test is never saved: it starts Off in every run.
 static std::atomic<bool> s_reprojectionOn{true}, s_reprojectionPosition{true}, s_frameTimeRender{true}, s_poseTestYaw{false};
+// Reflection Eye Shift (also never saved, On in every run): Off makes the pack's water reflection plane use the same point in
+// both eyes (hook_NoteReflectionEyeShift, stereo_view.cpp reads it). It is not read at the submit; only the rows' text names it.
+static std::atomic<bool> s_reflectionEyeShift{true};
 
 // The four rows' state as the two log lines below print it
 static void ReprojectionRowsText(char* out, size_t size)
 {
-	std::snprintf(out, size, "Reprojection %s, Position %s, Frame Time %s, Pose Test %s",
+	std::snprintf(out, size, "Reprojection %s, Position %s, Frame Time %s, Pose Test %s, Reflection Eye Shift %s",
 		s_reprojectionOn.load(std::memory_order_relaxed) ? "On" : "Off",
 		s_reprojectionPosition.load(std::memory_order_relaxed) ? "On" : "Off",
 		s_frameTimeRender.load(std::memory_order_relaxed) ? "Render" : "Landing",
-		s_poseTestYaw.load(std::memory_order_relaxed) ? "Yaw +10" : "Off");
+		s_poseTestYaw.load(std::memory_order_relaxed) ? "Yaw +10" : "Off",
+		s_reflectionEyeShift.load(std::memory_order_relaxed) ? "On" : "Off");
 }
 
 // A row that changes value says so once, with all rows' state, in a line of its own (the 600-frame line below is cut at
@@ -2328,6 +2332,18 @@ extern "C" void BetterVR_PS5_SetReprojectionPosition(bool on)
 extern "C" void BetterVR_PS5_SetFrameTimeRender(bool render)
 {
 	if (s_frameTimeRender.exchange(render, std::memory_order_relaxed) != render)
+		LogReprojectionRows();
+}
+
+// The Reflection Eye Shift row's own calls: the pack asks (through the host's hook) once per eye and frame
+extern "C" bool BetterVR_PS5_ReflectionEyeShift()
+{
+	return s_reflectionEyeShift.load(std::memory_order_relaxed);
+}
+
+extern "C" void BetterVR_PS5_SetReflectionEyeShift(bool on)
+{
+	if (s_reflectionEyeShift.exchange(on, std::memory_order_relaxed) != on)
 		LogReprojectionRows();
 }
 

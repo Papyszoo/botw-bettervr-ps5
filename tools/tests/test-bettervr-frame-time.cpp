@@ -107,6 +107,9 @@ int main() {
         Check(Contains(runtime, "hmd2::submit(renderPose, reprojectionOn ? submitTimeUs : 0)"), "the submit passes the render time");
         Check(Contains(runtime, "static std::atomic<bool> s_reprojectionOn{true}, s_reprojectionPosition{true}, s_frameTimeRender{true}, s_poseTestYaw{false};"),
             "Frame Time defaults to Render and Pose Test to Off");
+        Check(Contains(runtime, "static std::atomic<bool> s_reflectionEyeShift{true};") &&
+                  Contains(runtime, "Pose Test %s, Reflection Eye Shift %s"),
+            "Reflection Eye Shift defaults to On and the rows' text names it");
         Check(Contains(runtime, "Log(\"Reprojection (Debug) state: %s; latch to display ms min/avg/max: %s\", rows, lateness);"), "the state line is its own Log call");
         Check(Contains(runtime, "\"plane quads %llu; TV mirror %s, shown %llu skipped %llu%s\""), "the frames line's format is unchanged");
     }

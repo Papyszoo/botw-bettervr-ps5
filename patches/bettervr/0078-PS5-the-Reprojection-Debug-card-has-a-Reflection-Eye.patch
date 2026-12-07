@@ -1,0 +1,227 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Mon, 7 Dec 2026 23:06:06 +0100
+Subject: [PATCH] PS5: the Reprojection (Debug) card has a Reflection Eye Shift
+ row; built, untested on console
+
+Reflection Eye Shift (On, Off) is a SessionBoolSetting, never kept and On in every run. The pack's reflection plane
+(updateReflections.cpp) asks the host through hook_NoteReflectionEyeShift once per eye and frame; Off writes the mono plane
+point to both eyes instead of moving it by half the eye separation. On is the old behaviour. Reset All Reprojection Values
+resets it.
+---
+ .../patch_compiled.asm                        | 76 ++++++++++---------
+ .../src/updateReflections.cpp                 |  6 +-
+ src/game/botw/camera/stereo_view.cpp          | 11 +++
+ src/rendering/imgui_menus.cpp                 |  3 +
+ src/utils/mod_settings.cpp                    |  1 +
+ src/utils/mod_settings.h                      |  4 +
+ 6 files changed, 65 insertions(+), 36 deletions(-)
+
+diff --git a/resources/BreathOfTheWild_BetterVR/patch_compiled.asm b/resources/BreathOfTheWild_BetterVR/patch_compiled.asm
+index 5ee5125..b73bad2 100644
+--- a/resources/BreathOfTheWild_BetterVR/patch_compiled.asm
++++ b/resources/BreathOfTheWild_BetterVR/patch_compiled.asm
+@@ -4662,45 +4662,50 @@ _ab8a815a3d735ad3_Lfunc_begin33:
+ 	stwu r1, -48(r1)
+ 	stw r0, 52(r1)
+ 	lis r3, _ab8a815a3d735ad3_ZL11s_reflCount@ha
+-	stw r28, 24(r1)
+-	lis r4, gVRSharedMemory@ha
+-	stw r29, 28(r1)
+-	stw r30, 32(r1)
++	stw r28, 16(r1)
++	stw r29, 20(r1)
++	stw r30, 24(r1)
++	stfd f30, 32(r1)
+ 	stfd f31, 40(r1)
+-	lwz r3, _ab8a815a3d735ad3_ZL11s_reflCount@l(r3)
+-	lwz r5, gVRSharedMemory@l(r4)
+-	cmplwi	r5, 1
+-	lis r5, _ab8a815a3d735ad3_LCPI33_0@ha
+-	bne	cr0, _ab8a815a3d735ad3_LBB33_3
+-	addi r4, r4, gVRSharedMemory@l
+-	lfs f0, _ab8a815a3d735ad3_LCPI33_0@l(r5)
+-	lfs f2, 16(r4)
+-	lfs f3, 128(r4)
+-	lis r4, _ab8a815a3d735ad3_LCPI33_1@ha
+-	lfs f4, _ab8a815a3d735ad3_LCPI33_1@l(r4)
+-	fcmpu cr0, f1, f0
+-	fsubs f0, f2, f3
+-	fmuls f31, f0, f4
++	fmr f31, f1
++	lwz r30, _ab8a815a3d735ad3_ZL11s_reflCount@l(r3)
++	bl import.coreinit.hook_NoteReflectionEyeShift
++	cmplwi	r3, 0
++	lis r3, _ab8a815a3d735ad3_LCPI33_0@ha
++	lfs f30, _ab8a815a3d735ad3_LCPI33_0@l(r3)
++	beq	cr0, _ab8a815a3d735ad3_LBB33_4
++	lis r3, gVRSharedMemory@ha
++	lwz r3, gVRSharedMemory@l(r3)
++	cmplwi	r3, 1
++	bne	cr0, _ab8a815a3d735ad3_LBB33_4
++	lis r3, _ab8a815a3d735ad3_LCPI33_0@ha
++	lfs f0, _ab8a815a3d735ad3_LCPI33_0@l(r3)
++	lis r3, gVRSharedMemory@ha
++	addi r3, r3, gVRSharedMemory@l
++	lfs f1, 16(r3)
++	fcmpu cr0, f31, f0
++	lfs f2, 128(r3)
++	lis r3, _ab8a815a3d735ad3_LCPI33_1@ha
++	lfs f3, _ab8a815a3d735ad3_LCPI33_1@l(r3)
++	fsubs f0, f1, f2
++	fmuls f30, f0, f3
+ 	blt	cr0, _ab8a815a3d735ad3_LBB33_4
+-	fneg f31, f31
+-	b _ab8a815a3d735ad3_LBB33_4
+-_ab8a815a3d735ad3_LBB33_3:
+-	lfs f31, _ab8a815a3d735ad3_LCPI33_0@l(r5)
++	fneg f30, f30
+ _ab8a815a3d735ad3_LBB33_4:
+-	cmplwi	r3, 0
++	cmplwi	r30, 0
+ 	beq	cr0, _ab8a815a3d735ad3_LBB33_12
+-	cmplwi	r3, 8
+-	li r4, 8
+-	lis r5, _ab8a815a3d735ad3_ZL6s_refl@ha
++	cmplwi	r30, 8
++	li r3, 8
++	lis r4, _ab8a815a3d735ad3_ZL6s_refl@ha
+ 	bc 12, lt, _ab8a815a3d735ad3_LBB33_7
+-	ori r29, r4, 0
++	ori r29, r3, 0
+ 	b _ab8a815a3d735ad3_LBB33_8
+ _ab8a815a3d735ad3_LBB33_7:
+-	addi r29, r3, 0
++	addi r29, r30, 0
+ _ab8a815a3d735ad3_LBB33_8:
+-	addi r3, r5, _ab8a815a3d735ad3_ZL6s_refl@l
++	addi r3, r4, _ab8a815a3d735ad3_ZL6s_refl@l
+ 	addi r28, r3, -8
+-	addi r30, r1, 20
++	addi r30, r1, 12
+ _ab8a815a3d735ad3_LBB33_9:
+ 	lwzu r3, 8(r28)
+ 	cmplwi	r3, 0
+@@ -4709,8 +4714,8 @@ _ab8a815a3d735ad3_LBB33_9:
+ 	mr	r4, r30
+ 	li r5, 1
+ 	li r6, 1
+-	fadds f0, f31, f0
+-	stfs f0, 20(r1)
++	fadds f0, f30, f0
++	stfs f0, 12(r1)
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+ _ab8a815a3d735ad3_LBB33_11:
+ 	addi r29, r29, -1
+@@ -4718,9 +4723,10 @@ _ab8a815a3d735ad3_LBB33_11:
+ 	bc 12, gt, _ab8a815a3d735ad3_LBB33_9
+ _ab8a815a3d735ad3_LBB33_12:
+ 	lfd f31, 40(r1)
+-	lwz r30, 32(r1)
+-	lwz r29, 28(r1)
+-	lwz r28, 24(r1)
++	lfd f30, 32(r1)
++	lwz r30, 24(r1)
++	lwz r29, 20(r1)
++	lwz r28, 16(r1)
+ 	lwz r0, 52(r1)
+ 	addi r1, r1, 48
+ 	mtlr r0
+diff --git a/resources/BreathOfTheWild_BetterVR/src/updateReflections.cpp b/resources/BreathOfTheWild_BetterVR/src/updateReflections.cpp
+index 717a1f7..49534da 100644
+--- a/resources/BreathOfTheWild_BetterVR/src/updateReflections.cpp
++++ b/resources/BreathOfTheWild_BetterVR/src/updateReflections.cpp
+@@ -45,11 +45,15 @@ extern "C" ATTR_KEEP void hook_resetReflectionEntries(void) {
+     s_reflCount = 0;
+ }
+ 
++// the host's answer for the menu's Reflection Eye Shift row (Reprojection (Debug) card): 1 (On, the default) moves the plane
++// point's x per eye, 0 (Off) writes the mono x to both eyes
++extern "C" uint32 _IMPORT_COREINIT_hook_NoteReflectionEyeShift(void);
++
+ extern "C" ATTR_KEEP void hook_recalcReflectionUniforms(float eyeOffset) {
+     uint32 count = s_reflCount;
+     if (count > MAX_REFLECTION_ENTRIES) count = MAX_REFLECTION_ENTRIES;
+ 
+-    float viewOffsetX = getEyeViewOffsetX(eyeOffset);
++    float viewOffsetX = _IMPORT_COREINIT_hook_NoteReflectionEyeShift() != 0 ? getEyeViewOffsetX(eyeOffset) : 0.0f;
+ 
+     for (uint32 i = 0; i < count; i++) {
+         ReflectionPlaneEntry* e = &s_refl[i];
+diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
+index 524974f..94be06a 100644
+--- a/src/game/botw/camera/stereo_view.cpp
++++ b/src/game/botw/camera/stereo_view.cpp
+@@ -2176,6 +2176,16 @@ static void hook_NoteStarView(PPCInterpreter_t* hCPU) {
+     hCPU->gpr[3] = 1;
+ }
+ 
++// the pack's reflection plane (updateReflections.cpp, hook_recalcReflectionUniforms) asks once per eye and frame whether the
++// menu's Reflection Eye Shift row (Reprojection (Debug) card, runtime.cpp) is On: r3 is 1 to move the plane point per eye, 0
++// to write the same one to both eyes
++extern "C" bool BetterVR_PS5_ReflectionEyeShift();
++
++static void hook_NoteReflectionEyeShift(PPCInterpreter_t* hCPU) {
++    hCPU->instructionPointer = hCPU->sprNew.LR;
++    hCPU->gpr[3] = BetterVR_PS5_ReflectionEyeShift() ? 1 : 0;
++}
++
+ static std::atomic<uint64_t> s_effectsLastSummaryNs{ 0 };
+ 
+ // the [effects] line, at most one per five seconds, in the open world as well as in a Beast. Called on the left eye's
+@@ -2723,6 +2733,7 @@ void StereoView::RegisterHooks() {
+     CemuHost::RegisterHook("hook_ModifyProjectionUsingCamera", &hook_ModifyProjectionUsingCamera);
+     CemuHost::RegisterHook("hook_ProbeBackgroundShadowContext", &hook_ProbeBackgroundShadowContext);
+     CemuHost::RegisterHook("hook_NoteStarView", &hook_NoteStarView);
++    CemuHost::RegisterHook("hook_NoteReflectionEyeShift", &hook_NoteReflectionEyeShift);
+     CemuHost::RegisterHook("hook_NoteEffectFrame", &hook_NoteEffectFrame);
+     CemuHost::RegisterHook("hook_PrepareBackgroundGpuView", &hook_PrepareBackgroundGpuView);
+     CemuHost::RegisterHook("hook_PrepareBackdropShadowRows", &hook_PrepareBackdropShadowRows);
+diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
+index bb8dbf0..e8396c4 100644
+--- a/src/rendering/imgui_menus.cpp
++++ b/src/rendering/imgui_menus.cpp
+@@ -1784,6 +1784,9 @@ void RND_Renderer::ImGuiOverlay::DrawSystemPage(bool* changed) {
+             DrawSetting(nullptr, "Pose Test", "Yaw +10 turns the head pose sent to the headset with each frame by 10 degrees, not the one the picture is drawn from. If the headset re-aims from it the picture jumps sideways, briefly uncomfortable; if not, nothing changes. Off in every run.", [&]() {
+                 DrawDebugChoice("ReprojectionPoseTestYaw", settings.reprojectionPoseTestYaw, "Yaw +10", "Off", changed);
+             });
++            DrawSetting(nullptr, "Reflection Eye Shift", "On moves the water and floor reflection's plane with each eye, as earlier builds did; Off draws it the same for both eyes. Off in the headset shows whether a reflection glow that sits differently in the two eyes comes from that shift. On in every run.", [&]() {
++                DrawDebugChoice("ReflectionEyeShift", settings.reflectionEyeShift, "On", "Off", changed);
++            });
+             DrawSetting(nullptr, "Capture", "Saves about 1 second (60 frames) of the left and right pictures as they are sent to the headset, with each frame's head pose, to the captures folder. Does nothing while a capture is running.", [&]() {
+                 if (WideButton("Capture Both Eyes (Debug)")) {
+                     BetterVR_PS5_CaptureBothEyes();
+diff --git a/src/utils/mod_settings.cpp b/src/utils/mod_settings.cpp
+index e80d731..d4d8ad9 100644
+--- a/src/utils/mod_settings.cpp
++++ b/src/utils/mod_settings.cpp
+@@ -46,6 +46,7 @@ void ModSettings::ResetReprojectionDebug() {
+     reprojectionPosition.Reset();
+     reprojectionFrameTimeRender.Reset();
+     reprojectionPoseTestYaw.Reset();
++    reflectionEyeShift.Reset();
+ }
+ #endif
+ 
+diff --git a/src/utils/mod_settings.h b/src/utils/mod_settings.h
+index 694a623..22fa6ae 100644
+--- a/src/utils/mod_settings.h
++++ b/src/utils/mod_settings.h
+@@ -13,6 +13,7 @@ extern "C" void BetterVR_PS5_SetReprojection(bool on);
+ extern "C" void BetterVR_PS5_SetReprojectionPosition(bool on);
+ extern "C" void BetterVR_PS5_SetFrameTimeRender(bool render);
+ extern "C" void BetterVR_PS5_SetPoseTestYaw(bool on);
++extern "C" void BetterVR_PS5_SetReflectionEyeShift(bool on);
+ #endif
+ 
+ inline std::vector<ModSettingBase*>& SettingRegistry() {
+@@ -755,6 +756,9 @@ struct ModSettings {
+     // on: the pose handed to the headset with each frame (not the one the views were rendered from) is turned 10
+     // degrees in yaw, to see whether the headset re-aims from it; never saved, off in every run
+     SessionBoolSetting reprojectionPoseTestYaw{ "ReprojectionPoseTestYaw", false, &BetterVR_PS5_SetPoseTestYaw };
++    // on: the water reflection's plane point moves with each eye (as in every earlier build); off: both eyes use the
++    // unshifted plane, to see whether the floor glow in a Divine Beast comes from that shift; never saved, on in every run
++    SessionBoolSetting reflectionEyeShift{ "ReflectionEyeShift", true, &BetterVR_PS5_SetReflectionEyeShift };
+ #endif
+ 
+     // Vibration (the Vibration page, rendering/imgui_menus.cpp): one on/off, strength and set of devices per

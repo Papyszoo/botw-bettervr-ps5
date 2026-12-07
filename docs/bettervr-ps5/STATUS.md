@@ -8,7 +8,7 @@ the console keyboard is 77, the tutorial shrine 78 and the cutscene height 79.
 
 ## v0.9 test build
 
-One install covers all fourteen requests this build adds: the `BotW-VR-v...zip` from the green "BetterVR build"
+One install covers all fifteen requests this build adds: the `BotW-VR-v...zip` from the green "BetterVR build"
 run on this head. Run them in this order so a setting is changed once; each request's steps, log lines and
 what to send are in its own section below.
 
@@ -43,8 +43,10 @@ what to send are in its own section below.
 14. **Test request 106 (frame time and pose test).** At bright lights at night (Vah Ruta's red light, Zora's
     Domain): Reprojection (Debug) Frame Time Render and Landing, shaking the head; then Pose Test Yaw +10 for a
     few seconds. Send the `Reprojection (Debug) state` lines.
+15. **Test request 107 (reflection eye shift).** At the red light in Vah Ruta: Capture Both Eyes with the row On, then
+    with it Off. Say which looks right in the headset.
 
-Built, untested on console. **Checks.** The patch check applies all 76 BetterVR patches from `07abe223` and
+Built, untested on console. **Checks.** The patch check applies all 77 BetterVR patches from `07abe223` and
 all 76 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa patches 0006, 0008 and 0009
 and 0001-0006 to `75238ae4` in a temporary index. `tools/tests/test-bettervr-relation.sh` (the relation tracker,
 compiled from the patch and run), `tools/tests/test-bettervr-late-frame.cpp` (compiled and
@@ -54,6 +56,30 @@ compiled from the patch and run), `tools/tests/test-bettervr-frame-time.cpp` (co
 angles and a whole burst, then `tools/eye-capture.py` over the folder), `tools/tests/test-prompt-diag.sh`,
 `tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
 `python3 -B tools/lang.py check` pass.
+
+## 2026-12-07: a Reflection Eye Shift row for the floor glow; built, untested on console
+
+**Change.** The red light's floor glow in Vah Ruta sits about 27 sampled pixels (about 110 real ones) differently between the
+eyes than a reflection of the light should (investigation s9). The one pack pass that feeds a per-eye screen-space offset into a
+reflected image is the water reflection plane: `hook_recalcReflectionUniforms` (`updateReflections.cpp`, `gpuWriteFloatLE(e->addr,
+e->x + viewOffsetX)`) moves the plane point's view-space x by plus or minus half the eye separation. Patch 0078 adds a
+**Reflection Eye Shift** row (On, Off) to System > Advanced > Reprojection (Debug). On is what every earlier build does. Off
+writes the unshifted plane point to both eyes. It is not saved and is On in every run (a `SessionBoolSetting`); Reset All
+Reprojection Values resets it. The pack asks the host once per eye and frame (`hook_NoteReflectionEyeShift`,
+`stereo_view.cpp`, which reads `BetterVR_PS5_ReflectionEyeShift` in `port/bettervr/xr/runtime.cpp`); `patch_compiled.asm` is
+regenerated, with the row On the code runs the old arithmetic (one added host call and a branch). The row's changes appear in
+the `Reprojection (Debug) row changed` and `state` lines as `Reflection Eye Shift On` or `Off`.
+
+The particle rewrite (`updateParticles.cpp`) writes each eye its own view and projection, so it places a sprite consistently in
+both eyes by construction; it has no deliberate per-eye offset and gets no row. If Off does not change the glow, it is the next
+suspect (UNPROVEN either way).
+
+**Test request 107 (reflection eye shift, 13.60 console; new in this build).** Install the `BotW-VR-v...zip` from the green
+"BetterVR build" run on this head.
+1. At the red light in Vah Ruta at night, Reprojection (Debug) > Reflection Eye Shift **On**: Capture Both Eyes (Debug).
+2. Same spot, same view: Reflection Eye Shift **Off**: Capture Both Eyes (Debug).
+3. Say which looks right in the headset (the glow under the light, both eyes together), and send the `row changed` lines and both
+   capture folders. Restore with Reset All Reprojection Values.
 
 ## 2026-12-07: the headset frame carries the time its views were drawn for; Frame Time and Pose Test rows; built, untested on console
 
