@@ -6,11 +6,11 @@ Subject: [PATCH] PS5: every backdrop shadow cascade is retimed and the summary
 
 The 1-texel shadow snap rewrites only the two translation words of each cascade, so the full-matrix compare skipped the per-view copy whenever the snap had moved it; the rc3 log's exact N = 4(P + 3M) shows every unmatched prepared block retimed exactly one cascade. The hook now also matches the linear part, retimes the snapped captured source, accepts the block's own rows only after an affine check, and reports M split by eye plus the snap-only and own-row subsets.
 ---
- src/game/botw/camera/stereo_view.cpp | 188 +++++++++++++++++++++++----
- 1 file changed, 160 insertions(+), 28 deletions(-)
+ src/game/botw/camera/stereo_view.cpp | 196 +++++++++++++++++++++++----
+ 1 file changed, 168 insertions(+), 28 deletions(-)
 
 diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
-index 85d7b27..25869cc 100644
+index 85d7b27..f992e01 100644
 --- a/src/game/botw/camera/stereo_view.cpp
 +++ b/src/game/botw/camera/stereo_view.cpp
 @@ -135,14 +135,20 @@ static std::atomic<float> s_backgroundPoseLagMsMax{ 0.0f };
@@ -101,7 +101,7 @@ index 85d7b27..25869cc 100644
          spread.gameBaseX.Value(), spread.gameBaseY.Value(), spread.gameBaseZ.Value(),
          spread.backdropBaseYaw.Value(), spread.viewYaw.Value(), spread.viewPitch.Value(),
          spread.headYaw.Value(), spread.headPitch.Value(),
-@@ -1454,19 +1474,54 @@ static bool ReadUniformBlockSlotRows(uint32_t blockObject, uint32_t slot, uint32
+@@ -1454,19 +1474,62 @@ static bool ReadUniformBlockSlotRows(uint32_t blockObject, uint32_t slot, uint32
      return IsGuestRange(dstVA, strideBytes);
  }
  
@@ -109,12 +109,14 @@ index 85d7b27..25869cc 100644
 +// The game's 1-texel shadow snap rewrites only the two translation words of each cascade (shadow_stabilizer.cpp),
 +// so a per-view copy made before the snap differs from the snapped main block there alone. Comparing the linear
 +// part still proves that the copy is the same shadow matrix; ignoring the translation cannot accept an unrelated
-+// matrix unless its rotation and scale are identical to one of the expected sources.
++// matrix unless its rotation and scale are identical to one of the expected sources. The matrices are the guest's
++// row-major words transposed into glm's column-major mat4, so guest word 4*row + column is value_ptr 4*column + row:
++// the snap's words 3 and 7 are indices 12 and 13, and the bottom row 0,0,0,1 (words 12-15) is 3, 7, 11 and 15.
 +static bool ShadowMatricesMatchLinear(const glm::mat4& a, const glm::mat4& b) {
 +    const float* aValues = glm::value_ptr(a);
 +    const float* bValues = glm::value_ptr(b);
 +    for (int i = 0; i < 16; i++) {
-+        if (i == 3 || i == 7) continue;
++        if (i == 12 || i == 13) continue;
 +        float difference = aValues[i] - bValues[i];
 +        if (difference < 0.0f) difference = -difference;
 +        const float scale = std::max(1.0f, std::max(std::fabs(aValues[i]), std::fabs(bValues[i])));
@@ -133,12 +135,18 @@ index 85d7b27..25869cc 100644
 +    for (int i = 0; i < 16; i++) {
 +        if (!std::isfinite(values[i])) return false;
 +        scale = std::max(scale, std::fabs(values[i]));
-+        if (i < 12 && std::fabs(values[i]) > 1.0e-6f) anyLinear = true;
++    }
++    // the top-left 3x3 is guest rows 0-2 and columns 0-2: value_ptr 4*column + row
++    for (int row = 0; row < 3; row++) {
++        for (int column = 0; column < 3; column++) {
++            if (std::fabs(values[column * 4 + row]) > 1.0e-6f) anyLinear = true;
++        }
 +    }
 +    if (!anyLinear) return false;
++    // the bottom row is 0,0,0,1: guest words 12-15 are value_ptr 3, 7, 11 and 15
 +    const float tolerance = scale * 1.0e-3f;
-+    return std::fabs(values[12]) <= tolerance && std::fabs(values[13]) <= tolerance
-+        && std::fabs(values[14]) <= tolerance && std::fabs(values[15] - 1.0f) <= tolerance;
++    return std::fabs(values[3]) <= tolerance && std::fabs(values[7]) <= tolerance
++        && std::fabs(values[11]) <= tolerance && std::fabs(values[15] - 1.0f) <= tolerance;
 +}
 +
 +// The background block's own shadow rows (DepthShadowProj, slot 17) are the block's copy of the game's shadow
@@ -164,7 +172,7 @@ index 85d7b27..25869cc 100644
  static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
      hCPU->instructionPointer = hCPU->sprNew.LR;
  
-@@ -1527,6 +1582,8 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+@@ -1527,6 +1590,8 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
      StagedRow rows[kMaxStagedRows] = {};
      uint32_t rowCount = 0;
      uint32_t matchedCascades = 0;
@@ -173,7 +181,7 @@ index 85d7b27..25869cc 100644
      const char* sourceName = "the main eye's matrix";
      if (reason == nullptr) {
          // the view the block is drawn with this eye, and the view each of the two possible sources was fitted to.
-@@ -1564,6 +1621,28 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+@@ -1564,6 +1629,28 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
                  }
                  return true;
              };
@@ -202,7 +210,7 @@ index 85d7b27..25869cc 100644
              bool sawRaw = false;
              bool sawFitted = false;
  
-@@ -1579,12 +1658,26 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+@@ -1579,12 +1666,26 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
                  }
                  const glm::mat4 sourceMatrix = glm::transpose(glm::make_mat4(source));
                  const glm::mat4 mainMatrix = glm::transpose(glm::make_mat4(mainSource));
@@ -235,7 +243,7 @@ index 85d7b27..25869cc 100644
  
                  // the entry's own four row addresses are guest data too: a row that is not fully in the game's range
                  // is skipped as a whole matrix instead of being staged for an unchecked write
-@@ -1598,9 +1691,33 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+@@ -1598,9 +1699,33 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
                      }
                  }
                  if (!destinationsOk) continue;
@@ -270,7 +278,7 @@ index 85d7b27..25869cc 100644
                  const glm::mat4 transposed = glm::transpose(retimed);
                  const float* words = glm::value_ptr(transposed);
                  for (uint32_t row = 0; row < kRowsPerCascade; row++) {
-@@ -1612,8 +1729,11 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+@@ -1612,8 +1737,11 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
                  }
              }
  
@@ -284,7 +292,7 @@ index 85d7b27..25869cc 100644
          }
      }
  
-@@ -1624,6 +1744,18 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+@@ -1624,6 +1752,18 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
          s_backdropShadowRows.fetch_add(rowCount, std::memory_order_relaxed);
          if (matchedCascades == kCascades) {
              s_backdropShadowMatched.fetch_add(1, std::memory_order_relaxed);
@@ -303,7 +311,7 @@ index 85d7b27..25869cc 100644
          }
          if (!s_backdropShadowSourceLogged.exchange(true, std::memory_order_relaxed)) {
              Log::print<INFO>("[bgcam] backdrop shadow rows: block {}'s slot 17 holds {} ({}/{} cascades); {} rows retimed to the replay view (slot 17 at {:08X})",
-@@ -1634,10 +1766,10 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+@@ -1634,10 +1774,10 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
      }
  
      if (reason == nullptr) {

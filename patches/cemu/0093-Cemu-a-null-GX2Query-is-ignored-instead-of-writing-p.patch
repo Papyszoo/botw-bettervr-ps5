@@ -27,14 +27,22 @@ unmapped-write guard 0091 stays as the safety net for any other writer. The
 game call site that passes the null query is not logged, so this is the HLE
 side of the fix; the pack's sources are unchanged.
 ---
- src/Cafe/OS/libs/gx2/GX2_Query.cpp | 41 +++++++++++++++++++++++++++---
- 1 file changed, 37 insertions(+), 4 deletions(-)
+ src/Cafe/OS/libs/gx2/GX2_Query.cpp | 42 +++++++++++++++++++++++++++---
+ 1 file changed, 38 insertions(+), 4 deletions(-)
 
 diff --git a/src/Cafe/OS/libs/gx2/GX2_Query.cpp b/src/Cafe/OS/libs/gx2/GX2_Query.cpp
-index f79cf70..c64709c 100644
+index f79cf70..7ee09f6 100644
 --- a/src/Cafe/OS/libs/gx2/GX2_Query.cpp
 +++ b/src/Cafe/OS/libs/gx2/GX2_Query.cpp
-@@ -18,7 +18,22 @@ namespace GX2
+@@ -3,6 +3,7 @@
+ #include "GX2.h"
+ #include "Cafe/HW/Latte/Core/LattePM4.h"
+ #include "Cafe/CafeSystem.h"
++#include "Cafe/HW/MMU/MMU.h" // memory_isAddressRangeAccessible: the GX2Query* is checked against guest memory
+ #include "GX2_Query.h"
+ 
+ #define LATTE_GC_NUM_RB							2
+@@ -18,7 +19,22 @@ namespace GX2
  
  	static_assert(sizeof(GX2Query) == 0x40);
  
@@ -58,13 +66,13 @@ index f79cf70..c64709c 100644
  	{
  		if (isGPUQuery)
  		{
-@@ -33,8 +48,13 @@ namespace GX2
+@@ -33,8 +49,13 @@ namespace GX2
  			}
  			else
  			{
 -				GX2ReserveCmdSpace(5 * _QUERY_REG_COUNT);
  				MPTR queryInfoPhys = memory_virtualToPhysical(memory_getVirtualOffsetFromPointer(queryInfo));
-+				if (queryInfoPhys == 0)
++				if (!memory_isAddressRangeAccessible(queryInfoPhys, sizeof(GX2Query)))
 +				{
 +					LogIgnoredQuery("GX2QueryBegin");
 +					return false;
@@ -73,7 +81,7 @@ index f79cf70..c64709c 100644
  				for (sint32 i = 0; i < _QUERY_REG_COUNT; i++)
  				{
  					gx2WriteGather_submitU32AsBE(pm4HeaderType3(IT_MEM_WRITE, 4));
-@@ -55,17 +75,25 @@ namespace GX2
+@@ -55,17 +76,25 @@ namespace GX2
  			queryInfo->reg[LATTE_GC_NUM_RB * 4 + 1] = _swapEndianU32('OCPU');
  		}
  		// todo: Set mmDB_RENDER_CONTROL
@@ -101,7 +109,7 @@ index f79cf70..c64709c 100644
  		}
  		else
  		{
-@@ -81,6 +109,11 @@ namespace GX2
+@@ -81,6 +110,11 @@ namespace GX2
  
  	void GX2QueryEnd(uint32 queryType, GX2Query* query)
  	{
