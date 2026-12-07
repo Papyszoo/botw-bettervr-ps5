@@ -2262,6 +2262,21 @@ extern "C" int BetterVR_PS5_PadTriggersAvailable()
 	return hmd2::pad_triggers_available() ? 1 : 0;
 }
 
+// The menu's Reprojection (Debug) rows (BetterVR's ReprojectionOn and ReprojectionPosition settings), read where the
+// frame is submitted. Atomics with no lock: the menu's thread stores, the submit reads, and a setting built at
+// startup calls the setter before any session exists.
+static std::atomic<bool> s_reprojectionOn{true}, s_reprojectionPosition{true};
+
+extern "C" void BetterVR_PS5_SetReprojection(bool on)
+{
+	s_reprojectionOn.store(on, std::memory_order_relaxed);
+}
+
+extern "C" void BetterVR_PS5_SetReprojectionPosition(bool on)
+{
+	s_reprojectionPosition.store(on, std::memory_order_relaxed);
+}
+
 extern "C" void BetterVR_PS5_SetSenseTriggers(int on)
 {
 	std::lock_guard lock(s.lock);
@@ -3045,7 +3060,22 @@ namespace
 		const Pose renderHead = session->composeHead;
 		const uint32_t flags = session->composeFlags;
 		const uint64_t submitStarted = s.profile ? sceKernelGetProcessTime() : 0;
-		const bool submitted = hmd2::submit(ToHmd(renderHead));
+		// The compositor re-aims a frame by the difference between the pose it is given as the render pose and the
+		// pose it is shown at. The menu's Reprojection (Debug) rows and bettervr.json's "reproject" (already in
+		// renderHead: the display time's own pose when it is 0) decide what it is told: Off submits no render pose,
+		// which is the shown pose (hmd2.cpp: submit() takes the pose begin_frame predicted); Position Off keeps the
+		// render pose's rotation with the shown pose's position.
+		const bool reprojectionOn = s_reprojectionOn.load(std::memory_order_relaxed);
+		const bool reprojectionPosition = s_reprojectionPosition.load(std::memory_order_relaxed);
+		hmd2::Pose renderPose = ToHmd(renderHead);
+		if (reprojectionOn && !reprojectionPosition)
+		{
+			const hmd2::Pose shownPose = hmd2::predicted_pose();
+			if (shownPose.tracked)
+				for (int i = 0; i < 3; i++)
+					renderPose.pos[i] = shownPose.pos[i];
+		}
+		const bool submitted = reprojectionOn ? hmd2::submit(renderPose) : hmd2::submit();
 		if (submitted)
 			session->lastSubmitAt = sceKernelGetProcessTime(); // the mode line's edge cost counts from here
 		if (s.profile)
@@ -3078,12 +3108,15 @@ namespace
 			const uint64_t now = sceKernelGetProcessTime();
 			const double seconds = session->lastFrameLogAt ? (double)(now - session->lastFrameLogAt) / 1e6 : 0.0;
 			session->lastFrameLogAt = now;
+			// the Reprojection (Debug) rows, named only while one is off
+			const char* reprojectionText = !reprojectionOn ? "; reprojection off"
+				: !reprojectionPosition ? "; reprojection position off" : "";
 			Log("%llu frames, %.1f fps submitted over the last 600: nap %.2f ms, BeginFrame %.2f ms, ahead %.2f ms, step %.2f ms; flip shown %llu pending %d; "
 				"repeated %d, queue full %d, missed %d, errors %d, without layers %llu, skipped %llu, late frames %llu, waits one frame ahead %llu, ends without a frame %llu, late begins %llu, worn %d; "
 				"GPU timeouts %llu, stuck skips %llu, recovered %llu; "
 				"render pose found %llu, not found %llu, kept %llu; "
 				"head %.2f %.2f %.2f, hand spaces left %.3f %.3f %.3f right %.3f %.3f %.3f, hands posed %d %d; "
-				"plane quads %llu; TV mirror %s, shown %llu skipped %llu",
+				"plane quads %llu; TV mirror %s, shown %llu skipped %llu%s",
 				(unsigned long long)session->frames, seconds > 0.0 ? 600.0 / seconds : 0.0, pace.nap_ms, pace.call_ms, pace.ahead_ms, pace.step_ms,
 				(unsigned long long)flip.shown, flip.pending, hmd2::repeated_frames(), hmd2::queue_full_waits(), hmd2::missed_frames(), hmd2::frame_errors(),
 				(unsigned long long)session->emptyFrames, (unsigned long long)(session->skipped + s.skippedFrameCount.load(std::memory_order_relaxed)),
@@ -3093,7 +3126,7 @@ namespace
 				(unsigned long long)session->poseLost, (unsigned long long)session->poseKept, renderHead.p.x, renderHead.p.y, renderHead.p.z,
 				s.handLocated[0].p.x, s.handLocated[0].p.y, s.handLocated[0].p.z, s.handLocated[1].p.x, s.handLocated[1].p.y, s.handLocated[1].p.z,
 				s.hands[0].poseValid ? 1 : 0, s.hands[1].poseValid ? 1 : 0, (unsigned long long)session->planeQuads, s.tv ? "on" : "off",
-				(unsigned long long)session->tvShown, (unsigned long long)session->tvSkipped);
+				(unsigned long long)session->tvShown, (unsigned long long)session->tvSkipped, reprojectionText);
 		}
 		if (s.profile)
 		{

@@ -8,7 +8,7 @@ the console keyboard is 77, the tutorial shrine 78 and the cutscene height 79.
 
 ## v0.9 test build
 
-One install covers all nine requests this build adds: the `BotW-VR-v...zip` from the green "BetterVR build"
+One install covers all ten requests this build adds: the `BotW-VR-v...zip` from the green "BetterVR build"
 run on this head. Run them in this order so a setting is changed once; each request's steps, log lines and
 what to send are in its own section below.
 
@@ -30,6 +30,8 @@ what to send are in its own section below.
    Snap Turn Fade On (the default), then set it Off and snap again. Restore both rows afterwards.
 9. **Test request 101 (late frames).** The Zora's Domain path at the default, then `"lateFrames": 0`; compare
    the `[vr-xr]` fps and its late and skipped counts, and say whether motion felt smoother or juddery.
+10. **Test request 102 (reprojection rows).** In Vah Ruta and at far lights at night, System > Advanced >
+    Reprojection (Debug): Reprojection Off, then On with Position Off; say what changes. Restore both rows.
 
 Built, untested on console. **Checks.** The patch check applies all 69 BetterVR patches from `07abe223` and
 all 75 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa patches 0006, 0008 and 0009
@@ -37,6 +39,47 @@ and 0001-0006 to `75238ae4` in a temporary index. `tools/tests/test-bettervr-lat
 run), `tools/tests/test-bettervr-shadow-match.cpp` (compiled and run), `tools/tests/test-prompt-diag.sh`,
 `tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
 `python3 -B tools/lang.py check` pass.
+
+## 2026-12-07: the menu has live Reprojection rows; built, untested on console
+
+System > Advanced has a "Reprojection (Debug)" card after "Divine Beast Backdrop (Debug)"
+(`.deps/BotW-BetterVR/src/rendering/imgui_menus.cpp`, patch 0071): **Reprojection** On/Off (default On),
+**Position** On/Off (default On) and **Reset All Reprojection Values**. Both rows are saved settings
+(`ReprojectionOn`, `ReprojectionPosition`; a settings file without the keys keeps On) and reach
+`port/bettervr/xr/runtime.cpp` through the settings' change callbacks into two atomics, read where the frame is
+submitted, so a row takes effect on the next frame with no lock or wait. With the defaults the call is the one
+earlier builds made, `hmd2::submit(ToHmd(renderHead))`.
+
+- **Reprojection Off** submits with `hmd2::submit()`, the pose Hmd2 predicted for the frame (`third_party/hmd2/hmd2.cpp`,
+  `submit()` takes `s.pose`): the compositor is told the frame was rendered from the pose it is shown at.
+- **Position Off** (with Reprojection On) submits the render pose's rotation with the shown pose's position.
+- bettervr.json's `"reproject": 0` still works: it already sets the render pose to the display time's, and the rows
+  apply on top of that.
+
+Whether Hmd2 ever corrects position, and what Off looks like, is not known: libSceHmd2 is Sony's closed library
+(`third_party/hmd2/hmd2.h:193-196` says only that a differing render pose "is reprojected as if the head had
+moved that much").
+
+The 600-frame `[vr-xr]` line ends with `; reprojection off` or `; reprojection position off` while a row is off, and
+nothing otherwise.
+
+**Test request 102 (reprojection rows, 13.60 console; new in this build).** Install the `BotW-VR-v...zip` from the
+green "BetterVR build" run on this head, with `"profile"` as you like.
+
+1. **Vah Ruta.** Stand in the Divine Beast with the backdrop at its defaults. Open the menu, System > Advanced >
+   Reprojection (Debug). Set Reprojection Off and look around, then On again with Position Off. Say for each of
+   the three states (On/On, Off, Position Off) whether the backdrop vibrates, whether the far lights lag behind
+   your head or double, and whether the picture judders when you turn and when you lean.
+2. **Far lights at night.** The same three states looking at far lights from the open field.
+3. **Send.** Which state is best and which is worst, and the `[vr-xr] N frames` lines (the end of each line names
+   the state). Restore both rows afterwards (Reset All Reprojection Values).
+
+**What it decides.** If Position Off or Off removes the vibration or the light lag, the compositor's correction is
+the cause and the pose handed to it is what gets fixed; if nothing changes, it is not the reprojection.
+
+**Checks.** The patch check applies all 70 BetterVR patches from `07abe223` and all 75 Cemu patches from
+`6db0f53a` with `git am` in clean clones. The "BetterVR build" run is the compile check; none of the host tests
+build `runtime.cpp`. Built, untested on console.
 
 ## 2026-12-07: a frame the pump misses is submitted on the next headset frame; built, untested on console
 

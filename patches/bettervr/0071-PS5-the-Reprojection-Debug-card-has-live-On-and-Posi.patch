@@ -1,0 +1,110 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Mon, 7 Dec 2026 12:00:45 +0100
+Subject: [PATCH] PS5: the Reprojection (Debug) card has live On and Position
+ rows; built, untested on console
+
+System > Advanced gets a "Reprojection (Debug)" card after the Divine Beast backdrop's: Reprojection On/Off
+(default On), Position On/Off (default On) and a reset. Both are saved settings (ReprojectionOn,
+ReprojectionPosition; an old settings file keeps the defaults) and reach the runtime through the settings'
+change callbacks into two atomics read where the frame is submitted, so a row takes effect on the next frame
+with no lock or wait. The defaults submit exactly what earlier builds did.
+---
+ src/rendering/imgui_menus.cpp | 19 +++++++++++++++++++
+ src/utils/mod_settings.cpp    |  7 +++++++
+ src/utils/mod_settings.h      | 20 ++++++++++++++++++++
+ 3 files changed, 46 insertions(+)
+
+diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
+index fc90bdd..3aec9e9 100644
+--- a/src/rendering/imgui_menus.cpp
++++ b/src/rendering/imgui_menus.cpp
+@@ -1765,6 +1765,25 @@ void RND_Renderer::ImGuiOverlay::DrawSystemPage(bool* changed) {
+             });
+             EndCard();
+         }
++#if defined(__PROSPERO__)
++        // what the headset's compositor is told about the pose each frame was rendered from (runtime.cpp's submit),
++        // live: the defaults are what every earlier build did
++        if (BeginCard("##ReprojectionDebug", "Reprojection (Debug)", false)) {
++            DrawSetting(nullptr, "Reprojection", "Off tells the headset each frame was rendered from the pose it is shown at, so it is not re-aimed to your head.", [&]() {
++                DrawDebugChoice("ReprojectionOn", settings.reprojectionOn, "On", "Off", changed);
++            });
++            DrawSetting(nullptr, "Position", "Off corrects head turns only, not head movement. Has no effect while Reprojection is Off.", [&]() {
++                DrawDebugChoice("ReprojectionPosition", settings.reprojectionPosition, "On", "Off", changed);
++            });
++            DrawSetting(nullptr, "Reset All", [&]() {
++                if (WideButton("Reset All Reprojection Values")) {
++                    settings.ResetReprojectionDebug();
++                    *changed = true;
++                }
++            });
++            EndCard();
++        }
++#endif
+         DrawPageNote(BackdropLiveText().c_str());
+     }
+ 
+diff --git a/src/utils/mod_settings.cpp b/src/utils/mod_settings.cpp
+index bf596bd..3b8564f 100644
+--- a/src/utils/mod_settings.cpp
++++ b/src/utils/mod_settings.cpp
+@@ -40,6 +40,13 @@ void ModSettings::ResetBackdropDebug() {
+     backdropEyeSeparation.Reset();
+ }
+ 
++#if defined(__PROSPERO__)
++void ModSettings::ResetReprojectionDebug() {
++    reprojectionOn.Reset();
++    reprojectionPosition.Reset();
++}
++#endif
++
+ ModSettings& GetSettings() {
+     return g_settings;
+ }
+diff --git a/src/utils/mod_settings.h b/src/utils/mod_settings.h
+index 7ba475f..5ef0982 100644
+--- a/src/utils/mod_settings.h
++++ b/src/utils/mod_settings.h
+@@ -7,6 +7,12 @@
+ 
+ class ModSettingBase;
+ 
++#if defined(__PROSPERO__)
++// port/bettervr/xr/runtime.cpp: the Reprojection (Debug) rows' values, stored where the frame is submitted
++extern "C" void BetterVR_PS5_SetReprojection(bool on);
++extern "C" void BetterVR_PS5_SetReprojectionPosition(bool on);
++#endif
++
+ inline std::vector<ModSettingBase*>& SettingRegistry() {
+     static std::vector<ModSettingBase*> registry;
+     return registry;
+@@ -716,6 +722,17 @@ struct ModSettings {
+     FloatSetting backdropSize{ "DivineBeastBackdropSize", 1.0f, 0.25f, 2.0f };
+     FloatSetting backdropEyeSeparation{ "DivineBeastBackdropEyeSeparation", 0.0f, 0.0f, 1.0f };
+ 
++#if defined(__PROSPERO__)
++    // Reprojection debug (port/bettervr/xr/runtime.cpp; the System page's Advanced section): what the headset's
++    // compositor is told about the pose each frame was rendered from, live. The runtime keeps each value in an atomic
++    // it reads where the frame is submitted, so a row takes effect on the next frame with no lock. Both default to
++    // today's behaviour; an old settings file without the keys keeps them.
++    // on: the pose the frame was rendered from; off: the pose the frame is shown at, so nothing is re-aimed
++    BoolSetting reprojectionOn{ "ReprojectionOn", true, &BetterVR_PS5_SetReprojection };
++    // on: the whole render pose; off: its rotation only, with the shown pose's position
++    BoolSetting reprojectionPosition{ "ReprojectionPosition", true, &BetterVR_PS5_SetReprojectionPosition };
++#endif
++
+     // Vibration (the Vibration page, rendering/imgui_menus.cpp): one on/off, strength and set of devices per
+     // situation, and the headset motor's own cap. The defaults are what v0.5.0 did: BetterVR's rumbles and the
+     // game's own pattern on the Sense controllers at full strength, nothing on the headset or the pad. Damage taken
+@@ -809,6 +826,9 @@ struct ModSettings {
+     bool IsDebuggingToolsEnabled() const;
+     bool IsBackdropDebugDefault() const;
+     void ResetBackdropDebug();
++#if defined(__PROSPERO__)
++    void ResetReprojectionDebug();
++#endif
+     bool ShouldShowRoomPhysics() const { return IsDebuggingToolsEnabled() && debugShowRoomscalePhysics; }
+     bool ShouldShowEntityBoxesIn3DView() const { return IsDebuggingToolsEnabled() && debugShowEntityBoxesIn3DView; }
+     bool ShouldShowRaycastLines() const { return IsDebuggingToolsEnabled() && debugShowRaycastLines; }
