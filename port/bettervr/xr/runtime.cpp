@@ -58,6 +58,7 @@
 #include <openxr/openxr.h>
 #include <openxr/openxr_platform.h>
 
+#include "eye_capture.h"
 #include "hmd2.h"
 #include "shaders.h"
 #include "triggers.h"
@@ -78,6 +79,8 @@ float BetterVR_PS5_Setting(const char* name, float fallback);
 int BetterVR_PS5_WriteSetting(const char* name, float value);
 // port/bettervr/VrPS5.cpp: bettervr.json's "profile" (true/false or 1/0), read once
 bool BetterVR_PS5_Profile();
+// the same file: the folder the Capture Both Eyes (Debug) bursts are written in, /data/botwvr/captures
+void BetterVR_PS5_CapturesFolder(char* out, int size);
 // port/cemu/PS5PadController.cpp: the DualSense while a VR session runs (Cemu's own rumble output is held back,
 // so the game's pattern and BetterVR's mixer never fire the pad twice). The level is 0..1.
 void PS5Pad_SetExternalRumble(bool on);
@@ -435,6 +438,13 @@ struct XrSession_T
 	bool composeFinishDue = false;
 	Pose composeHead{};
 	uint32_t composeFlags = 0;
+	// what xrEndFrame knew of the frame it composed, kept only while a Capture Both Eyes (Debug) burst runs: the
+	// finish takes it for its own frame (`meta.frame` equals the submitted-frame count then), else the frame is dropped
+	struct
+	{
+		eyecap::FrameMeta meta;
+		int index = 0; // the eye buffer the frame was composed in
+	} composeCapture;
 	uint64_t gpuStallSince = 0;  // sceKernelGetProcessTime of the first timeout of the stall in progress, 0 when none
 	uint64_t gpuTimeouts = 0, gpuStuckSkips = 0, gpuRecovered = 0;
 
@@ -2288,6 +2298,17 @@ extern "C" void BetterVR_PS5_SetReprojectionPosition(bool on)
 		LogReprojectionRows();
 }
 
+// The menu's Capture Both Eyes (Debug) row: a burst of the 60 frames after the press (eye_capture.h). The frame
+// path's whole cost while none runs is s_eyeCapture.Wanted(), one relaxed load.
+static eyecap::Burst s_eyeCapture;
+
+extern "C" bool BetterVR_PS5_CaptureBothEyes()
+{
+	char folder[256] = {};
+	BetterVR_PS5_CapturesFolder(folder, (int)sizeof(folder));
+	return s_eyeCapture.Request(folder, [](const std::string& line) { Log("%s", line.c_str()); });
+}
+
 extern "C" void BetterVR_PS5_SetSenseTriggers(int on)
 {
 	std::lock_guard lock(s.lock);
@@ -3038,6 +3059,27 @@ namespace
 		Lost,      // the session ended or the runtime stopped during the wait
 	};
 
+	// One frame of a Capture Both Eyes (Debug) burst, taken after Hmd2 has the frame: the eye buffer is the compose's
+	// output, which the fence has finished and nothing writes again before the next acquire, which waits for the
+	// submit's s.lock; Hmd2 only reads it. No GPU work and no wait: the host-mapped buffer is read as it is.
+	void CaptureEyes(XrSession_T* session, const Pose& renderHead)
+	{
+		const auto& capture = session->composeCapture;
+		const bool have = capture.meta.frame == session->frames && capture.index >= 0 && capture.index < kEyeBuffers && session->eyeMapped[capture.index];
+		eyecap::FrameMeta meta = capture.meta;
+		if (have)
+		{
+			const hmd2::Pose shown = hmd2::predicted_pose();
+			eyecap::YawPitchDegrees(&renderHead.q.x, meta.renderYaw, meta.renderPitch);
+			eyecap::YawPitchDegrees(shown.quat, meta.shownYaw, meta.shownPitch);
+		}
+		// the menu is a mono picture: a burst pressed there starts at the first frame with a stereo pair, so the menu can be
+		// closed first, and does not spend its 60 frames on the menu
+		if (have && meta.mono && !s_eyeCapture.Started())
+			return;
+		s_eyeCapture.Frame(have ? static_cast<const uint8_t*>(session->eyeMapped[capture.index]) : nullptr, kEyeWidth, kEyeHeight, have ? &meta : nullptr);
+	}
+
 	// The fence of the compose xrEndFrame submitted, then the Hmd2 submit of the frame it composed. xrEndFrame calls it
 	// at once, unless bettervr.json's asyncCompose is on: then the frame pump's next xrWaitFrame calls it (`pump`), before
 	// it begins the next Hmd2 frame, and Cemu's GPU thread goes on to the next game frame while the GPU composes;
@@ -3089,6 +3131,8 @@ namespace
 		const bool submitted = reprojectionOn ? hmd2::submit(renderPose) : hmd2::submit();
 		if (submitted)
 			session->lastSubmitAt = sceKernelGetProcessTime(); // the mode line's edge cost counts from here
+		if (submitted && s_eyeCapture.Wanted())
+			CaptureEyes(session, renderHead);
 		if (s.profile)
 		{
 			s.profileSubmitNs += (sceKernelGetProcessTime() - submitStarted) * 1000;
@@ -3824,6 +3868,23 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInf
 	}
 	session->composeHead = renderHead;
 	session->composeFlags = params.flags;
+	if (s_eyeCapture.Wanted())
+	{
+		auto& capture = session->composeCapture;
+		capture.index = index;
+		capture.meta = {};
+		capture.meta.frame = session->frames;
+		capture.meta.displayTimeNs = (int64_t)info->displayTime;
+		capture.meta.poseFound = found, capture.meta.poseKept = kept, capture.meta.mono = monoViews;
+		for (int eyeSide = 0; eyeSide < 2; eyeSide++)
+		{
+			float pitch = 0;
+			eyecap::YawPitchDegrees(&eyePoses[eyeSide].q.x, capture.meta.eyeYaw[eyeSide], pitch);
+			capture.meta.eyePos[eyeSide][0] = eyePoses[eyeSide].p.x, capture.meta.eyePos[eyeSide][1] = eyePoses[eyeSide].p.y;
+			capture.meta.eyePos[eyeSide][2] = eyePoses[eyeSide].p.z;
+			capture.meta.eyeImage[eyeSide] = eyeSwapchains[eyeSide] ? eyeSwapchains[eyeSide]->released : -1;
+		}
+	}
 	session->composeFinishDue = true;
 	// the picture has its headset frame: the open frame is spoken for, and this one is the last shown
 	s.shownSlotNs.store((XrTime)hmd2::display_time_us() * 1000, std::memory_order_relaxed);

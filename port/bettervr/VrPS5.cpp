@@ -568,6 +568,15 @@ extern "C" const char* BetterVR_PS5_AppDir()
 	return ps5paths::AppDir().c_str();
 }
 
+// The folder the menu's Capture Both Eyes (Debug) bursts are written in (port/bettervr/xr/eye_capture.h): beside
+// the launcher's and Cemu's folders, /data/botwvr/captures
+extern "C" void BetterVR_PS5_CapturesFolder(char* out, int size)
+{
+	if (!out || size <= 0)
+		return;
+	std::snprintf(out, (size_t)size, "%s", ecam_layout::Sibling(ps5paths::Root(), "captures").c_str());
+}
+
 // BetterVR's menu footer: the DualSense input the launcher maps to one of Cemu's buttons, by name ("Cross",
 // "Square", ...), from the mapping Cemu's input path reads (app/controllers.cpp's ListMappings), so a custom
 // mapping's footer shows the button that acts. Empty when the player has no such button.

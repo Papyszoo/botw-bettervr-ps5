@@ -169,6 +169,9 @@ jobs:
       - name: BetterVR effect diagnostics
         run: bash tools/tests/test-bettervr-effect-diag.sh
 
+      - name: BetterVR capture both eyes
+        run: bash tools/tests/test-bettervr-eye-capture.sh
+
       - name: BetterVR late-frame display time
         run: |
           clang++-18 -std=c++20 -Wall -Wextra -Werror \

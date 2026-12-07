@@ -8,7 +8,7 @@ the console keyboard is 77, the tutorial shrine 78 and the cutscene height 79.
 
 ## v0.9 test build
 
-One install covers all twelve requests this build adds: the `BotW-VR-v...zip` from the green "BetterVR build"
+One install covers all thirteen requests this build adds: the `BotW-VR-v...zip` from the green "BetterVR build"
 run on this head. Run them in this order so a setting is changed once; each request's steps, log lines and
 what to send are in its own section below.
 
@@ -37,16 +37,58 @@ what to send are in its own section below.
 12. **Test request 104 (effect lines).** Vah Ruta at night, then Zora's Domain with its lights: head still for
     20 s, then shaking; Reprojection (Debug) Off and On once. Send the `[bgcam] summary`, `[effects] summary` and
     `Reprojection (Debug) row changed` lines.
+13. **Test request 105 (capture both eyes).** At the red light in Vah Ruta and at Zora's Domain's lights: System >
+    Advanced > Reprojection (Debug) > Capture Both Eyes (Debug), then shake the head for a second. The folder
+    is fetched afterwards.
 
-Built, untested on console. **Checks.** The patch check applies all 74 BetterVR patches from `07abe223` and
+Built, untested on console. **Checks.** The patch check applies all 75 BetterVR patches from `07abe223` and
 all 76 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa patches 0006, 0008 and 0009
 and 0001-0006 to `75238ae4` in a temporary index. `tools/tests/test-bettervr-relation.sh` (the relation tracker,
 compiled from the patch and run), `tools/tests/test-bettervr-late-frame.cpp` (compiled and
 run), `tools/tests/test-bettervr-shadow-match.cpp` (compiled and run), `tools/tests/test-bettervr-star-camera.sh` (the star
 camera's model, compiled and run), `tools/tests/test-bettervr-effect-diag.sh` (the effect windows and lines,
-compiled from the patch and run), `tools/tests/test-prompt-diag.sh`,
+compiled from the patch and run), `tools/tests/test-bettervr-eye-capture.sh` (the capture's PNG writer, sampling,
+angles and a whole burst, then `tools/eye-capture.py` over the folder), `tools/tests/test-prompt-diag.sh`,
 `tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
 `python3 -B tools/lang.py check` pass.
+
+## 2026-12-07: the menu can capture both eyes as they are submitted; built, untested on console
+
+No behaviour change while idle. No PS5 tool records both PS VR2 eyes: the recording is Hmd2's own social screen, one
+flat view made inside closed libSceHmd2. Patch 0076 adds a **Capture Both Eyes (Debug)** button to System > Advanced >
+Reprojection (Debug); it calls `BetterVR_PS5_CaptureBothEyes` (`port/bettervr/xr/runtime.cpp`), which starts a burst of
+60 submitted frames (about 1 s), from the first one with a stereo picture, as the menu itself is mono; a press during a burst, or while it is being written, does nothing.
+
+- **What is captured.** The compose's output buffer is Hmd2's own external image: linear RGBA8, the left eye in the left
+  half and the right in the right, 1984x2048 each, the HUD included (`third_party/hmd2/hmd2.h`, `Config::external`).
+  `FinishCompose` has already waited for the compose's fence and Hmd2 has the frame when `CaptureEyes` reads the
+  host-mapped buffer: no GPU work, no readback and no wait is added. Each frame is sampled one pixel in four both ways
+  (496x512 an eye, `port/bettervr/xr/eye_capture.h`), 1.5 MB, 87 MB for the burst, kept in memory.
+- **Output.** `/data/botwvr/captures/<UTC date-time>/` (through `ps5files::OwnStatus`): `f00.png` ... `f59.png`, one
+  side-by-side picture a frame (stored PNG blocks, no compression time), `frames.csv` (frame count, XR predicted display
+  time, the render head pose's yaw and pitch, the display pose's, each eye's own view yaw and position and which
+  swapchain image it shows, whether the render pose was found, copy time) and `capture.txt`, written by a worker thread
+  after the burst. One boot-log line ends it: `Capture Both Eyes (Debug): N frames captured, M dropped, peak extra X ms
+  per frame, written to <folder> (...)`.
+- **Cost.** While no burst runs: `Wanted()`, one relaxed atomic load, at the end of `xrEndFrame` and again after the
+  submit. Pose and image data are gathered only when it is true.
+- **On a PC.** `tools/eye-capture.py FOLDER [--mp4 OUT.mp4]` checks every PNG and the CSV, prints each frame's yaw step
+  and whether the eyes' views agree, and makes a 60 fps MP4 with ffmpeg.
+- **Not known.** Whether the CPU reads of the mapped eye buffer are cheap on the console (the log line's peak says),
+  and which render frame an eye picture came from beyond its view pose and swapchain image: the game's frame serial is
+  on the BetterVR side, not in the runtime.
+
+**Test request 105 (capture both eyes, 13.60 console; new in this build).** Install the `BotW-VR-v...zip` from the green
+"BetterVR build" run on this head.
+
+1. **Vah Ruta.** Stand at the red light, open the menu, System > Advanced > Reprojection (Debug) > Capture Both Eyes
+   (Debug), close the menu, and shake the head left and right for a second. The burst starts at the first frame with
+   a stereo picture after the press (the menu is a mono picture and is skipped), so shake from the moment the menu
+   closes.
+2. **Zora's Domain.** The same at its lights.
+3. **Send** the `Capture Both Eyes (Debug)` line from `boot.log` (frames captured and dropped, the peak ms), and
+   fetch `/data/botwvr/captures/` to the PC; run `python3 tools/eye-capture.py <folder> --mp4 eyes.mp4` on each
+   folder and compare the left and right halves while the lights move.
 
 ## 2026-12-07: diagnostic lines for the Beast fog and the lights; built, untested on console
 
