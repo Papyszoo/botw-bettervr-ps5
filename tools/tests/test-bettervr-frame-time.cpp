@@ -110,6 +110,10 @@ int main() {
         Check(Contains(runtime, "static std::atomic<bool> s_reflectionEyeShift{true};") &&
                   Contains(runtime, "Pose Test %s, Reflection Eye Shift %s"),
             "Reflection Eye Shift defaults to On and the rows' text names it");
+        Check(Contains(runtime, "static std::atomic<bool> s_lightCap48{true};") &&
+                  Contains(runtime, "Reflection Eye Shift %s, Light Cap %u") &&
+                  Contains(runtime, "s_lightCap48.load(std::memory_order_relaxed) ? 48u : 160u"),
+            "Light Cap defaults to 48 and the rows' text names it");
         Check(Contains(runtime, "Log(\"Reprojection (Debug) state: %s; latch to display ms min/avg/max: %s\", rows, lateness);"), "the state line is its own Log call");
         Check(Contains(runtime, "\"plane quads %llu; TV mirror %s, shown %llu skipped %llu%s\""), "the frames line's format is unchanged");
     }

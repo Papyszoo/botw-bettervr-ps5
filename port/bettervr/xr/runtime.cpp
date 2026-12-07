@@ -2296,16 +2296,20 @@ static std::atomic<bool> s_reprojectionOn{true}, s_reprojectionPosition{true}, s
 // Reflection Eye Shift (also never saved, On in every run): Off makes the pack's water reflection plane use the same point in
 // both eyes (hook_NoteReflectionEyeShift, stereo_view.cpp reads it). It is not read at the submit; only the rows' text names it.
 static std::atomic<bool> s_reflectionEyeShift{true};
+// Light Cap (also never saved, 48 in every run): how many point light blocks of a frame the pack keeps, 48 (earlier builds) or
+// 160 (hook_NoteLightCap, stereo_view.cpp reads it once a frame)
+static std::atomic<bool> s_lightCap48{true};
 
 // The four rows' state as the two log lines below print it
 static void ReprojectionRowsText(char* out, size_t size)
 {
-	std::snprintf(out, size, "Reprojection %s, Position %s, Frame Time %s, Pose Test %s, Reflection Eye Shift %s",
+	std::snprintf(out, size, "Reprojection %s, Position %s, Frame Time %s, Pose Test %s, Reflection Eye Shift %s, Light Cap %u",
 		s_reprojectionOn.load(std::memory_order_relaxed) ? "On" : "Off",
 		s_reprojectionPosition.load(std::memory_order_relaxed) ? "On" : "Off",
 		s_frameTimeRender.load(std::memory_order_relaxed) ? "Render" : "Landing",
 		s_poseTestYaw.load(std::memory_order_relaxed) ? "Yaw +10" : "Off",
-		s_reflectionEyeShift.load(std::memory_order_relaxed) ? "On" : "Off");
+		s_reflectionEyeShift.load(std::memory_order_relaxed) ? "On" : "Off",
+		s_lightCap48.load(std::memory_order_relaxed) ? 48u : 160u);
 }
 
 // A row that changes value says so once, with all rows' state, in a line of its own (the 600-frame line below is cut at
@@ -2344,6 +2348,18 @@ extern "C" bool BetterVR_PS5_ReflectionEyeShift()
 extern "C" void BetterVR_PS5_SetReflectionEyeShift(bool on)
 {
 	if (s_reflectionEyeShift.exchange(on, std::memory_order_relaxed) != on)
+		LogReprojectionRows();
+}
+
+// The Light Cap row's own calls: the pack asks (through the host's hook) once a frame
+extern "C" uint32_t BetterVR_PS5_LightCap()
+{
+	return s_lightCap48.load(std::memory_order_relaxed) ? 48u : 160u;
+}
+
+extern "C" void BetterVR_PS5_SetLightCap48(bool on)
+{
+	if (s_lightCap48.exchange(on, std::memory_order_relaxed) != on)
 		LogReprojectionRows();
 }
 

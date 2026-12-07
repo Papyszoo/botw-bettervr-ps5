@@ -21,5 +21,11 @@ for line in \
     '^+    CemuHost::RegisterHook("hook_NoteEffectFrame", &hook_NoteEffectFrame);$'; do
     grep -q "$line" "$patch" || { echo "the patch lacks: $line" >&2; exit 1; }
 done
+# the light cap's hook and its [effects] suffix come with a later patch (outside the block under test)
+for line in \
+    '^+    CemuHost::RegisterHook("hook_NoteLightCap", &hook_NoteLightCap);$' \
+    '^+    std::snprintf(text, sizeof(text), " lightCap %u pointLightsOverCap L %u R %u", BetterVR_PS5_LightCap(), over(0), over(1));$'; do
+    grep -q "$line" "$root"/patches/bettervr/*.patch || { echo "no patch carries: $line" >&2; exit 1; }
+done
 "${CXX:-c++}" -std=c++20 -Wall -Wextra -Werror -pthread -I"$work" "$root/tools/tests/test-bettervr-effect-diag.cpp" -o "$work/test-effect-diag"
 "$work/test-effect-diag"
