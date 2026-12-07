@@ -39,7 +39,7 @@ With a still head the Beast backdrop can step sideways in one frame while the in
 reported clip measured 2.5-4.5 px on the outside against at most 0.9 px inside, and the five-second windows print
 `backdropBaseYaw 0.15` beside `headYaw 1.16` (`rc3-logs/boot.1.log:1050`) and `0.12` beside `8.18`
 (`rc3-logs/boot.1.log:1180`), so the base moves independently of the head. The base is the game camera's own yaw
-less the head yaw its gameplay update applied (`stereo_view.cpp:1038-1057`); the `spread:` block gives only the
+less the head yaw its gameplay update applied (`stereo_view.cpp:1074-1093`); the `spread:` block gives only the
 window's minimum and maximum, so it cannot say which of those two inputs moved. The five-second `[bgcam] summary`
 now appends, after the spread block:
 
@@ -49,11 +49,11 @@ baseSteps N max D gameOwnYaw +G appliedHeadYaw +H
 
 `baseSteps` counts the record frames since the last summary whose recorded base yaw changed by more than 0.05°
 (`kBackgroundBaseStepDegrees`, `stereo_view.cpp:112`), `max` is the largest such change, and `gameOwnYaw` and
-`appliedHeadYaw` are those two inputs' own changes summed over the same frames (`stereo_view.cpp:216-236`). A step
+`appliedHeadYaw` are the largest change of those two inputs on the same frames (`stereo_view.cpp:221-233`). A step
 whose `max` is carried by `gameOwnYaw` points at the game's background camera; one carried by `appliedHeadYaw`
 points at the head yaw the gameplay update baked in; both together means both inputs moved. A window with a turn
 or a snap turn counts that step too, so read a window with no turn. No per-frame log is added: the only output is
-the existing summary line (`stereo_view.cpp:1419`), and the state is plain floats under the record lock the hook
+the existing summary line (`stereo_view.cpp:1423`), and the state is plain floats under the record lock the hook
 already holds.
 
 This is a measurement, not a fix: the breathing is unchanged, and which input steps is UNPROVEN until a console
@@ -290,10 +290,10 @@ Backdrop shadows Backdrop view).
 5. **Still head.** Hold the head still for 10 s inside Vah Ruta in a window with no turn or snap turn, once with
    the default compose, once with bettervr.json's `"fastCompose": 0`, and once at System, Advanced, "Divine Beast
    Backdrop (Debug)" with Yaw Follow = 0 (then Reset All Backdrop Values). In the `summary` lines read the `spread:`
-   fields and the `baseSteps N max D gameOwnYaw +G appliedHeadYaw +H` fields: `baseSteps` is the number of frames
+   fields and the `baseSteps N max D gameOwnYaw G appliedHeadYaw H` fields: `baseSteps` is the number of frames
    that moved the base yaw by more than 0.05°, `max` is the largest move, and whichever of `gameOwnYaw`/
-   `appliedHeadYaw` carries `max` is the input that moved. At Yaw Follow 0 the head's yaw is taken out of the
-   backdrop (`stereo_view.cpp:697-703`), so a step that remains is in the base.
+   `appliedHeadYaw` is as large as `max` is the input that moved. At Yaw Follow 0 the head's yaw is taken out of the
+   backdrop (`stereo_view.cpp:701-715`), so a step that remains is in the base.
 6. **Send.** The build, what each step did, and from `/data/botwvr/launcher/logs/boot.log`
    `LC_ALL=C grep -a "\[bgcam\]" boot.log`: two or three `summary` lines from the turns with their
    `shadowRows ... M matched (left ML right MR), S snap, O own` fields; two or three `summary` lines from the
@@ -311,10 +311,10 @@ captured matrix only by the shadow snap's translation; `O` non-zero says a casca
 passed the affine check and was retimed from the block's own rows. `M < P` means a cascade was refused, and the
 entry's reason or the descriptor/range guard names which. If `M = P` and the shadows still move, the frame-wide
 environment inverse view and baked cloud-shadow yaw frame are the next place to look; this build leaves them on the
-main eye like v0.8.0. Step 5's `baseSteps N max D gameOwnYaw +G appliedHeadYaw +H` is the breathing measurement: a
+main eye like v0.8.0. Step 5's `baseSteps N max D gameOwnYaw G appliedHeadYaw H` is the breathing measurement: a
 still-head window with `baseSteps 0` has no base-yaw step; a non-zero `baseSteps` is the step count, `max` its
-largest move, and the term whose summed change carries `max` is the input that moved. A step that remains at Yaw
-Follow 0 is in the base, not the head's yaw contribution.
+largest move, and the input whose largest change is as large as `max` is the input that moved. A step that remains
+at Yaw Follow 0 is in the base, not the head's yaw contribution.
 
 **Checks.** The patch check applies all 64 patches from the 1.0.2 pin with `git am` in a clean worktree, and the
 resulting tree is `cb8eec2ee43ec0776d5e1a704541f1ad738a7e07`. `tools/tests/test-bettervr-triggers.sh`,

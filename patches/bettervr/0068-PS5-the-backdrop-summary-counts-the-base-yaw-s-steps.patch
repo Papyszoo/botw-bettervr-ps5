@@ -4,13 +4,13 @@ Date: Mon, 7 Dec 2026 02:40:06 +0100
 Subject: [PATCH] PS5: the backdrop summary counts the base yaw's steps; built,
  untested on console
 
-The backdrop's base yaw can step by about 0.14 degrees in one frame while the Beast's interior moves smoothly, and the five-second summary's spread fields cannot say which of the base's two inputs moved: the game camera's yaw or the head yaw its gameplay update applied. The summary now appends baseSteps N max D gameOwnYaw +G appliedHeadYaw +H: the record frames whose base yaw moved by more than 0.05 degrees, the largest such move, and the two inputs' changes summed over those frames. No per-frame log is added; the state is plain floats under the record lock the hook already holds.
+The backdrop's base yaw can step by about 0.14 degrees in one frame while the Beast's interior moves smoothly, and the five-second summary's spread fields cannot say which of the base's two inputs moved: the game camera's yaw or the head yaw its gameplay update applied. The summary now appends baseSteps N max D gameOwnYaw G appliedHeadYaw H: the record frames whose base yaw moved by more than 0.05 degrees, the largest such move, and the largest change of each input on those frames. No per-frame log is added; the state is plain floats under the record lock the hook already holds.
 ---
- src/game/botw/camera/stereo_view.cpp | 47 +++++++++++++++++++++++++---
- 1 file changed, 42 insertions(+), 5 deletions(-)
+ src/game/botw/camera/stereo_view.cpp | 51 +++++++++++++++++++++++++---
+ 1 file changed, 46 insertions(+), 5 deletions(-)
 
 diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
-index 25869cc..c1c0f78 100644
+index 25869cc..68afc67 100644
 --- a/src/game/botw/camera/stereo_view.cpp
 +++ b/src/game/botw/camera/stereo_view.cpp
 @@ -107,6 +107,9 @@ static constexpr uint64_t kBackgroundActiveMaxAgeNs = 100'000'000;
@@ -23,19 +23,20 @@ index 25869cc..c1c0f78 100644
  // the longest field FindBackgroundBlock reads from the model render context: the shader context pointer at
  // +0x1A8, beside the view array pointer and count at +0x0C/+0x08
  static constexpr uint32_t kBackgroundContextBytes = 0x1A8 + sizeof(uint32_t);
-@@ -178,6 +181,19 @@ struct BackgroundPoseSpread {
+@@ -178,6 +181,20 @@ struct BackgroundPoseSpread {
      BackgroundSpread headPosX;
      BackgroundSpread headPosY;
      BackgroundSpread headPosZ;
 +    // the breathing check: the frames since the last summary whose recorded base yaw moved by more than
-+    // kBackgroundBaseStepDegrees, the largest such move, and the two yaw inputs' changes summed over those frames.
-+    // The game camera's yaw and the applied head yaw are the base's two terms, so the sums say which one moved the
-+    // base: a game camera that steps moves the first, a head yaw that steps moves the second, and both together
-+    // move both. The previous frame's three values are kept here so the check adds no lock or allocation.
++    // kBackgroundBaseStepDegrees, the largest such move, and the two yaw inputs' largest changes on those frames.
++    // The game camera's yaw and the applied head yaw are the base's two terms, so the pair says which one moved
++    // the base: a game camera that steps moves the first, a head yaw that steps moves the second, and both together
++    // move both. The maximum, not a sum, keeps a back-and-forth pair from cancelling. The previous frame's three
++    // values are kept here so the check adds no lock or allocation.
 +    uint32_t baseStepCount = 0;
 +    float baseStepMax = 0.0f;
-+    float baseStepGameOwnYaw = 0.0f;
-+    float baseStepAppliedHeadYaw = 0.0f;
++    float baseStepGameOwnYawMax = 0.0f;
++    float baseStepAppliedHeadYawMax = 0.0f;
 +    bool hasPreviousFrame = false;
 +    float previousBaseYaw = 0.0f;
 +    float previousGameOwnYaw = 0.0f;
@@ -43,7 +44,7 @@ index 25869cc..c1c0f78 100644
  };
  
  static BackgroundPoseSpread s_backgroundPoseSpread; // guarded by s_backgroundRecordMutex
-@@ -187,7 +203,7 @@ static void ResetBackgroundPoseSpread() {
+@@ -187,7 +204,7 @@ static void ResetBackgroundPoseSpread() {
  }
  
  static void AddBackgroundPoseSpread(const glm::vec3& gameBasePos, float backdropBaseYaw, float viewYaw, float viewPitch,
@@ -52,20 +53,23 @@ index 25869cc..c1c0f78 100644
      s_backgroundPoseSpread.gameBaseX.Add(gameBasePos.x);
      s_backgroundPoseSpread.gameBaseY.Add(gameBasePos.y);
      s_backgroundPoseSpread.gameBaseZ.Add(gameBasePos.z);
-@@ -199,6 +215,22 @@ static void AddBackgroundPoseSpread(const glm::vec3& gameBasePos, float backdrop
+@@ -199,6 +216,25 @@ static void AddBackgroundPoseSpread(const glm::vec3& gameBasePos, float backdrop
      s_backgroundPoseSpread.headPosX.Add(headPos.x);
      s_backgroundPoseSpread.headPosY.Add(headPos.y);
      s_backgroundPoseSpread.headPosZ.Add(headPos.z);
 +    // the base step is measured on consecutive record frames, and the two yaw inputs' own changes on those frames
 +    // are the base's decomposition: on a frame the relation is measured, base = gameOwnYaw - appliedHeadYaw. The
-+    // angles are wrapped, so each change is the shortest way from the previous frame's value.
++    // angles are wrapped, so each change is the shortest way from the previous frame's value; the inputs keep the
++    // largest change so a step back does not cancel a step forward.
 +    if (s_backgroundPoseSpread.hasPreviousFrame) {
 +        const float baseStep = NormalizeDegrees(backdropBaseYaw - s_backgroundPoseSpread.previousBaseYaw);
 +        if (std::fabs(baseStep) > kBackgroundBaseStepDegrees) {
 +            ++s_backgroundPoseSpread.baseStepCount;
 +            s_backgroundPoseSpread.baseStepMax = std::max(s_backgroundPoseSpread.baseStepMax, std::fabs(baseStep));
-+            s_backgroundPoseSpread.baseStepGameOwnYaw += NormalizeDegrees(gameOwnYaw - s_backgroundPoseSpread.previousGameOwnYaw);
-+            s_backgroundPoseSpread.baseStepAppliedHeadYaw += NormalizeDegrees(appliedHeadYaw - s_backgroundPoseSpread.previousAppliedHeadYaw);
++            s_backgroundPoseSpread.baseStepGameOwnYawMax = std::max(s_backgroundPoseSpread.baseStepGameOwnYawMax,
++                std::fabs(NormalizeDegrees(gameOwnYaw - s_backgroundPoseSpread.previousGameOwnYaw)));
++            s_backgroundPoseSpread.baseStepAppliedHeadYawMax = std::max(s_backgroundPoseSpread.baseStepAppliedHeadYawMax,
++                std::fabs(NormalizeDegrees(appliedHeadYaw - s_backgroundPoseSpread.previousAppliedHeadYaw)));
 +        }
 +    }
 +    s_backgroundPoseSpread.hasPreviousFrame = true;
@@ -75,7 +79,7 @@ index 25869cc..c1c0f78 100644
  }
  
  // the yaw the game's background camera carries over the base the scene's own view is built on. It is the outside
-@@ -1095,8 +1127,9 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+@@ -1095,8 +1131,9 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
  
          // the window's min/max for the summary: the game-camera inputs, the pose written this frame and the head
          // pose the write used, so a still-head window says which of them moved. The yaw is the unwrapped head yaw,
@@ -87,25 +91,25 @@ index 25869cc..c1c0f78 100644
  
          s_backgroundLastGamePitch.store(gamePitch, std::memory_order_relaxed);
          // the head's own pitch: in every mode the scene's base is a world-Y yaw, so this is also the pitch its view
-@@ -1380,7 +1413,10 @@ static void LogBackgroundSummary(bool left, bool wrote, uint32_t blockIndex) {
+@@ -1380,7 +1417,10 @@ static void LogBackgroundSummary(bool left, bool wrote, uint32_t blockIndex) {
          s_backgroundPoseSpread = BackgroundPoseSpread{};
      }
      const std::string debug = BackgroundDebugSummary();
 -    Log::print<INFO>("[bgcam] summary: block {}, left {}/{} right {}/{} (written/prepared), bgPitch {:.1f} headPitch {:.1f} bgViewPitch {:.1f} bgRoll {:.1f} headRoll {:.1f} poseLag mean {:.2f} max {:.2f} frames ({:.1f}/{:.1f} ms) shadowRows {}/{} blocks, {} rows, {} matched (left {} right {}), {} snap, {} own spread: gameBasePos {:.3f}/{:.3f}/{:.3f} backdropBaseYaw {:.2f} bgViewYaw {:.2f} bgViewPitch {:.2f} headYaw {:.2f} headPitch {:.2f} headPos {:.3f}/{:.3f}/{:.3f}{}",
 +    // the baseSteps block is the breathing check: the record frames in the window whose base yaw moved by more than
-+    // kBackgroundBaseStepDegrees, the largest of those moves, and the game camera and applied head yaw changes summed
-+    // over those frames. It stays on the five-second line; no per-frame log is added.
-+    Log::print<INFO>("[bgcam] summary: block {}, left {}/{} right {}/{} (written/prepared), bgPitch {:.1f} headPitch {:.1f} bgViewPitch {:.1f} bgRoll {:.1f} headRoll {:.1f} poseLag mean {:.2f} max {:.2f} frames ({:.1f}/{:.1f} ms) shadowRows {}/{} blocks, {} rows, {} matched (left {} right {}), {} snap, {} own spread: gameBasePos {:.3f}/{:.3f}/{:.3f} backdropBaseYaw {:.2f} bgViewYaw {:.2f} bgViewPitch {:.2f} headYaw {:.2f} headPitch {:.2f} headPos {:.3f}/{:.3f}/{:.3f} baseSteps {} max {:.2f} gameOwnYaw {:+.2f} appliedHeadYaw {:+.2f}{}",
++    // kBackgroundBaseStepDegrees, the largest of those moves, and the largest game camera and applied head yaw changes
++    // on those frames. It stays on the five-second line; no per-frame log is added.
++    Log::print<INFO>("[bgcam] summary: block {}, left {}/{} right {}/{} (written/prepared), bgPitch {:.1f} headPitch {:.1f} bgViewPitch {:.1f} bgRoll {:.1f} headRoll {:.1f} poseLag mean {:.2f} max {:.2f} frames ({:.1f}/{:.1f} ms) shadowRows {}/{} blocks, {} rows, {} matched (left {} right {}), {} snap, {} own spread: gameBasePos {:.3f}/{:.3f}/{:.3f} backdropBaseYaw {:.2f} bgViewYaw {:.2f} bgViewPitch {:.2f} headYaw {:.2f} headPitch {:.2f} headPos {:.3f}/{:.3f}/{:.3f} baseSteps {} max {:.2f} gameOwnYaw {:.2f} appliedHeadYaw {:.2f}{}",
          s_backgroundLastBlockIndex.load(std::memory_order_relaxed),
          s_backgroundLeftWrites.load(std::memory_order_relaxed), s_backgroundLeftPrepares.load(std::memory_order_relaxed),
          s_backgroundRightWrites.load(std::memory_order_relaxed), s_backgroundRightPrepares.load(std::memory_order_relaxed),
-@@ -1393,7 +1429,8 @@ static void LogBackgroundSummary(bool left, bool wrote, uint32_t blockIndex) {
+@@ -1393,7 +1433,8 @@ static void LogBackgroundSummary(bool left, bool wrote, uint32_t blockIndex) {
          spread.gameBaseX.Value(), spread.gameBaseY.Value(), spread.gameBaseZ.Value(),
          spread.backdropBaseYaw.Value(), spread.viewYaw.Value(), spread.viewPitch.Value(),
          spread.headYaw.Value(), spread.headPitch.Value(),
 -        spread.headPosX.Value(), spread.headPosY.Value(), spread.headPosZ.Value(), debug);
 +        spread.headPosX.Value(), spread.headPosY.Value(), spread.headPosZ.Value(),
-+        spread.baseStepCount, spread.baseStepMax, spread.baseStepGameOwnYaw, spread.baseStepAppliedHeadYaw, debug);
++        spread.baseStepCount, spread.baseStepMax, spread.baseStepGameOwnYawMax, spread.baseStepAppliedHeadYawMax, debug);
      s_backgroundLeftPrepares.store(0, std::memory_order_relaxed);
      s_backgroundLeftWrites.store(0, std::memory_order_relaxed);
      s_backgroundRightPrepares.store(0, std::memory_order_relaxed);
