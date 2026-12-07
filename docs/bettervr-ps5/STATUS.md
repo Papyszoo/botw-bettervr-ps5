@@ -8,7 +8,7 @@ the console keyboard is 77, the tutorial shrine 78 and the cutscene height 79.
 
 ## v0.9 test build
 
-One install covers all seven requests this build adds: the `BotW-VR-v...zip` from the green "BetterVR build"
+One install covers all eight requests this build adds: the `BotW-VR-v...zip` from the green "BetterVR build"
 run on this head. Run them in this order so a setting is changed once; each request's steps, log lines and
 what to send are in its own section below.
 
@@ -26,12 +26,39 @@ what to send are in its own section below.
    `"cemuSubmitDraws": 900` in `ps5cemu.json`; compare `[vr-xr]` fps and `[driver]` `agc_ms` with rc3.
 7. **Test request 97 (prompt capture).** Add `"promptDiag": 1` last; mark the dialogue, inventory, shrine
    tutorial and loading tip, and send Cemu's `log.txt` with the mark numbers.
+8. **Test request 100 (snap turn fade).** First person, Comfort > Advanced > Turning at Snap 45: snap once with
+   Snap Turn Fade On (the default), then set it Off and snap again. Restore both rows afterwards.
 
-Built, untested on console. **Checks.** The patch check applies all 67 BetterVR patches from `07abe223` and
+Built, untested on console. **Checks.** The patch check applies all 68 BetterVR patches from `07abe223` and
 all 75 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa patches 0006, 0008 and 0009
 and 0001-0006 to `75238ae4` in a temporary index. `tools/tests/test-bettervr-shadow-match.cpp` (compiled and
 run), `tools/tests/test-prompt-diag.sh`, `tools/tests/test-bettervr-triggers.sh`,
 `tools/tests/test-bettervr-nids.py` and `python3 -B tools/lang.py check` pass.
+
+## 2026-12-07: a snap turn's comfort fade has its own option; built, untested on console
+
+The 110 ms fade that darkens the 3-D view after a snap turn (`camera.cpp:128-143`; signalled at `camera.cpp:241`,
+duration at `camera.cpp:197-202`) had no switch. It reaches the picture through `Game::GetComfortFadeAmount`
+(`game.cpp:65-67`), `SetCustomFadeAmount` (`renderer.cpp:287`) and `present_depth.frag:48-53`. Comfort > Advanced
+now has **Snap Turn Fade** right after **Turning** (`imgui_menus.cpp:1190-1192`): key `SnapTurnFade`, default On,
+which is what the builds before this one did (`mod_settings.h:676`). Off returns 0 from
+`Camera::GetSnapTurnFadeAmount` (`camera.cpp:129-131`), so a snap step shows at full brightness; no other code reads
+the key. An old settings file without it keeps the default and loads unchanged (`mod_settings.cpp:192-205`).
+
+**Test request 100 (snap turn fade, 13.60 console; new in this build).** Install the `BotW-VR-v...zip` from the
+green "BetterVR build" run on this head. Set Camera Mode **First Person** and Comfort > Advanced > **Turning** to
+**Snap 45 degrees**.
+
+1. **On (default).** In Vah Ruta with the outside in view, snap once with the right stick. The 3-D view darkens for
+   about 110 ms after the turn, then returns.
+2. **Off.** Set **Snap Turn Fade** to Off and snap again. The view must not darken at all, during or after the turn.
+3. **Send.** The build, which step darkened, and from `/data/botwvr/launcher/logs/boot.log`
+   `LC_ALL=C grep -a "SnapTurn: turning" boot.log`: the two `SnapTurn: turning 45 degrees` lines.
+
+**Checks.** The patch check applies all 68 BetterVR patches from `07abe223` and all 75 Cemu patches from
+`6db0f53a` with `git am` in clean clones. `tools/tests/test-bettervr-shadow-match.cpp` (compiled and run),
+`tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and `python3 -B tools/lang.py check`
+pass; the "BetterVR build" run is the compile check. Built, untested on console.
 
 ## 2026-12-07: the backdrop summary counts the base yaw's steps; built, untested on console
 

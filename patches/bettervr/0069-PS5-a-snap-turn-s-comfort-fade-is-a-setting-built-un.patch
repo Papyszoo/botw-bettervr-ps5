@@ -1,0 +1,63 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Mon, 7 Dec 2026 04:16:54 +0100
+Subject: [PATCH] PS5: a snap turn's comfort fade is a setting; built, untested
+ on console
+
+The 110 ms fade that darkens the 3-D view after a snap turn had no switch. The Comfort page's Advanced group now has Snap Turn Fade next to Turning: key SnapTurnFade, default On, which is what the builds before it did. Off returns 0 from Camera::GetSnapTurnFadeAmount, so a snap step shows at full brightness; no other code reads the key. An old settings file without it keeps the default and loads unchanged.
+---
+ src/game/botw/camera/camera.cpp | 4 ++++
+ src/rendering/imgui_menus.cpp   | 3 +++
+ src/utils/mod_settings.h        | 3 +++
+ 3 files changed, 10 insertions(+)
+
+diff --git a/src/game/botw/camera/camera.cpp b/src/game/botw/camera/camera.cpp
+index 7252b26..6a28aa3 100644
+--- a/src/game/botw/camera/camera.cpp
++++ b/src/game/botw/camera/camera.cpp
+@@ -126,6 +126,10 @@ void Camera::SetTurnStickInput(float stickX) {
+ }
+ 
+ float Camera::GetSnapTurnFadeAmount() {
++    if (!GetSettings().ShouldFadeSnapTurn()) {
++        return 0.0f;
++    }
++
+     const uint64_t startNs = s_snapTurnFadeStartNs;
+     const uint64_t endNs = s_snapTurnFadeUntilNs;
+     const uint64_t nowNs = GetTimeStamp();
+diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
+index eccdb8b..fc90bdd 100644
+--- a/src/rendering/imgui_menus.cpp
++++ b/src/rendering/imgui_menus.cpp
+@@ -1187,6 +1187,9 @@ void RND_Renderer::ImGuiOverlay::DrawComfortPage(bool* changed) {
+                 DrawSetting(nullptr, "Turning", [&]() {
+                     DrawEnumCombo(settings.turnMode, turnChoices, changed);
+                 });
++                DrawSetting(nullptr, "Snap Turn Fade", "Darkens the view for a moment after a snap turn.", [&]() {
++                    DrawToggle(settings.snapTurnFade, changed);
++                });
+                 DrawSetting(nullptr, "Prevent Ragdolling", [&]() {
+                     DrawToggle(settings.preventFirstPersonRagdoll, changed);
+                 });
+diff --git a/src/utils/mod_settings.h b/src/utils/mod_settings.h
+index 1df534f..7ba475f 100644
+--- a/src/utils/mod_settings.h
++++ b/src/utils/mod_settings.h
+@@ -672,6 +672,8 @@ struct ModSettings {
+     FloatSetting stickDeadzone{ "StickDeadzone", kDefaultStickDeadzone, 0.0f, 1.0f };
+     EnumSetting<WalkingDirection> walkingDirection{ "WalkingDirection", WalkingDirection::CAMERA };
+     EnumSetting<TurnMode> turnMode{ "TurnMode", TurnMode::SMOOTH_NORMAL };
++    // the snap turn's comfort fade: On darkens the view for a moment after the step, Off shows the step at full brightness
++    BoolSetting snapTurnFade{ "SnapTurnFade", true };
+     EnumSetting<SwingSensitivity> swingSensitivity{ "SwingSensitivity", SwingSensitivity::SWING_NORMAL };
+     BoolSetting oneHitPerSwing{ "OneHitPerSwing", true };
+     FloatSetting rumbleStrength{ "RumbleStrength", 1.0f, 0.0f, 1.0f };
+@@ -786,6 +788,7 @@ struct ModSettings {
+     AngularVelocityFixerMode AngularVelocityFixer_GetMode() const { return buggyAngularVelocity; }
+     SwingSensitivity GetSwingSensitivity() const { return swingSensitivity; }
+     WalkingDirection GetWalkingDirection() const { return walkingDirection; }
++    bool ShouldFadeSnapTurn() const { return snapTurnFade; }
+     int32_t GetSnapTurnAngle() const {
+         switch (turnMode.load()) {
+             case TurnMode::SNAP_30: return 30;
