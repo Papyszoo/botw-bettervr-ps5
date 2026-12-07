@@ -27,11 +27,44 @@ what to send are in its own section below.
 7. **Test request 97 (prompt capture).** Add `"promptDiag": 1` last; mark the dialogue, inventory, shrine
    tutorial and loading tip, and send Cemu's `log.txt` with the mark numbers.
 
-Built, untested on console. **Checks.** The patch check applies all 66 BetterVR patches from `07abe223` and
-all 74 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa patches 0006, 0008 and 0009
+Built, untested on console. **Checks.** The patch check applies all 67 BetterVR patches from `07abe223` and
+all 75 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa patches 0006, 0008 and 0009
 and 0001-0006 to `75238ae4` in a temporary index. `tools/tests/test-bettervr-shadow-match.cpp` (compiled and
 run), `tools/tests/test-prompt-diag.sh`, `tools/tests/test-bettervr-triggers.sh`,
 `tools/tests/test-bettervr-nids.py` and `python3 -B tools/lang.py check` pass.
+
+## 2026-12-07: the backdrop summary counts the base yaw's steps; built, untested on console
+
+With a still head the Beast backdrop can step sideways in one frame while the interior moves smoothly: the
+reported clip measured 2.5-4.5 px on the outside against at most 0.9 px inside, and the five-second windows print
+`backdropBaseYaw 0.15` beside `headYaw 1.16` (`rc3-logs/boot.1.log:1050`) and `0.12` beside `8.18`
+(`rc3-logs/boot.1.log:1180`), so the base moves independently of the head. The base is the game camera's own yaw
+less the head yaw its gameplay update applied (`stereo_view.cpp:1038-1057`); the `spread:` block gives only the
+window's minimum and maximum, so it cannot say which of those two inputs moved. The five-second `[bgcam] summary`
+now appends, after the spread block:
+
+```
+baseSteps N max D gameOwnYaw +G appliedHeadYaw +H
+```
+
+`baseSteps` counts the record frames since the last summary whose recorded base yaw changed by more than 0.05°
+(`kBackgroundBaseStepDegrees`, `stereo_view.cpp:112`), `max` is the largest such change, and `gameOwnYaw` and
+`appliedHeadYaw` are those two inputs' own changes summed over the same frames (`stereo_view.cpp:216-236`). A step
+whose `max` is carried by `gameOwnYaw` points at the game's background camera; one carried by `appliedHeadYaw`
+points at the head yaw the gameplay update baked in; both together means both inputs moved. A window with a turn
+or a snap turn counts that step too, so read a window with no turn. No per-frame log is added: the only output is
+the existing summary line (`stereo_view.cpp:1419`), and the state is plain floats under the record lock the hook
+already holds.
+
+This is a measurement, not a fix: the breathing is unchanged, and which input steps is UNPROVEN until a console
+run prints the new fields; a dead band would only hide one of them.
+
+**Test request 93's still-head step** now reads the new fields and adds the Yaw Follow 0 comparison.
+
+**Checks.** The patch check applies all 67 BetterVR patches from `07abe223` and all 75 Cemu patches from
+`6db0f53a` with `git am` in clean clones. `tools/tests/test-bettervr-shadow-match.cpp` (compiled and run),
+`tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
+`python3 -B tools/lang.py check` pass; the "BetterVR build" run is the compile check. Built, untested on console.
 
 ## 2026-12-07: Cemu's submit batch defaults to 2700 draws, and the boot log prints it; built, untested on console
 
@@ -254,14 +287,20 @@ Backdrop shadows Backdrop view).
 3. **The interior.** Look at the Beast's own walls and floor, and at Link, while moving the head and while the
    backdrop is on screen. The interior's own shadows must not move with the head or change between the two views.
 4. **Leave and re-enter.** Leave Vah Ruta and enter it again: step 1 holds on the new entry.
-5. **Still head.** Hold the head still for 10 s inside Vah Ruta, once with the default compose and once with
-   bettervr.json's `"fastCompose": 0`; the `summary` lines' `spread:` fields say which input moved.
+5. **Still head.** Hold the head still for 10 s inside Vah Ruta in a window with no turn or snap turn, once with
+   the default compose, once with bettervr.json's `"fastCompose": 0`, and once at System, Advanced, "Divine Beast
+   Backdrop (Debug)" with Yaw Follow = 0 (then Reset All Backdrop Values). In the `summary` lines read the `spread:`
+   fields and the `baseSteps N max D gameOwnYaw +G appliedHeadYaw +H` fields: `baseSteps` is the number of frames
+   that moved the base yaw by more than 0.05°, `max` is the largest move, and whichever of `gameOwnYaw`/
+   `appliedHeadYaw` carries `max` is the input that moved. At Yaw Follow 0 the head's yaw is taken out of the
+   backdrop (`stereo_view.cpp:697-703`), so a step that remains is in the base.
 6. **Send.** The build, what each step did, and from `/data/botwvr/launcher/logs/boot.log`
    `LC_ALL=C grep -a "\[bgcam\]" boot.log`: two or three `summary` lines from the turns with their
-   `shadowRows ... M matched (left ML right MR), S snap, O own` fields; the entry's `backdrop shadow rows:`
-   line; and any line that differs from the previous session. At all defaults there is no `debug:` suffix; the
-   summary carries `shadowRows ... matched` and then the `spread:` fields. `M = P` and `ML + MR = M` are the
-   proof at defaults.
+   `shadowRows ... M matched (left ML right MR), S snap, O own` fields; two or three `summary` lines from the
+   still holds with their `baseSteps ... gameOwnYaw ... appliedHeadYaw ...` fields; the entry's `backdrop shadow
+   rows:` line; and any line that differs from the previous session. At all defaults there is no `debug:` suffix;
+   the summary carries `shadowRows ... matched`, then the `spread:` fields, then `baseSteps ... appliedHeadYaw`.
+   `M = P` and `ML + MR = M` are the proof at defaults.
 
 **What it decides.** Step 1 is the fix: shadows that stay attached to the mountains while the head moves. Step 2 is
 the A/B: if Backdrop view and Main view look the same, the visible shadows are not the background block's slot 17.
@@ -272,7 +311,10 @@ captured matrix only by the shadow snap's translation; `O` non-zero says a casca
 passed the affine check and was retimed from the block's own rows. `M < P` means a cascade was refused, and the
 entry's reason or the descriptor/range guard names which. If `M = P` and the shadows still move, the frame-wide
 environment inverse view and baked cloud-shadow yaw frame are the next place to look; this build leaves them on the
-main eye like v0.8.0.
+main eye like v0.8.0. Step 5's `baseSteps N max D gameOwnYaw +G appliedHeadYaw +H` is the breathing measurement: a
+still-head window with `baseSteps 0` has no base-yaw step; a non-zero `baseSteps` is the step count, `max` its
+largest move, and the term whose summed change carries `max` is the input that moved. A step that remains at Yaw
+Follow 0 is in the base, not the head's yaw contribution.
 
 **Checks.** The patch check applies all 64 patches from the 1.0.2 pin with `git am` in a clean worktree, and the
 resulting tree is `cb8eec2ee43ec0776d5e1a704541f1ad738a7e07`. `tools/tests/test-bettervr-triggers.sh`,
