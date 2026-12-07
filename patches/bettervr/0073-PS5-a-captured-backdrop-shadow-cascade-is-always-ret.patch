@@ -1,0 +1,150 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Mon, 7 Dec 2026 12:52:40 +0100
+Subject: [PATCH] PS5: a captured backdrop shadow cascade is always retimed
+ from the capture, and the summary splits the decision by eye and cascade;
+ built, untested on console
+
+---
+ src/game/botw/camera/stereo_view.cpp | 54 +++++++++++++++++++++++++---
+ 1 file changed, 49 insertions(+), 5 deletions(-)
+
+diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
+index 2b703be6..6f2273b4 100644
+--- a/src/game/botw/camera/stereo_view.cpp
++++ b/src/game/botw/camera/stereo_view.cpp
+@@ -152,6 +152,16 @@ static std::atomic<uint32_t> s_backdropShadowMatchedLeft{ 0 };
+ static std::atomic<uint32_t> s_backdropShadowMatchedRight{ 0 };
+ static std::atomic<uint32_t> s_backdropShadowSnapped{ 0 };
+ static std::atomic<uint32_t> s_backdropShadowOwn{ 0 };
++// what each eye's prepares decided per cascade: [eye][decision][cascade], eye 0 left and 1 right, decision 0 the
++// mono source (captured, or the main eye's matrix when none was captured), 1 the block's own rows, 2 skipped
++static std::atomic<uint32_t> s_backdropShadowCascade[2][3][4] = {};
++static void ResetBackdropShadowCascades() {
++    for (auto& eye : s_backdropShadowCascade) {
++        for (auto& decision : eye) {
++            for (auto& count : decision) count.store(0, std::memory_order_relaxed);
++        }
++    }
++}
+ // the five-second line's pose window: for each input, the smallest and largest value the record hook saw since the
+ // last summary. The record hook already holds s_backgroundRecordMutex, so these are plain floats; the summary copies
+ // and resets them under the same lock once per five seconds. No per-frame lock, allocation or log is added.
+@@ -448,6 +458,7 @@ static void ClearBackgroundEntryState() {
+     s_backdropShadowMatchedRight.store(0, std::memory_order_relaxed);
+     s_backdropShadowSnapped.store(0, std::memory_order_relaxed);
+     s_backdropShadowOwn.store(0, std::memory_order_relaxed);
++    ResetBackdropShadowCascades();
+ }
+ 
+ static void ClearBackgroundCamera() {
+@@ -1058,6 +1069,7 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+             s_backdropShadowMatchedRight.store(0, std::memory_order_relaxed);
+             s_backdropShadowSnapped.store(0, std::memory_order_relaxed);
+             s_backdropShadowOwn.store(0, std::memory_order_relaxed);
++            ResetBackdropShadowCascades();
+             s_backgroundConfirmedBlockIndex.store(0, std::memory_order_relaxed);
+             s_backgroundLastGamePitch.store(0.0f, std::memory_order_relaxed);
+             s_backgroundLastHeadPitch.store(0.0f, std::memory_order_relaxed);
+@@ -1415,6 +1427,24 @@ static bool FindBackgroundBlock(uint32_t ctx, const BackgroundRecord& record, Ba
+ 
+ // the debug menu's values, appended to the five-second line only when one of them is not its default, so a session
+ // with the menu untouched prints the same summary as before. No per-frame line.
++// the window's per-cascade decisions, cleared as they are read: "L src 300/300/300/300 own 0/0/0/0 skip 0/0/0/0 R ..."
++static std::string BackdropShadowCascadeSummary() {
++    static constexpr const char* kEyes[2] = { "L", "R" };
++    static constexpr const char* kDecisions[3] = { "src", "own", "skip" };
++    std::string text;
++    for (int eye = 0; eye < 2; eye++) {
++        text += fmt::format("{}{}", eye == 0 ? "" : " ", kEyes[eye]);
++        for (int decision = 0; decision < 3; decision++) {
++            uint32_t counts[4];
++            for (int cascade = 0; cascade < 4; cascade++) {
++                counts[cascade] = s_backdropShadowCascade[eye][decision][cascade].exchange(0, std::memory_order_relaxed);
++            }
++            text += fmt::format(" {} {}/{}/{}/{}", kDecisions[decision], counts[0], counts[1], counts[2], counts[3]);
++        }
++    }
++    return text;
++}
++
+ static std::string BackgroundDebugSummary() {
+     const ModSettings& settings = GetSettings();
+     if (settings.IsBackdropDebugDefault()) {
+@@ -1477,6 +1507,7 @@ static void LogBackgroundSummary(bool left, bool wrote, uint32_t blockIndex) {
+     const uint32_t shadowMatchedRight = s_backdropShadowMatchedRight.exchange(0, std::memory_order_relaxed);
+     const uint32_t shadowSnapped = s_backdropShadowSnapped.exchange(0, std::memory_order_relaxed);
+     const uint32_t shadowOwn = s_backdropShadowOwn.exchange(0, std::memory_order_relaxed);
++    const std::string shadowCascades = BackdropShadowCascadeSummary();
+     // the pose window is the record hook's, so it is copied and cleared under the record lock; the summary itself
+     // prints outside the lock, once per five seconds
+     BackgroundPoseSpread spread;
+@@ -1490,7 +1521,7 @@ static void LogBackgroundSummary(bool left, bool wrote, uint32_t blockIndex) {
+     // kBackgroundBaseStepDegrees, the largest of those moves, and the largest game camera and applied head yaw changes
+     // on those frames. atPos is the smallest and largest |at - pos| of the game's own background camera in the window.
+     // It stays on the five-second line; no per-frame log is added.
+-    Log::print<INFO>("[bgcam] summary: block {}, left {}/{} right {}/{} (written/prepared), bgPitch {:.1f} headPitch {:.1f} bgViewPitch {:.1f} bgRoll {:.1f} headRoll {:.1f} poseLag mean {:.2f} max {:.2f} frames ({:.1f}/{:.1f} ms) shadowRows {}/{} blocks, {} rows, {} matched (left {} right {}), {} snap, {} own spread: gameBasePos {:.3f}/{:.3f}/{:.3f} backdropBaseYaw {:.2f} bgViewYaw {:.2f} bgViewPitch {:.2f} headYaw {:.2f} headPitch {:.2f} headPos {:.3f}/{:.3f}/{:.3f} baseSteps {} max {:.2f} gameOwnYaw {:.2f} appliedHeadYaw {:.2f} atPos min {:.4f} max {:.4f}{}",
++    Log::print<INFO>("[bgcam] summary: block {}, left {}/{} right {}/{} (written/prepared), bgPitch {:.1f} headPitch {:.1f} bgViewPitch {:.1f} bgRoll {:.1f} headRoll {:.1f} poseLag mean {:.2f} max {:.2f} frames ({:.1f}/{:.1f} ms) shadowRows {}/{} blocks, {} rows, {} matched (left {} right {}), {} snap, {} own, cascades {} spread: gameBasePos {:.3f}/{:.3f}/{:.3f} backdropBaseYaw {:.2f} bgViewYaw {:.2f} bgViewPitch {:.2f} headYaw {:.2f} headPitch {:.2f} headPos {:.3f}/{:.3f}/{:.3f} baseSteps {} max {:.2f} gameOwnYaw {:.2f} appliedHeadYaw {:.2f} atPos min {:.4f} max {:.4f}{}",
+         s_backgroundLastBlockIndex.load(std::memory_order_relaxed),
+         s_backgroundLeftWrites.load(std::memory_order_relaxed), s_backgroundLeftPrepares.load(std::memory_order_relaxed),
+         s_backgroundRightWrites.load(std::memory_order_relaxed), s_backgroundRightPrepares.load(std::memory_order_relaxed),
+@@ -1499,7 +1530,7 @@ static void LogBackgroundSummary(bool left, bool wrote, uint32_t blockIndex) {
+         s_backgroundLastGameRoll.load(std::memory_order_relaxed), s_backgroundLastHeadRoll.load(std::memory_order_relaxed),
+         poseLagFramesMean, poseLagFramesMax, poseLagMsMean, poseLagMsMax,
+         shadowRetimed, shadowPrepared, shadowRows, shadowMatched, shadowMatchedLeft, shadowMatchedRight,
+-        shadowSnapped, shadowOwn,
++        shadowSnapped, shadowOwn, shadowCascades,
+         spread.gameBaseX.Value(), spread.gameBaseY.Value(), spread.gameBaseZ.Value(),
+         spread.backdropBaseYaw.Value(), spread.viewYaw.Value(), spread.viewPitch.Value(),
+         spread.headYaw.Value(), spread.headPitch.Value(),
+@@ -1744,11 +1775,16 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+             // The captured slot-17 source, one entry per cascade. updateShadows.cpp records the matrix the game's
+             // setter receives, before the per-view copy is made, so this stays the stable source even if the main
+             // block's guest rows have already been retimed for an eye's replay view.
++            //
++            // Only the entries this frame's pack recorded are live: hook_resetShadowEntries zeroes the count and
++            // leaves the entries, and recalcBackgroundGpuView zeroes the count around this call and keeps the
++            // frame's count at 0x20(r1), so the scan stops there and an earlier frame's entry is never used.
+             glm::mat4 captured[kCascades];
+             bool haveCaptured[kCascades] = {};
++            const uint32_t liveEntries = std::min(ReadGuestU32(hCPU->gpr[1] + 0x20), kStagingEntry);
+             if (IsCodecaveRange(shadowMatsAddress, kStagingEntry * kShadowEntryBytes)) {
+                 const uint32_t cascadeBytes = kRowsPerCascade * mainSlotStride;
+-                for (uint32_t i = 0; i < kStagingEntry; i++) {
++                for (uint32_t i = 0; i < liveEntries; i++) {
+                     const uint32_t entryAddress = shadowMatsAddress + i * kShadowEntryBytes;
+                     const uint32_t row0 = ReadGuestU32(entryAddress);
+                     const uint32_t row1 = ReadGuestU32(entryAddress + 4);
+@@ -1812,13 +1848,19 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+                 }
+                 if (!destinationsOk) continue;
+ 
++                // The captured source is host data, the same for both eyes. The block's own rows are guest memory,
++                // and the left eye's retimed rows land in them before the right eye reads them, so a cascade that
++                // was captured is always retimed from the capture and never from what the rows hold at this call.
++                // The rows only identify the source when nothing was captured for the cascade.
++                const glm::mat4* retimeSource = haveCaptured[cascade] ? &captured[cascade] : matchedSource;
+                 glm::mat4 retimed;
+                 bool retime = false;
+-                if (matchedSource != nullptr && !mainRecordEmpty) {
++                bool ownRows = false;
++                if (retimeSource != nullptr && !mainRecordEmpty) {
+                     // Retiming the captured source, not the block's own copy, keeps the game's 1-texel snap: the
+                     // source is the snapped matrix, and both the raw and the record-view-fitted arguments reduce
+                     // to S * V_main * inv(V_live) for the background eye.
+-                    retimed = (*matchedSource) * rawCorrection;
++                    retimed = (*retimeSource) * rawCorrection;
+                     retime = true;
+                 }
+                 else if (matchedSource != nullptr && fittedMatch) {
+@@ -1830,8 +1872,10 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+                     // rows from the view it was built with, after the affine sanity check above
+                     retimed = sourceMatrix * fittedCorrection;
+                     sawOwn = true;
++                    ownRows = true;
+                     retime = true;
+                 }
++                s_backdropShadowCascade[left ? 0 : 1][retime ? (ownRows ? 1 : 0) : 2][cascade].fetch_add(1, std::memory_order_relaxed);
+                 if (!retime) continue;
+                 matchedCascades++;
+                 if (rawMatch) sawRaw = true;

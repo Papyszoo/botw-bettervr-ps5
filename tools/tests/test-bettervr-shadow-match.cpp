@@ -210,6 +210,18 @@ static void CheckShippedHelpers() {
         "the shipped affine check reads the real bottom row (glm 3, 7, 11 and 15)");
 }
 
+// the shipped hook must carry the rules this model checks
+static void CheckShippedRule() {
+    const char* patch = "patches/bettervr/0073-PS5-a-captured-backdrop-shadow-cascade-is-always-ret.patch";
+    Check(FileContains(patch, "haveCaptured[cascade] ? &captured[cascade] : matchedSource"),
+        "the shipped hook retimes a captured cascade from its capture");
+    Check(FileContains(patch, "std::min(ReadGuestU32(hCPU->gpr[1] + 0x20), kStagingEntry)")
+            && FileContains(patch, "for (uint32_t i = 0; i < liveEntries; i++)"),
+        "the shipped hook scans only the saved count of entries");
+    Check(FileContains(patch, "s_backdropShadowCascade[left ? 0 : 1]") && FileContains(patch, "cascades {} spread:"),
+        "the shipped summary splits the decisions by eye and cascade");
+}
+
 // the hook's per-cascade decision (stereo_view.cpp): a full or linear match against the main block's matrix
 // retimes that candidate; only with no match do the block's own rows need the affine check. The captured slot-17
 // source is the same snapped matrix in this model, so the main candidate covers both.
@@ -270,6 +282,139 @@ static GateCounts RunGate() {
         }
     }
     return counts;
+}
+
+// The per-cascade decision of hook_PrepareBackdropShadowRows for one eye. kSource retimes a mono source, kOwn
+// retimes the block's own rows, kSkip writes nothing for the cascade. The old rule took the source from whatever
+// the block's rows matched; the new one takes a captured cascade's capture whatever the rows hold.
+enum Decision { kSource, kOwn, kSkip };
+
+static Decision DecideOld(const Mat4& rows, const Mat4& mainMatrix, const Mat4& captured, bool haveCaptured, const Mat4& toRecord) {
+    const Mat4* candidates[2] = { &mainMatrix, haveCaptured ? &captured : nullptr };
+    for (const Mat4* candidate : candidates) {
+        if (candidate == nullptr) continue;
+        const Mat4 fitted = Multiply(*candidate, toRecord);
+        if (Match(rows, *candidate) || Match(rows, fitted) || MatchLinear(rows, *candidate) || MatchLinear(rows, fitted)) return kSource;
+    }
+    return Affine(rows) ? kOwn : kSkip;
+}
+
+static Decision DecideNew(const Mat4& rows, const Mat4& mainMatrix, const Mat4& captured, bool haveCaptured, const Mat4& toRecord) {
+    if (haveCaptured) return kSource;
+    return DecideOld(rows, mainMatrix, captured, false, toRecord);
+}
+
+// the entries the hook scans: one per captured matrix, the cascade each belongs to, and the count the pack saved
+struct Entry {
+    int cascade;
+    bool stale; // left over from an earlier frame: recorded before hook_resetShadowEntries zeroed the count
+};
+
+static void ScanEntries(const Entry* entries, int entryCount, int scanLimit, bool haveCaptured[4], bool usedStale[4]) {
+    for (int i = 0; i < scanLimit && i < entryCount; i++) {
+        const int cascade = entries[i].cascade;
+        if (haveCaptured[cascade]) continue;
+        haveCaptured[cascade] = true;
+        usedStale[cascade] = entries[i].stale;
+    }
+}
+
+// Both eyes in sequence. The left eye's retimed rows are written into the block's guest rows (gpuWrites.cpp, the
+// non-right-view branch), and the right eye's hook reads those rows. The model puts the left eye's retime into
+// cascades 0 to 2 and an unmapped row (zero, not an affine matrix) into cascade 3; which cascade the console's
+// right eye loses is UNPROVEN (s4-report.md), so this shows what each rule does with such rows, not why they occur.
+struct EyeCounts {
+    int source[4];
+    int own[4];
+    int skip[4];
+    int rows;
+};
+
+static void RunEyes(bool newRule, EyeCounts& left, EyeCounts& right) {
+    left = EyeCounts{};
+    right = EyeCounts{};
+    const Mat4 mainRecord = View(30.0f, 10.0f, 2.0f, -1.0f, -5.0f);
+    const Mat4 blockRecord = View(75.0f, -4.0f, 10.0f, 3.0f, -2.0f);
+    const Mat4 leftLive = View(32.0f, 11.0f, 2.1f, -1.0f, -5.0f);
+    Mat4 invBlock, invLeft;
+    Invert(blockRecord, invBlock);
+    Invert(leftLive, invLeft);
+    const Mat4 toRecord = Multiply(mainRecord, invBlock);
+    const Mat4 leftCorrection = Multiply(mainRecord, invLeft);
+    for (int block = 0; block < 300; block++) {
+        Mat4 captured[4];
+        Mat4 leftRows[4];
+        Mat4 rightRows[4];
+        for (int cascade = 0; cascade < 4; cascade++) {
+            captured[cascade] = Snap(Shadow(0.10f + 0.01f * (float)cascade, -0.20f, 0.30f + 0.001f * (float)(block % 7)));
+            leftRows[cascade] = captured[cascade]; // the left eye reads the rows before any write lands
+            rightRows[cascade] = cascade < 3 ? Multiply(captured[cascade], leftCorrection) : Mat4{};
+        }
+        for (int cascade = 0; cascade < 4; cascade++) {
+            const Mat4& mainMatrix = captured[cascade];
+            const Decision l = newRule ? DecideNew(leftRows[cascade], mainMatrix, captured[cascade], true, toRecord)
+                                       : DecideOld(leftRows[cascade], mainMatrix, captured[cascade], true, toRecord);
+            const Decision r = newRule ? DecideNew(rightRows[cascade], mainMatrix, captured[cascade], true, toRecord)
+                                       : DecideOld(rightRows[cascade], mainMatrix, captured[cascade], true, toRecord);
+            (l == kSource ? left.source : l == kOwn ? left.own : left.skip)[cascade]++;
+            (r == kSource ? right.source : r == kOwn ? right.own : right.skip)[cascade]++;
+            left.rows += l == kSkip ? 0 : 4;
+            right.rows += r == kSkip ? 0 : 4;
+        }
+    }
+}
+
+static int Sum(const int values[4]) {
+    return values[0] + values[1] + values[2] + values[3];
+}
+
+static void CheckEyes() {
+    EyeCounts oldLeft, oldRight, newLeft, newRight;
+    RunEyes(false, oldLeft, oldRight);
+    RunEyes(true, newLeft, newRight);
+    std::printf("old rule: left src %d own %d skip %d, right src %d own %d skip %d; rows %d/%d\n",
+        Sum(oldLeft.source), Sum(oldLeft.own), Sum(oldLeft.skip), Sum(oldRight.source), Sum(oldRight.own), Sum(oldRight.skip),
+        oldLeft.rows, oldRight.rows);
+    std::printf("new rule: left src %d own %d skip %d, right src %d own %d skip %d; rows %d/%d\n",
+        Sum(newLeft.source), Sum(newLeft.own), Sum(newLeft.skip), Sum(newRight.source), Sum(newRight.own), Sum(newRight.skip),
+        newLeft.rows, newRight.rows);
+    Check(Sum(oldLeft.source) == 1200 && Sum(oldLeft.own) == 0 && Sum(oldLeft.skip) == 0, "old rule: the left eye matches all four cascades");
+    Check(oldRight.skip[3] == 300 && Sum(oldRight.skip) == 300, "old rule: the right eye skips exactly one cascade per block");
+    Check(Sum(oldRight.own) == 900 && Sum(oldRight.source) == 0, "old rule: the right eye's other three cascades fall to its own rows");
+    Check(oldRight.rows == 300 * 12, "old rule: a right-eye block writes 12 rows, the console's 12(P-M) share");
+    Check(Sum(newRight.source) == 1200 && Sum(newRight.own) == 0 && Sum(newRight.skip) == 0, "new rule: the right eye retimes all four cascades from the capture");
+    Check(Sum(newLeft.source) == 1200 && Sum(newLeft.own) == 0 && Sum(newLeft.skip) == 0, "new rule: the left eye is unchanged");
+    Check(newLeft.rows == newRight.rows && newRight.rows == 300 * 16, "new rule: left and right write the same 16 rows per block");
+    for (int cascade = 0; cascade < 4; cascade++) {
+        Check(newRight.source[cascade] == newLeft.source[cascade], "new rule: left and right decide each cascade alike");
+    }
+
+    // a cascade nothing was captured for keeps the old identification (the own rows)
+    const Mat4 mainRecord = View(30.0f, 10.0f, 2.0f, -1.0f, -5.0f);
+    const Mat4 blockRecord = View(75.0f, -4.0f, 10.0f, 3.0f, -2.0f);
+    Mat4 invBlock;
+    Invert(blockRecord, invBlock);
+    const Mat4 toRecord = Multiply(mainRecord, invBlock);
+    const Mat4 shadow = Shadow(0.10f, -0.20f, 0.30f);
+    const float otherWords[16] = {
+        1.10f, 0.0f, 0.0f, 0.0f,
+        0.0f, 0.90f, 0.0f, 0.0f,
+        0.0f, 0.0f, 0.80f, 0.0f,
+        0.0f, 0.0f, 0.0f, 1.0f,
+    };
+    const Mat4 other = FromGuestWords(otherWords);
+    Check(DecideNew(shadow, shadow, shadow, false, toRecord) == kSource, "no capture: a matching block row is still the source");
+    Check(DecideNew(other, shadow, shadow, false, toRecord) == kOwn, "no capture: a different affine row is its own");
+    Check(DecideNew(Mat4{}, shadow, shadow, false, toRecord) == kSkip, "no capture: a row that is not a shadow matrix is skipped");
+
+    // the scan: this frame's pack recorded entries for cascades 0 to 2; entry 3 is last frame's, left behind
+    const Entry entries[4] = { { 0, false }, { 1, false }, { 2, false }, { 3, true } };
+    bool oldHave[4] = {}, oldStale[4] = {};
+    bool newHave[4] = {}, newStale[4] = {};
+    ScanEntries(entries, 4, 19, oldHave, oldStale);
+    ScanEntries(entries, 4, 3, newHave, newStale);
+    Check(oldHave[3] && oldStale[3], "old scan: the 19-entry scan takes last frame's entry for cascade 3");
+    Check(!newHave[3] && newHave[0] && newHave[1] && newHave[2], "new scan: only the saved count of entries is read");
 }
 
 int main() {
@@ -366,6 +511,9 @@ int main() {
     Check(gate.matchedLeft == 300 && gate.matchedRight == 300, "the 600 prepares split 300/300 by eye");
     Check(gate.snappedBlocks == 288, "the 288 pre-snap copies are counted as the snap-only subset");
     Check(gate.ownBlocks == 0, "no block falls back to its own rows in the console's window");
+
+    CheckEyes();
+    CheckShippedRule();
 
     // The sanity check still refuses what is not a shadow matrix.
     const Mat4 zero = {};

@@ -33,13 +33,38 @@ what to send are in its own section below.
 10. **Test request 102 (reprojection rows).** In Vah Ruta and at far lights at night, System > Advanced >
     Reprojection (Debug): Reprojection Off, then On with Position Off; say what changes. Restore both rows.
 
-Built, untested on console. **Checks.** The patch check applies all 71 BetterVR patches from `07abe223` and
-all 75 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa patches 0006, 0008 and 0009
+Built, untested on console. **Checks.** The patch check applies all 72 BetterVR patches from `07abe223` and
+all 76 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa patches 0006, 0008 and 0009
 and 0001-0006 to `75238ae4` in a temporary index. `tools/tests/test-bettervr-relation.sh` (the relation tracker,
 compiled from the patch and run), `tools/tests/test-bettervr-late-frame.cpp` (compiled and
 run), `tools/tests/test-bettervr-shadow-match.cpp` (compiled and run), `tools/tests/test-prompt-diag.sh`,
 `tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
 `python3 -B tools/lang.py check` pass.
+
+## 2026-12-07: a captured backdrop shadow cascade is always retimed from its capture; built, untested on console
+
+In every rc4 window `N = 16M + 12(P - M)` holds, so each unmatched backdrop block (almost all right eye) skipped
+exactly one cascade and sent the others through its own rows (`own` about 0.95 of the right matches). The match
+rule has no eye input, but the guest rows it reads do: the left eye's retimed rows are `IT_MEM_WRITE` packets into
+the block's slot 17 (`gpuWrites.cpp`), the right eye's go to the view store. That the left eye's rows land before
+the right eye reads them is **UNPROVEN**; the fix does not depend on it.
+
+`hook_PrepareBackdropShadowRows` (patch 0073) now retimes a cascade that was captured from the capture
+(`captured * rawCorrection`), whatever the block's rows hold; the rows only identify the source, and the own-row
+affine path only runs, for a cascade nothing was captured for. The capture scan reads only the entries the pack
+recorded this frame (the count `recalcBackgroundGpuView` saves at `0x20(r1)`, at most 19), so an earlier frame's
+entry is never used. "Backdrop shadows: Main view" returns before all of this and is unchanged.
+
+**The five-second line** gains `cascades L src a/b/c/d own a/b/c/d skip a/b/c/d R ...`: per eye, how many blocks
+took each cascade (0 to 3) from the capture (`src`), from their own rows (`own`) or not at all (`skip`). Expected
+at defaults: `own` and `skip` all 0 and `src` equal for the two eyes; a non-zero `own` or `skip` names the cascade.
+
+**The null GPU write.** Cemu patch 0094 puts the packet's words 1 to 3, its header and the previous packet's header
+on the `GPU: Invalid itMemWrite` line (still once per five seconds), and its display-list address is now the
+header's (it was 16 bytes higher, because the line read the pointer after the packet). The pack's shadow staging
+cannot write to 0 (`IsGuestRange` needs 0x04000000 and up, `stereo_view.cpp`), and the captured-entry writer skips
+a zero row address; the emitter stays **UNPROVEN** until the new line is read. Send Cemu's `log.txt` and the
+`[bgcam] summary` lines from a Vah Ruta entry (test request 93).
 
 ## 2026-12-07: the backdrop's relation to the scene is tracked, not sampled; built, untested on console
 

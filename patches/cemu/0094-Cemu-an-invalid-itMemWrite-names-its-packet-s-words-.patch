@@ -1,0 +1,112 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Mon, 7 Dec 2026 12:52:40 +0100
+Subject: [PATCH] Cemu: an invalid itMemWrite names its packet's words and the
+ previous packet header; built, untested on console
+
+---
+ .../HW/Latte/Core/LatteCommandProcessor.cpp   | 40 +++++++++++++------
+ 1 file changed, 28 insertions(+), 12 deletions(-)
+
+diff --git a/src/Cafe/HW/Latte/Core/LatteCommandProcessor.cpp b/src/Cafe/HW/Latte/Core/LatteCommandProcessor.cpp
+index 40c25f0c..02b4f0e3 100644
+--- a/src/Cafe/HW/Latte/Core/LatteCommandProcessor.cpp
++++ b/src/Cafe/HW/Latte/Core/LatteCommandProcessor.cpp
+@@ -39,6 +39,20 @@ typedef uint32be* LatteCMDPtr;
+ #define LatteReadCMD() ((uint32)*(cmd++))
+ #define LatteSkipCMD(_nWords) cmd += (_nWords)
+ 
++// the headers of the packet being run and of the one before it, kept for the invalid itMemWrite line
++static uint32 s_itHeaderCurrent = 0;
++static uint32 s_itHeaderPrevious = 0;
++static void LatteCP_noteItHeader(uint32 itHeader)
++{
++	s_itHeaderPrevious = s_itHeaderCurrent;
++	s_itHeaderCurrent = itHeader;
++}
++// the fast draw parser hands a packet it does not run back to the generic parser, which notes it again
++static void LatteCP_unnoteItHeader()
++{
++	s_itHeaderCurrent = s_itHeaderPrevious;
++}
++
+ void LatteThread_HandleOSScreen();
+ 
+ void LatteThread_Exit();
+@@ -565,6 +579,7 @@ LatteCMDPtr LatteCP_itWaitRegMem(LatteCMDPtr cmd, uint32 nWords)
+ LatteCMDPtr LatteCP_itMemWrite(LatteCMDPtr cmd, uint32 nWords)
+ {
+ 	cemu_assert_debug(nWords == 4);
++	const LatteCMDPtr packetData = cmd;
+ 	uint32 word0 = LatteReadCMD();
+ 	uint32 word1 = LatteReadCMD();
+ 	uint32 word2 = LatteReadCMD();
+@@ -583,20 +598,16 @@ LatteCMDPtr LatteCP_itMemWrite(LatteCMDPtr cmd, uint32 nWords)
+ 		if (nowMs - s_lastUnmappedMemWriteLogMs >= 5000)
+ 		{
+ 			s_lastUnmappedMemWriteLogMs = nowMs;
+-			// cmd is the packet's first data word while the header sits just before it. In a display-list
++			// packetData is the packet's first data word and the header sits just before it. In a display-list
+ 			// parser that is guest memory, so the line names where the packet came from and how long it is;
+ 			// the top-level parser copies each packet into a stack buffer, which is named instead of a stack
+-			// address. The count includes the header.
+-			const bool packetInDisplayList = MMU_IsInPPCMemorySpace(cmd);
+-			if (packetInDisplayList)
+-			{
+-				const uint32 packetAddress = memory_getVirtualOffsetFromPointer(cmd) - sizeof(uint32);
+-				cemuLog_log(LogType::Force, "GPU: Invalid itMemWrite to {:#010x} ({} bytes, not mapped guest memory): the write is skipped (display list {:#010x}, {} words)", (uint32)valuePhysAddr, writeSize, packetAddress, nWords + 1);
+-			}
+-			else
+-			{
+-				cemuLog_log(LogType::Force, "GPU: Invalid itMemWrite to {:#010x} ({} bytes, not mapped guest memory): the write is skipped (ring buffer, {} words)", (uint32)valuePhysAddr, writeSize, nWords + 1);
+-			}
++			// address. The count includes the header. The words and the previous packet's header say which
++			// call wrote it.
++			const bool packetInDisplayList = MMU_IsInPPCMemorySpace(packetData);
++			const std::string where = packetInDisplayList
++				? fmt::format("display list {:#010x}", memory_getVirtualOffsetFromPointer(packetData) - (uint32)sizeof(uint32))
++				: std::string("ring buffer");
++			cemuLog_log(LogType::Force, "GPU: Invalid itMemWrite to {:#010x} ({} bytes, not mapped guest memory): the write is skipped ({}, {} words, header {:#010x}, words {:#010x} {:#010x} {:#010x}, previous header {:#010x})", (uint32)valuePhysAddr, writeSize, where, nWords + 1, s_itHeaderCurrent, word1, word2, word3, s_itHeaderPrevious);
+ 		}
+ 		return cmd;
+ 	}
+@@ -1078,6 +1089,7 @@ void LatteCP_processCommandBuffer_continuousDrawPass(DrawPassContext& drawPassCt
+ 		{
+ 			LatteCMDPtr cmdBeforeCommand = cmd;
+ 			uint32 itHeader = LatteReadCMD();
++			LatteCP_noteItHeader(itHeader);
+ 			uint32 itHeaderType = (itHeader >> 30) & 3;
+ 			if (itHeaderType == 3)
+ 			{
+@@ -1221,6 +1233,7 @@ void LatteCP_processCommandBuffer_continuousDrawPass(DrawPassContext& drawPassCt
+ 				default:
+ 					// unallowed command for fast draw
+ 					drawPassCtx.endDrawPass();
++					LatteCP_unnoteItHeader();
+ 					drawPassCtx.PushCurrentCommandQueuePos(cmdBeforeCommand, cmdStart, cmdEnd);
+ 					return;
+ 				}
+@@ -1233,6 +1246,7 @@ void LatteCP_processCommandBuffer_continuousDrawPass(DrawPassContext& drawPassCt
+ 			{
+ 				// unallowed command for fast draw
+ 				drawPassCtx.endDrawPass();
++				LatteCP_unnoteItHeader();
+ 				drawPassCtx.PushCurrentCommandQueuePos(cmdBeforeCommand, cmdStart, cmdEnd);
+ 				return;
+ 			}
+@@ -1253,6 +1267,7 @@ void LatteCP_processCommandBuffer(DrawPassContext& drawPassCtx)
+ 		while (cmd < cmdEnd)
+ 		{
+ 			itHeader = LatteReadCMD();
++			LatteCP_noteItHeader(itHeader);
+ 			uint32 itHeaderType = (itHeader >> 30) & 3;
+ 			if (itHeaderType == 3)
+ 			{
+@@ -1556,6 +1571,7 @@ void LatteCP_ProcessRingbuffer()
+ 	while (true)
+ 	{
+ 		uint32 itHeader = LatteCP_readU32Deprc();
++		LatteCP_noteItHeader(itHeader);
+ 		uint32 itHeaderType = (itHeader >> 30) & 3;
+ 		if (itHeaderType == 3)
+ 		{
