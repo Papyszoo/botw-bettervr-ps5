@@ -4270,10 +4270,14 @@ extern "C" bool BetterVR_PS5_LateFrames()
 // The same renderer: the display time of the Hmd2 frame that is open now, the one the next xrEndFrame submits
 // on. 0 when none is open, or when a compose still has to finish first (xrEndFrame begins the frame it submits
 // on after that wait, so the open frame is not this picture's). The renderer locates a late frame's views and
-// submits it with this time, so both use the slot the picture is actually shown on.
+// submits it with this time, so both use the slot the picture is actually shown on. It never waits: the pump
+// holds the lock while it begins a frame, and a caller that finds it held keeps its own estimate and lets
+// xrEndFrame wait where it always did.
 extern "C" XrTime BetterVR_PS5_OpenFrameDisplayTime()
 {
-	std::lock_guard lock(s.lock);
+	std::unique_lock lock(s.lock, std::try_to_lock);
+	if (!lock.owns_lock())
+		return 0;
 	XrSession_T* session = s.session;
 	if (s.stopped || session == XR_NULL_HANDLE || !session->hmdUp || session->gpuFailed)
 		return 0;
