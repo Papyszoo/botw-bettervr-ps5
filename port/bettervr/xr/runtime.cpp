@@ -579,6 +579,14 @@ namespace
 		// buffer with the copy engine, the shader blending only the HUD's box; on by default,
 		// "fastCompose": 0 keeps the full-frame shader (the A/B)
 		bool fastCompose = true;
+		// bettervr.json's "lateFrames": a frame the frame pump misses is drawn for the next headset frame
+		// and submitted on it instead of skipped; on by default, "lateFrames": 0 restores skipping.
+		// Atomic: the game's renderer asks on every frame the pump misses, from its own thread.
+		std::atomic<bool> lateFrames{true};
+		// The app's frame counts for the 600-frame line: frames submitted late (the pump missed), and frames
+		// it did not submit at all (skipped, as "lateFrames": 0 does). Atomic: the app's render thread adds,
+		// the line reads on the frame pump's thread or the GPU thread.
+		std::atomic<uint64_t> lateFrameCount{0}, skippedFrameCount{0};
 		std::condition_variable composeIdle; // signalled when a FinishCompose's fence wait ends
 		bool tv = true; // bettervr.json's "tv": 0 keeps the TV dark while VR runs
 		// bettervr.json's "profile": one [frame] line every 10 s, splitting the GPU thread's swap, the
@@ -2552,6 +2560,13 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateSession(XrInstance, const XrSessionCreate
 	Log("compose above 1x: %s (bettervr.json's fastCompose)",
 		s.fastCompose ? "a scaled blit and copy into hmd2's buffer, with the HUD's box in the shader"
 					   : "the full-frame shader (\"fastCompose\": 0)");
+	s.lateFrames.store(BetterVR_PS5_Setting("lateFrames", 1.0f) != 0.0f, std::memory_order_relaxed);
+	s.lateFrameCount.store(0, std::memory_order_relaxed);
+	s.skippedFrameCount.store(0, std::memory_order_relaxed);
+	Log("frames the frame pump misses: %s (bettervr.json's lateFrames)",
+		s.lateFrames.load(std::memory_order_relaxed)
+			? "drawn for the next headset frame and submitted on it, with the pose located for that frame; the [vr-xr] line counts them as late frames"
+			: "skipped as before (\"lateFrames\": 0); the [vr-xr] line counts them as skipped");
 	s.profile = BetterVR_PS5_Profile();
 	if (s.profile)
 	{
@@ -3058,14 +3073,15 @@ namespace
 			const double seconds = session->lastFrameLogAt ? (double)(now - session->lastFrameLogAt) / 1e6 : 0.0;
 			session->lastFrameLogAt = now;
 			Log("%llu frames, %.1f fps submitted over the last 600: nap %.2f ms, BeginFrame %.2f ms, ahead %.2f ms, step %.2f ms; flip shown %llu pending %d; "
-				"repeated %d, queue full %d, missed %d, errors %d, without layers %llu, skipped %llu, waits one frame ahead %llu, ends without a frame %llu, late begins %llu, worn %d; "
+				"repeated %d, queue full %d, missed %d, errors %d, without layers %llu, skipped %llu, late frames %llu, waits one frame ahead %llu, ends without a frame %llu, late begins %llu, worn %d; "
 				"GPU timeouts %llu, stuck skips %llu, recovered %llu; "
 				"render pose found %llu, not found %llu, kept %llu; "
 				"head %.2f %.2f %.2f, hand spaces left %.3f %.3f %.3f right %.3f %.3f %.3f, hands posed %d %d; "
 				"plane quads %llu; TV mirror %s, shown %llu skipped %llu",
 				(unsigned long long)session->frames, seconds > 0.0 ? 600.0 / seconds : 0.0, pace.nap_ms, pace.call_ms, pace.ahead_ms, pace.step_ms,
 				(unsigned long long)flip.shown, flip.pending, hmd2::repeated_frames(), hmd2::queue_full_waits(), hmd2::missed_frames(), hmd2::frame_errors(),
-				(unsigned long long)session->emptyFrames, (unsigned long long)session->skipped, (unsigned long long)session->waitsAhead,
+				(unsigned long long)session->emptyFrames, (unsigned long long)(session->skipped + s.skippedFrameCount.load(std::memory_order_relaxed)),
+				(unsigned long long)s.lateFrameCount.load(std::memory_order_relaxed), (unsigned long long)session->waitsAhead,
 				(unsigned long long)session->endsWithoutFrame, (unsigned long long)session->lateBegins, (unsigned long long)session->gpuTimeouts,
 				(unsigned long long)session->gpuStuckSkips, (unsigned long long)session->gpuRecovered, hmd2::worn() ? 1 : 0, (unsigned long long)session->poseFound,
 				(unsigned long long)session->poseLost, (unsigned long long)session->poseKept, renderHead.p.x, renderHead.p.y, renderHead.p.z,
@@ -4230,6 +4246,25 @@ extern "C" bool BetterVR_PS5_OptionsDown()
 extern "C" uint32_t BetterVR_PS5_RecenterGeneration()
 {
 	return s.recenterGeneration.load(std::memory_order_acquire);
+}
+
+// BetterVR's renderer (patches/bettervr 0070): a frame the frame pump missed and the game submitted on the next
+// headset frame (bettervr.json's "lateFrames"), and one it did not submit at all. The 600-frame line counts them
+// as late frames beside skipped ones; the game's render thread calls these, so they only add to atomics.
+extern "C" void BetterVR_PS5_LateFrame()
+{
+	s.lateFrameCount.fetch_add(1, std::memory_order_relaxed);
+}
+
+extern "C" void BetterVR_PS5_SkippedFrame()
+{
+	s.skippedFrameCount.fetch_add(1, std::memory_order_relaxed);
+}
+
+// the same renderer: bettervr.json's "lateFrames", read once with the session, so its check is a load
+extern "C" bool BetterVR_PS5_LateFrames()
+{
+	return s.lateFrames.load(std::memory_order_relaxed);
 }
 
 // BetterVR's menu (patches/bettervr): whether one Sense controller is connected, 0 the left and 1 the right.

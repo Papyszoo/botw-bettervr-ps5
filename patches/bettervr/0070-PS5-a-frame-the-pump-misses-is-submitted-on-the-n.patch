@@ -1,0 +1,194 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Mon, 7 Dec 2026 04:53:39 +0100
+Subject: [PATCH] PS5: a frame the pump misses is submitted on the next headset
+ frame; built, untested on console
+
+A game frame that starts while the frame pump's xrWaitFrame has not returned yet used to render and
+then be dropped: StartFrame set m_xrFrameActive false and returned, so EndFrame never called
+xrEndFrame. On the Zora's Domain path that was about 30% of the game's drawn frames at ~60 fps, and
+the submitted rate fell to 46-55 fps while the game itself kept drawing (rc3's 211 frames in 5 s
+against [perf]'s 59.4).
+
+With bettervr.json's "lateFrames" on (the default), StartFrame advances the last pumped state's
+predictedDisplayTime by one period, so the game draws for the headset frame this frame will be shown
+on; EndFrame then takes the pump's state for that frame before xrEndFrame, so the picture goes to it
+with that frame's display time. A state at or before the last late frame's display time is dropped, so
+one Hmd2 frame never gets two game frames; a pump more than two periods behind still skips, since its
+next frame cannot be named. No wait, fence or other block is added to the game or audio thread.
+
+The runtime's 600-frame [vr-xr] line counts late frames beside skipped ones, and the startup line
+says which way the key is; "lateFrames": 0 restores the skipping. No new per-frame log.
+---
+ src/rendering/renderer.cpp | 92 +++++++++++++++++++++++++++++++++++---
+ src/rendering/renderer.h   |  9 ++++
+ 2 files changed, 94 insertions(+), 7 deletions(-)
+
+diff --git a/src/rendering/renderer.cpp b/src/rendering/renderer.cpp
+index b80da86..047ef30 100644
+--- a/src/rendering/renderer.cpp
++++ b/src/rendering/renderer.cpp
+@@ -11,6 +11,35 @@ static constexpr XrTime DefaultDisplayPeriodNs = 11'111'111;
+ static constexpr XrTime MaxInputExtrapolationPeriods = 4;
+ static constexpr XrTime MinInputSampleDeltaNs = 2'000'000;
+ 
++// the runtime's (port/bettervr/xr/runtime.cpp): bettervr.json's "lateFrames" and the [vr-xr] line's frame
++// counts. A frame the pump misses is submitted on the next headset frame when it is on; off the console
++// there is no pump to miss, so it stays off and the counts have nowhere to go.
++#if defined(__PROSPERO__)
++extern "C" bool BetterVR_PS5_LateFrames();
++extern "C" void BetterVR_PS5_LateFrame();
++extern "C" void BetterVR_PS5_SkippedFrame();
++#endif
++
++static bool LateFramesOn() {
++#if defined(__PROSPERO__)
++    return BetterVR_PS5_LateFrames();
++#else
++    return false;
++#endif
++}
++
++static void NoteLateFrame() {
++#if defined(__PROSPERO__)
++    BetterVR_PS5_LateFrame();
++#endif
++}
++
++static void NoteSkippedFrame() {
++#if defined(__PROSPERO__)
++    BetterVR_PS5_SkippedFrame();
++#endif
++}
++
+ long RND_Renderer::SelectNewestHudReadyFrame() const {
+     long selectedFrameIdx = -1;
+     uint64_t newestOrdinal = 0;
+@@ -122,7 +151,7 @@ void RND_Renderer::StartFrame() {
+                     Log::print<VERBOSE>("PROFILER {}: avg={:.3f}ms last={:.3f}ms max={:.3f}ms calls={}", snapshot.name, snapshot.averageFrameMs, snapshot.lastFrameMs, snapshot.maxFrameMs, snapshot.lastFrameCalls);
+                 }
+             }
+-            Log::print<VERBOSE>("PROFILER FramePacing: frame={:.3f}ms overhead={:.3f}ms skippedXr={}", m_lastFrameTimeMs, m_lastOverheadMs, m_skippedXrFrameCount);
++            Log::print<VERBOSE>("PROFILER FramePacing: frame={:.3f}ms overhead={:.3f}ms skippedXr={} lateXr={}", m_lastFrameTimeMs, m_lastOverheadMs, m_skippedXrFrameCount, m_lateXrFrameCount);
+         }
+     }
+ 
+@@ -141,17 +170,33 @@ void RND_Renderer::StartFrame() {
+     {
+         std::lock_guard<std::mutex> lock(m_framePumpMutex);
+         if (m_framePumpSlotReady) {
+-            std::scoped_lock latchLock(m_frameLatchMutex);
+-            m_frameState = m_pumpedFrameState;
+-            m_frameStateReceivedAt = m_pumpedFrameStateReceivedAt;
++            // a state at or before the display time of the last late frame was produced before that frame was
++            // submitted: it is the frame's own state, late, and using it again would double the picture. Drop
++            // it; the pump's next wait is the one for this frame.
++            if (m_pumpedFrameState.predictedDisplayTime > m_lastLateSubmittedDisplayTime) {
++                std::scoped_lock latchLock(m_frameLatchMutex);
++                m_frameState = m_pumpedFrameState;
++                m_frameStateReceivedAt = m_pumpedFrameStateReceivedAt;
++                m_lastXrStateAt = m_pumpedFrameStateReceivedAt;
++                xrSlotReady = true;
++            }
+             m_framePumpSlotReady = false;
+-            xrSlotReady = true;
+         }
+     }
+ 
+-    if (!xrSlotReady) {
++    // The pump missed: the frame it is waiting for is the one the game frame about to start will be shown
++    // on, one period after the last state's display time. Drawing for that time and submitting on that
++    // frame keeps every drawn frame, where skipping one leaves the headset with the previous picture. Only
++    // a state taken within the last two periods is advanced: a pump farther behind cannot say which
++    // headset frame will show this one, so the frame is skipped as before.
++    const XrTime periodNs = m_frameState.predictedDisplayPeriod > 0 ? m_frameState.predictedDisplayPeriod : DefaultDisplayPeriodNs;
++    const auto now = std::chrono::steady_clock::now();
++    const bool lateFrame = !xrSlotReady && m_frameState.predictedDisplayTime != 0 && LateFramesOn() &&
++        m_lastXrStateAt != std::chrono::steady_clock::time_point{} && now - m_lastXrStateAt <= std::chrono::nanoseconds(periodNs * 2);
++    if (!xrSlotReady && !lateFrame) {
+         m_xrFrameActive = false;
+         ++m_skippedXrFrameCount;
++        NoteSkippedFrame();
+         // without this the whole game frame would reuse the previous controller pose and timestamp
+         std::scoped_lock lock(m_frameLatchMutex);
+         m_frameInputLatched = false;
+@@ -159,11 +204,22 @@ void RND_Renderer::StartFrame() {
+         return;
+     }
+     m_xrFrameActive = true;
++    m_lateXrFrame = lateFrame;
++    if (m_lateXrFrame) {
++        // the head pose is located for the frame this one will be shown on, not the missed one; the pump's
++        // own state for it, taken in EndFrame, sets the display time it is submitted with
++        std::scoped_lock lock(m_frameLatchMutex);
++        m_frameState.predictedDisplayTime += periodNs;
++        // the input sample runs from this frame's prediction, not from when the previous state arrived
++        m_frameStateReceivedAt = now;
++        ++m_lateXrFrameCount;
++    }
+ 
+     m_predictedDisplayPeriodMs = (double)m_frameState.predictedDisplayPeriod / 1e6;
+     UpdateDisplayPeriodGuess(m_frameState.predictedDisplayPeriod);
+ 
+-    Log::print<RENDERING>("[StartFrame] took the pumped XR frame, predicted period = {:.2f}ms", m_predictedDisplayPeriodMs);
++    Log::print<RENDERING>("[StartFrame] {}, predicted period = {:.2f}ms",
++        m_lateXrFrame ? "no pumped XR frame; drawn for the next headset frame" : "took the pumped XR frame", m_predictedDisplayPeriodMs);
+ 
+     if (m_lastPredictedDisplayTime != 0 && m_frameState.predictedDisplayTime > m_lastPredictedDisplayTime) {
+         const XrTime deltaNs = m_frameState.predictedDisplayTime - m_lastPredictedDisplayTime;
+@@ -258,6 +314,21 @@ void RND_Renderer::EndFrame() {
+         return;
+     }
+ 
++    // A late frame was drawn for the next headset frame; the pump's wait for that frame has usually
++    // returned by now. Take its state before xrEndFrame, so the picture is submitted with the display time
++    // of the frame it was drawn for, and the next game frame starts a wait of its own instead of using the
++    // same state for two game frames.
++    if (m_lateXrFrame) {
++        std::lock_guard<std::mutex> lock(m_framePumpMutex);
++        if (m_framePumpSlotReady && m_pumpedFrameState.predictedDisplayTime > m_lastLateSubmittedDisplayTime) {
++            std::scoped_lock latchLock(m_frameLatchMutex);
++            m_frameState = m_pumpedFrameState;
++            m_frameStateReceivedAt = m_pumpedFrameStateReceivedAt;
++            m_lastXrStateAt = m_pumpedFrameStateReceivedAt;
++            m_framePumpSlotReady = false;
++        }
++    }
++
+     static uint32_t s_endFrameCount = 0;
+     s_endFrameCount++;
+ 
+@@ -443,6 +514,13 @@ void RND_Renderer::EndFrame() {
+     if (XR_FAILED(xrResult)) {
+         Log::print<ERROR>("xrEndFrame #{} FAILED with result {}", s_endFrameCount, (int)xrResult);
+     }
++    if (m_lateXrFrame) {
++        m_lateXrFrame = false;
++        if (XR_SUCCEEDED(xrResult)) {
++            m_lastLateSubmittedDisplayTime = frameEndInfo.displayTime;
++            NoteLateFrame();
++        }
++    }
+ 
+     VRManager::instance().Backend->EndFrame();
+     m_xrFrameActive = false;
+diff --git a/src/rendering/renderer.h b/src/rendering/renderer.h
+index 59a6bc6..ce7649f 100644
+--- a/src/rendering/renderer.h
++++ b/src/rendering/renderer.h
+@@ -395,6 +395,15 @@ protected:
+     bool m_framePumpStopRequested = false;
+     bool m_xrFrameActive = false;
+     uint64_t m_skippedXrFrameCount = 0;
++    // the pump missed and this frame is drawn for the next headset frame, then submitted on it (bettervr.json's
++    // "lateFrames"); the runtime's [vr-xr] line counts both, so the count is here for the profiler only
++    bool m_lateXrFrame = false;
++    uint64_t m_lateXrFrameCount = 0;
++    // when the last pumped XR frame state was taken: how old the state a late frame would advance from is
++    std::chrono::steady_clock::time_point m_lastXrStateAt = {};
++    // the display time of the last frame submitted late: a pump state at or before it was produced before that
++    // frame was submitted, so it is the frame's own state and using it again would double the picture
++    XrTime m_lastLateSubmittedDisplayTime = 0;
+     // guards the frame state, views and input sample that a frame latches on first use
+     mutable std::mutex m_frameLatchMutex;
+     uint64_t m_frameSerial = 0;
