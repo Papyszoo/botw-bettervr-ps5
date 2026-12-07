@@ -187,6 +187,10 @@ bool submit();
 // image from, another frame (an OpenXR runtime takes the pose from the views the
 // application submits). Added for BotW-BetterVR on PS5 (port/bettervr/xr).
 bool submit(const Pose &render_pose);
+// The same, with the display time (us, console clock) the render pose was predicted for in place of the one of the frame
+// begin_frame() opened: the layer then carries the pose and the time as a pair, as predicted_pose() below asks. 0 keeps
+// the frame's own display time (display_time_us()).
+bool submit(const Pose &render_pose, uint64_t render_time_us);
 
 // The pose Hmd2 predicted for the frame begin_frame() opened (the same value
 // begin_frame() queried). Convenience for "next frame"; use the overload below

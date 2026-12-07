@@ -8,7 +8,7 @@ the console keyboard is 77, the tutorial shrine 78 and the cutscene height 79.
 
 ## v0.9 test build
 
-One install covers all thirteen requests this build adds: the `BotW-VR-v...zip` from the green "BetterVR build"
+One install covers all fourteen requests this build adds: the `BotW-VR-v...zip` from the green "BetterVR build"
 run on this head. Run them in this order so a setting is changed once; each request's steps, log lines and
 what to send are in its own section below.
 
@@ -40,17 +40,52 @@ what to send are in its own section below.
 13. **Test request 105 (capture both eyes).** At the red light in Vah Ruta and at Zora's Domain's lights: System >
     Advanced > Reprojection (Debug) > Capture Both Eyes (Debug), then shake the head for a second. The folder
     is fetched afterwards.
+14. **Test request 106 (frame time and pose test).** At bright lights at night (Vah Ruta's red light, Zora's
+    Domain): Reprojection (Debug) Frame Time Render and Landing, shaking the head; then Pose Test Yaw +10 for a
+    few seconds. Send the `Reprojection (Debug) state` lines.
 
-Built, untested on console. **Checks.** The patch check applies all 75 BetterVR patches from `07abe223` and
+Built, untested on console. **Checks.** The patch check applies all 76 BetterVR patches from `07abe223` and
 all 76 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa patches 0006, 0008 and 0009
 and 0001-0006 to `75238ae4` in a temporary index. `tools/tests/test-bettervr-relation.sh` (the relation tracker,
 compiled from the patch and run), `tools/tests/test-bettervr-late-frame.cpp` (compiled and
 run), `tools/tests/test-bettervr-shadow-match.cpp` (compiled and run), `tools/tests/test-bettervr-star-camera.sh` (the star
 camera's model, compiled and run), `tools/tests/test-bettervr-effect-diag.sh` (the effect windows and lines,
-compiled from the patch and run), `tools/tests/test-bettervr-eye-capture.sh` (the capture's PNG writer, sampling,
+compiled from the patch and run), `tools/tests/test-bettervr-frame-time.cpp` (compiled and run), `tools/tests/test-bettervr-eye-capture.sh` (the capture's PNG writer, sampling,
 angles and a whole burst, then `tools/eye-capture.py` over the folder), `tools/tests/test-prompt-diag.sh`,
 `tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
 `python3 -B tools/lang.py check` pass.
+
+## 2026-12-07: the headset frame carries the time its views were drawn for; Frame Time and Pose Test rows; built, untested on console
+
+**Change.** Each frame was submitted to Hmd2 with the pose its views were located with (`xrLocateViews`, for the time the
+renderer asked) but the display time of the Hmd2 frame it landed on (`third_party/hmd2/hmd2.cpp` `submit_flip`), while
+`third_party/hmd2/hmd2.h:191-196` asks for a pose and display time that belong together. With Frame Time **Render** (the new
+default) the layer carries the display time the views were located for; **Landing** is the earlier behaviour. Patch 0077 adds
+the two rows to System > Advanced > Reprojection (Debug); `hmd2::submit(pose, time_us)` is the new overload.
+`xrLocateViews` records each pose with its time and wall clock in the located ring; `xrEndFrame` takes the pair that matched
+the submitted left view (a kept pair or an unmatched frame takes the time of its own pose), stores it with `composeHead`, and the
+submit (also when the compose finishes on the frame pump, `asyncCompose`) hands both over. Late frames
+(0070) already locate the views for the frame they are submitted on, so Render and Landing agree there; the eye capture
+reads the same render pose as before. Reprojection Off submits Hmd2's own pose for its own frame, so Frame Time does not apply.
+
+**Pose Test.** Off (default) or **Yaw +10**: the pose handed to Hmd2 with the frame, not the one the views were
+rendered from, is turned 10 degrees in yaw. It is not saved and starts Off in every run (a `SessionBoolSetting`).
+
+**Log.** `[vr-xr] Reprojection (Debug) row changed: Reprojection On, Position On, Frame Time Render, Pose Test Off` at each
+change, and `[vr-xr] Reprojection (Debug) state: <rows>; latch to display ms min/avg/max: render a/b/c, landing a/b/c (N frames)`
+every 600 frames, a line of its own so the 512-character log buffer cuts nothing. The lateness is the display time minus
+the wall time the views were located at, for the time the frame would carry in Render and in Landing.
+
+**Test request 106 (frame time and pose test, 13.60 console; new in this build).** Install the `BotW-VR-v...zip` from the
+green "BetterVR build" run on this head.
+1. Vah Ruta's red light at night (or Zora's Domain with its lights): System > Advanced > Reprojection (Debug), Frame Time
+   Render. Shake the head left and right for 10 s and watch the lights and the whole picture; say whether they trail
+   the head. Then Frame Time Landing and shake the same way. Say which trails less, or that they look the same.
+2. Back on Render: Pose Test **Yaw +10**. Look at the scene for a few seconds, then set it Off. If the picture jumps
+   sideways when it goes on and back when it goes off, Hmd2 re-aims from the pose it is given; if nothing changes, it does not.
+   Warning: the picture is turned sideways while it is on, which is briefly uncomfortable; keep it on only a few seconds.
+3. Send the `Reprojection (Debug) row changed` and `Reprojection (Debug) state` lines from the log.
+Restore with Reset All Reprojection Values.
 
 ## 2026-12-07: the menu can capture both eyes as they are submitted; built, untested on console
 

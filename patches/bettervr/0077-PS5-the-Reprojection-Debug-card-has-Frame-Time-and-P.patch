@@ -1,0 +1,94 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Mon, 7 Dec 2026 22:39:40 +0100
+Subject: [PATCH] PS5: the Reprojection (Debug) card has Frame Time and Pose
+ Test rows; built, untested on console
+
+Frame Time (Render default, Landing) is a saved On/Off setting like the neighbouring rows; Pose Test (Yaw +10, Off) is a
+SessionBoolSetting: it is never read from or kept in the settings file and is Off in every run. Both call the runtime
+(BetterVR_PS5_SetFrameTimeRender, BetterVR_PS5_SetPoseTestYaw), and Reset All Reprojection Values resets both.
+---
+ src/rendering/imgui_menus.cpp |  6 ++++++
+ src/utils/mod_settings.cpp    |  2 ++
+ src/utils/mod_settings.h      | 24 ++++++++++++++++++++++++
+ 3 files changed, 32 insertions(+)
+
+diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
+index 1263bc8..bb8dbf0 100644
+--- a/src/rendering/imgui_menus.cpp
++++ b/src/rendering/imgui_menus.cpp
+@@ -1778,6 +1778,12 @@ void RND_Renderer::ImGuiOverlay::DrawSystemPage(bool* changed) {
+             DrawSetting(nullptr, "Position", "Off corrects head turns only, not head movement. Has no effect while Reprojection is Off.", [&]() {
+                 DrawDebugChoice("ReprojectionPosition", settings.reprojectionPosition, "On", "Off", changed);
+             });
++            DrawSetting(nullptr, "Frame Time", "Render sends each frame to the headset with the time its views were drawn for; Landing sends the time of the headset frame it appears on, as earlier builds did. Has no effect while Reprojection is Off.", [&]() {
++                DrawDebugChoice("ReprojectionFrameTimeRender", settings.reprojectionFrameTimeRender, "Render", "Landing", changed);
++            });
++            DrawSetting(nullptr, "Pose Test", "Yaw +10 turns the head pose sent to the headset with each frame by 10 degrees, not the one the picture is drawn from. If the headset re-aims from it the picture jumps sideways, briefly uncomfortable; if not, nothing changes. Off in every run.", [&]() {
++                DrawDebugChoice("ReprojectionPoseTestYaw", settings.reprojectionPoseTestYaw, "Yaw +10", "Off", changed);
++            });
+             DrawSetting(nullptr, "Capture", "Saves about 1 second (60 frames) of the left and right pictures as they are sent to the headset, with each frame's head pose, to the captures folder. Does nothing while a capture is running.", [&]() {
+                 if (WideButton("Capture Both Eyes (Debug)")) {
+                     BetterVR_PS5_CaptureBothEyes();
+diff --git a/src/utils/mod_settings.cpp b/src/utils/mod_settings.cpp
+index 3b8564f..e80d731 100644
+--- a/src/utils/mod_settings.cpp
++++ b/src/utils/mod_settings.cpp
+@@ -44,6 +44,8 @@ void ModSettings::ResetBackdropDebug() {
+ void ModSettings::ResetReprojectionDebug() {
+     reprojectionOn.Reset();
+     reprojectionPosition.Reset();
++    reprojectionFrameTimeRender.Reset();
++    reprojectionPoseTestYaw.Reset();
+ }
+ #endif
+ 
+diff --git a/src/utils/mod_settings.h b/src/utils/mod_settings.h
+index 5ef0982..694a623 100644
+--- a/src/utils/mod_settings.h
++++ b/src/utils/mod_settings.h
+@@ -11,6 +11,8 @@ class ModSettingBase;
+ // port/bettervr/xr/runtime.cpp: the Reprojection (Debug) rows' values, stored where the frame is submitted
+ extern "C" void BetterVR_PS5_SetReprojection(bool on);
+ extern "C" void BetterVR_PS5_SetReprojectionPosition(bool on);
++extern "C" void BetterVR_PS5_SetFrameTimeRender(bool render);
++extern "C" void BetterVR_PS5_SetPoseTestYaw(bool on);
+ #endif
+ 
+ inline std::vector<ModSettingBase*>& SettingRegistry() {
+@@ -331,6 +333,22 @@ public:
+     }
+ };
+ 
++#if defined(__PROSPERO__)
++// A switch that is never kept: it starts at its default in every run (the file always says the default, and a value read
++// from a file is ignored), for a debug row that must not outlive the session.
++class SessionBoolSetting : public BoolSetting {
++public:
++    using BoolSetting::operator=;
++    using BoolSetting::BoolSetting;
++
++    [[nodiscard]] std::string Serialize() const override {
++        return defaultValue ? "true" : "false";
++    }
++
++    void Deserialize(std::string_view) override {}
++};
++#endif
++
+ template <typename T>
+ struct EnumEntry {
+     T value;
+@@ -731,6 +749,12 @@ struct ModSettings {
+     BoolSetting reprojectionOn{ "ReprojectionOn", true, &BetterVR_PS5_SetReprojection };
+     // on: the whole render pose; off: its rotation only, with the shown pose's position
+     BoolSetting reprojectionPosition{ "ReprojectionPosition", true, &BetterVR_PS5_SetReprojectionPosition };
++    // on: each frame is submitted with the display time its views were located with, as the headset's compositor asks
++    // for; off: with the display time of the headset frame it lands on, as earlier builds did
++    BoolSetting reprojectionFrameTimeRender{ "ReprojectionFrameTimeRender", true, &BetterVR_PS5_SetFrameTimeRender };
++    // on: the pose handed to the headset with each frame (not the one the views were rendered from) is turned 10
++    // degrees in yaw, to see whether the headset re-aims from it; never saved, off in every run
++    SessionBoolSetting reprojectionPoseTestYaw{ "ReprojectionPoseTestYaw", false, &BetterVR_PS5_SetPoseTestYaw };
+ #endif
+ 
+     // Vibration (the Vibration page, rendering/imgui_menus.cpp): one on/off, strength and set of devices per

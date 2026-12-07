@@ -1941,10 +1941,14 @@ bool submit() {
 }
 
 bool submit(const Pose &render_pose) {
+    return submit(render_pose, 0);
+}
+
+bool submit(const Pose &render_pose, uint64_t render_time_us) {
     if (!s.frame_open)
         return false;
     s.frame_open = false;
-    const bool ok = submit_flip(static_cast<uint32_t>(s.buf), s.frame, s.display_time, render_pose);
+    const bool ok = submit_flip(static_cast<uint32_t>(s.buf), s.frame, render_time_us != 0 ? render_time_us : s.display_time, render_pose);
     drop_pending(s.frame);
     s.have_last = true;
     s.last_buf = static_cast<uint32_t>(s.buf);
