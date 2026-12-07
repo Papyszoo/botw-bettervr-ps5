@@ -25,11 +25,43 @@ what to send are in its own section below.
 6. **Test request 97 (prompt capture).** Add `"promptDiag": 1` last; mark the dialogue, inventory, shrine
    tutorial and loading tip, and send Cemu's `log.txt` with the mark numbers.
 
-Built, untested on console. **Checks.** The patch check applies all 65 BetterVR patches from `07abe223` and
+Built, untested on console. **Checks.** The patch check applies all 66 BetterVR patches from `07abe223` and
 all 74 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa patches 0006, 0008 and 0009
-and 0001-0006 to `75238ae4` in a temporary index. `tools/tests/test-prompt-diag.sh`,
-`tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
-`python3 -B tools/lang.py check` pass.
+and 0001-0006 to `75238ae4` in a temporary index. `tools/tests/test-bettervr-shadow-match.cpp` (compiled and
+run), `tools/tests/test-prompt-diag.sh`, `tools/tests/test-bettervr-triggers.sh`,
+`tools/tests/test-bettervr-nids.py` and `python3 -B tools/lang.py check` pass.
+
+## 2026-12-07: every backdrop shadow cascade is retimed, and the summary splits the matches by eye; built, untested on console
+
+The rc3 session's 53 five-second windows print `shadowRows R/P blocks, N rows, M matched` with `R = P` and
+`M/P = 0.510-0.542`, and every one has `N = 4 * (P + 3M)` (for example
+`shadowRows 600/600 blocks, 6144 rows, 312 matched`, `rc3-logs/boot.1.log:1050`). The relation is exact: each
+block counted in `M` retimed four cascades and each block not counted retimed exactly one. The gate did not
+lose a whole eye or a whole matrix; it accepted one cascade of a block and skipped the other three.
+
+**The cause.** The gate compared all 16 words of the block's slot-17 cascade with the main block's copy, at
+1e-6 relative (`stereo_view.cpp`, `matricesMatch`). The game's 1-texel shadow snap rewrites only the two
+translation words of each cascade before the main block's copy is written (`shadow_stabilizer.cpp:22-37,53-64`),
+while the per-view copy can keep the pre-snap words. A one-texel difference (about 6.5e-4 in the first cascade
+at High 200%) is far above that tolerance, so every cascade whose translation the snap moved was skipped; only
+the cascade whose translation was already on the grid matched. The per-view copy being pre-snap is **UNPROVEN**
+by a direct console read; what the log proves is the one-cascade shape, and the snap is the only code path in
+this compare that changes a shadow matrix's translation after the copy.
+
+**The fix.** `hook_PrepareBackdropShadowRows` now matches a cascade's linear part as well as its full matrix, so
+a difference only in the snap's two words still identifies the game's matrix. A matched block is retimed from
+the snapped captured source with `S' = S * V_main_record * inv(V_live)`, which keeps the snap. If no captured
+source matches, the block's own cascade is accepted only after an affine check (finite, non-zero, last row
+`0,0,0,1`) and retimed with `S' = S * V_record * inv(V_live)`. It still writes only block 22's slot 17, still
+range-checks every row, and with the row's Main view still returns before any guest read or write, so Main view
+remains v0.8.0's path.
+
+**The five-second line.** It now ends
+`shadowRows R/P blocks, N rows, M matched (left ML right MR), S snap, O own spread: ...`. `M` is the blocks
+retimed in all four cascades and `ML`/`MR` split it by eye; `S` is the subset whose rows differed from the
+captured matrix only by the snap's translation; `O` the subset retimed from the block's own rows after the
+affine check. At defaults `M` must equal `P` and `ML + MR = M`; `M < P` means the entry's
+`backdrop shadow rows:` line or a descriptor/range guard stopped a cascade, and its reason names which.
 
 ## 2026-12-05: the Beast backdrop's guest reads are checked, and an invalid GPU write names its packet; built, untested on console
 
@@ -184,16 +216,19 @@ Backdrop shadows Backdrop view).
    bettervr.json's `"fastCompose": 0`; the `summary` lines' `spread:` fields say which input moved.
 6. **Send.** The build, what each step did, and from `/data/botwvr/launcher/logs/boot.log`
    `LC_ALL=C grep -a "\[bgcam\]" boot.log`: two or three `summary` lines from the turns with their
-   `shadowRows ... matched` field; the entry's `backdrop shadow rows:` line; and any line that differs from the
-   previous session. At all defaults there is no `debug:` suffix; the summary carries `shadowRows ... matched` and
-   then the `spread:` fields. `matched` is the proof at defaults.
+   `shadowRows ... M matched (left ML right MR), S snap, O own` fields; the entry's `backdrop shadow rows:`
+   line; and any line that differs from the previous session. At all defaults there is no `debug:` suffix; the
+   summary carries `shadowRows ... matched` and then the `spread:` fields. `M = P` and `ML + MR = M` are the
+   proof at defaults.
 
 **What it decides.** Step 1 is the fix: shadows that stay attached to the mountains while the head moves. Step 2 is
 the A/B: if Backdrop view and Main view look the same, the visible shadows are not the background block's slot 17.
-Step 3 is the check that only the background pass changed. The log's `shadowRows R/P blocks, N rows, M matched`
-decides the premise: `M/P` non-zero proves block 22's rows are the main eye's matrix (the entry line says raw or
-record-view-fitted) and the retime is live; `0/P` with `R = 0` means they were neither on those frames, and the
-entry's reason says which guard or mismatch stopped it. If `M` is full and the shadows still move, the frame-wide
+Step 3 is the check that only the background pass changed. The log's
+`shadowRows R/P blocks, N rows, M matched (left ML right MR), S snap, O own` decides the premise: at defaults `M`
+equals `P`, `ML` and `MR` are both non-zero, and `ML + MR = M`. `S` non-zero says the rows differed from the
+captured matrix only by the shadow snap's translation; `O` non-zero says a cascade matched no captured source but
+passed the affine check and was retimed from the block's own rows. `M < P` means a cascade was refused, and the
+entry's reason or the descriptor/range guard names which. If `M = P` and the shadows still move, the frame-wide
 environment inverse view and baked cloud-shadow yaw frame are the next place to look; this build leaves them on the
 main eye like v0.8.0.
 

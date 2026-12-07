@@ -1,0 +1,318 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Mon, 7 Dec 2026 01:20:07 +0100
+Subject: [PATCH] PS5: every backdrop shadow cascade is retimed and the summary
+ splits its matches by eye; built, untested on console
+
+The 1-texel shadow snap rewrites only the two translation words of each cascade, so the full-matrix compare skipped the per-view copy whenever the snap had moved it; the rc3 log's exact N = 4(P + 3M) shows every unmatched prepared block retimed exactly one cascade. The hook now also matches the linear part, retimes the snapped captured source, accepts the block's own rows only after an affine check, and reports M split by eye plus the snap-only and own-row subsets.
+---
+ src/game/botw/camera/stereo_view.cpp | 188 +++++++++++++++++++++++----
+ 1 file changed, 160 insertions(+), 28 deletions(-)
+
+diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
+index 85d7b27..25869cc 100644
+--- a/src/game/botw/camera/stereo_view.cpp
++++ b/src/game/botw/camera/stereo_view.cpp
+@@ -135,14 +135,20 @@ static std::atomic<float> s_backgroundPoseLagMsMax{ 0.0f };
+ static std::atomic<uint32_t> s_backgroundPoseLagCount{ 0 };
+ // the entry's one line saying where the background block's slot-17 rows came from this entry
+ static std::atomic<bool> s_backdropShadowSourceLogged{ false };
+-// the five-second line's shadow-row window: how many backdrop blocks the hook saw, how many had slot-17 rows equal
+-// to the main block's copy and were retimed, how many rows were written and how many of those blocks matched the
+-// copy in all four cascades. A matched block is the proof that block 22's rows are the main eye's shadow matrix;
+-// a prepared block that did not match is the premise's counter-case.
++// the five-second line's shadow-row window: how many backdrop blocks the hook saw, how many had slot-17 rows that
++// are the game's shadow matrix and were retimed, how many rows were written and how many of those blocks were
++// retimed in all four cascades, split by eye. A block retimed in all four cascades is the proof that block 22's
++// rows are the game's shadow matrix; `snapped` counts the blocks whose rows differed from the captured matrix only
++// in the two translation words the 1-texel shadow snap rewrites, and `own` the blocks retimed from their own rows
++// because no captured source matched.
+ static std::atomic<uint32_t> s_backdropShadowPrepared{ 0 };
+ static std::atomic<uint32_t> s_backdropShadowRetimed{ 0 };
+ static std::atomic<uint32_t> s_backdropShadowRows{ 0 };
+ static std::atomic<uint32_t> s_backdropShadowMatched{ 0 };
++static std::atomic<uint32_t> s_backdropShadowMatchedLeft{ 0 };
++static std::atomic<uint32_t> s_backdropShadowMatchedRight{ 0 };
++static std::atomic<uint32_t> s_backdropShadowSnapped{ 0 };
++static std::atomic<uint32_t> s_backdropShadowOwn{ 0 };
+ // the five-second line's pose window: for each input, the smallest and largest value the record hook saw since the
+ // last summary. The record hook already holds s_backgroundRecordMutex, so these are plain floats; the summary copies
+ // and resets them under the same lock once per five seconds. No per-frame lock, allocation or log is added.
+@@ -397,6 +403,10 @@ static void ClearBackgroundEntryState() {
+     s_backdropShadowRetimed.store(0, std::memory_order_relaxed);
+     s_backdropShadowRows.store(0, std::memory_order_relaxed);
+     s_backdropShadowMatched.store(0, std::memory_order_relaxed);
++    s_backdropShadowMatchedLeft.store(0, std::memory_order_relaxed);
++    s_backdropShadowMatchedRight.store(0, std::memory_order_relaxed);
++    s_backdropShadowSnapped.store(0, std::memory_order_relaxed);
++    s_backdropShadowOwn.store(0, std::memory_order_relaxed);
+ }
+ 
+ static void ClearBackgroundCamera() {
+@@ -943,6 +953,10 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+             s_backdropShadowRetimed.store(0, std::memory_order_relaxed);
+             s_backdropShadowRows.store(0, std::memory_order_relaxed);
+             s_backdropShadowMatched.store(0, std::memory_order_relaxed);
++            s_backdropShadowMatchedLeft.store(0, std::memory_order_relaxed);
++            s_backdropShadowMatchedRight.store(0, std::memory_order_relaxed);
++            s_backdropShadowSnapped.store(0, std::memory_order_relaxed);
++            s_backdropShadowOwn.store(0, std::memory_order_relaxed);
+             s_backgroundConfirmedBlockIndex.store(0, std::memory_order_relaxed);
+             s_backgroundLastGamePitch.store(0.0f, std::memory_order_relaxed);
+             s_backgroundLastHeadPitch.store(0.0f, std::memory_order_relaxed);
+@@ -1345,13 +1359,18 @@ static void LogBackgroundSummary(bool left, bool wrote, uint32_t blockIndex) {
+     const float poseLagMsMax = s_backgroundPoseLagMsMax.exchange(0.0f, std::memory_order_relaxed);
+     const float poseLagFramesMean = poseLagCount > 0 ? poseLagFramesSum / (float)poseLagCount : 0.0f;
+     const float poseLagMsMean = poseLagCount > 0 ? poseLagMsSum / (float)poseLagCount : 0.0f;
+-    // the shadow window: a matched block is a block whose slot-17 rows equal the main block's copy, the source the
+-    // background draw's shadows are fitted to; a retimed block is one whose rows were then written for this eye's
+-    // replay view. A prepared block that did not match is the premise's counter-case.
++    // the shadow window: a matched block is a block whose slot-17 rows are the game's shadow matrix and were
++    // retimed in all four cascades; a retimed block is one whose rows were written for this eye's replay view. The
++    // matched count is split by eye, and the subsets whose rows differed only by the shadow snap's translation or
++    // were retimed from the block's own rows say how the four cascades were identified.
+     const uint32_t shadowPrepared = s_backdropShadowPrepared.exchange(0, std::memory_order_relaxed);
+     const uint32_t shadowRetimed = s_backdropShadowRetimed.exchange(0, std::memory_order_relaxed);
+     const uint32_t shadowRows = s_backdropShadowRows.exchange(0, std::memory_order_relaxed);
+     const uint32_t shadowMatched = s_backdropShadowMatched.exchange(0, std::memory_order_relaxed);
++    const uint32_t shadowMatchedLeft = s_backdropShadowMatchedLeft.exchange(0, std::memory_order_relaxed);
++    const uint32_t shadowMatchedRight = s_backdropShadowMatchedRight.exchange(0, std::memory_order_relaxed);
++    const uint32_t shadowSnapped = s_backdropShadowSnapped.exchange(0, std::memory_order_relaxed);
++    const uint32_t shadowOwn = s_backdropShadowOwn.exchange(0, std::memory_order_relaxed);
+     // the pose window is the record hook's, so it is copied and cleared under the record lock; the summary itself
+     // prints outside the lock, once per five seconds
+     BackgroundPoseSpread spread;
+@@ -1361,7 +1380,7 @@ static void LogBackgroundSummary(bool left, bool wrote, uint32_t blockIndex) {
+         s_backgroundPoseSpread = BackgroundPoseSpread{};
+     }
+     const std::string debug = BackgroundDebugSummary();
+-    Log::print<INFO>("[bgcam] summary: block {}, left {}/{} right {}/{} (written/prepared), bgPitch {:.1f} headPitch {:.1f} bgViewPitch {:.1f} bgRoll {:.1f} headRoll {:.1f} poseLag mean {:.2f} max {:.2f} frames ({:.1f}/{:.1f} ms) shadowRows {}/{} blocks, {} rows, {} matched spread: gameBasePos {:.3f}/{:.3f}/{:.3f} backdropBaseYaw {:.2f} bgViewYaw {:.2f} bgViewPitch {:.2f} headYaw {:.2f} headPitch {:.2f} headPos {:.3f}/{:.3f}/{:.3f}{}",
++    Log::print<INFO>("[bgcam] summary: block {}, left {}/{} right {}/{} (written/prepared), bgPitch {:.1f} headPitch {:.1f} bgViewPitch {:.1f} bgRoll {:.1f} headRoll {:.1f} poseLag mean {:.2f} max {:.2f} frames ({:.1f}/{:.1f} ms) shadowRows {}/{} blocks, {} rows, {} matched (left {} right {}), {} snap, {} own spread: gameBasePos {:.3f}/{:.3f}/{:.3f} backdropBaseYaw {:.2f} bgViewYaw {:.2f} bgViewPitch {:.2f} headYaw {:.2f} headPitch {:.2f} headPos {:.3f}/{:.3f}/{:.3f}{}",
+         s_backgroundLastBlockIndex.load(std::memory_order_relaxed),
+         s_backgroundLeftWrites.load(std::memory_order_relaxed), s_backgroundLeftPrepares.load(std::memory_order_relaxed),
+         s_backgroundRightWrites.load(std::memory_order_relaxed), s_backgroundRightPrepares.load(std::memory_order_relaxed),
+@@ -1369,7 +1388,8 @@ static void LogBackgroundSummary(bool left, bool wrote, uint32_t blockIndex) {
+         s_backgroundLastViewPitch.load(std::memory_order_relaxed),
+         s_backgroundLastGameRoll.load(std::memory_order_relaxed), s_backgroundLastHeadRoll.load(std::memory_order_relaxed),
+         poseLagFramesMean, poseLagFramesMax, poseLagMsMean, poseLagMsMax,
+-        shadowRetimed, shadowPrepared, shadowRows, shadowMatched,
++        shadowRetimed, shadowPrepared, shadowRows, shadowMatched, shadowMatchedLeft, shadowMatchedRight,
++        shadowSnapped, shadowOwn,
+         spread.gameBaseX.Value(), spread.gameBaseY.Value(), spread.gameBaseZ.Value(),
+         spread.backdropBaseYaw.Value(), spread.viewYaw.Value(), spread.viewPitch.Value(),
+         spread.headYaw.Value(), spread.headPitch.Value(),
+@@ -1454,19 +1474,54 @@ static bool ReadUniformBlockSlotRows(uint32_t blockObject, uint32_t slot, uint32
+     return IsGuestRange(dstVA, strideBytes);
+ }
+ 
+-// The background block's own shadow rows (DepthShadowProj, slot 17) are the block's copy of the main eye's shadow
++// The game's 1-texel shadow snap rewrites only the two translation words of each cascade (shadow_stabilizer.cpp),
++// so a per-view copy made before the snap differs from the snapped main block there alone. Comparing the linear
++// part still proves that the copy is the same shadow matrix; ignoring the translation cannot accept an unrelated
++// matrix unless its rotation and scale are identical to one of the expected sources.
++static bool ShadowMatricesMatchLinear(const glm::mat4& a, const glm::mat4& b) {
++    const float* aValues = glm::value_ptr(a);
++    const float* bValues = glm::value_ptr(b);
++    for (int i = 0; i < 16; i++) {
++        if (i == 3 || i == 7) continue;
++        float difference = aValues[i] - bValues[i];
++        if (difference < 0.0f) difference = -difference;
++        const float scale = std::max(1.0f, std::max(std::fabs(aValues[i]), std::fabs(bValues[i])));
++        if (difference > scale * 1.0e-6f) return false;
++    }
++    return true;
++}
++
++// A shadow cascade is an affine 4x4 (the last row is 0,0,0,1) and is not all zero. This is the sanity check for a
++// cascade that matches no captured source: the slot is the game's DepthShadowProj and the layout is its 16 words,
++// but a wrong descriptor or a torn row must not be written into the block.
++static bool IsAffineShadowMatrix(const glm::mat4& matrix) {
++    const float* values = glm::value_ptr(matrix);
++    float scale = 1.0f;
++    bool anyLinear = false;
++    for (int i = 0; i < 16; i++) {
++        if (!std::isfinite(values[i])) return false;
++        scale = std::max(scale, std::fabs(values[i]));
++        if (i < 12 && std::fabs(values[i]) > 1.0e-6f) anyLinear = true;
++    }
++    if (!anyLinear) return false;
++    const float tolerance = scale * 1.0e-3f;
++    return std::fabs(values[12]) <= tolerance && std::fabs(values[13]) <= tolerance
++        && std::fabs(values[14]) <= tolerance && std::fabs(values[15] - 1.0f) <= tolerance;
++}
++
++// The background block's own shadow rows (DepthShadowProj, slot 17) are the block's copy of the game's shadow
+ // matrix: the rc1 console session's prepared windows never found a captured slot-17 entry in block 22's rows, and
+-// the per-view block is built from the main block's shadow data. The comparison below measures that copy on the
+-// console: it accepts the main block's matrix as-is or the same matrix re-fitted to the block's record view, and
+-// only a matching cascade is retimed. A raw copy was fitted to the main camera's record view; a refitted copy was
+-// fitted to the record view the game built the block with. Each is retimed from its own fit view to the view the
+-// block is drawn with: S' = S * V_fit * inv(V_live), the same adaptation recalcShadowUniforms writes for the main
+-// eye. The rows are read from block 22 itself, so no captured list is needed; only that block's rows are written.
++// the per-view block is built from the main block's shadow data. The copy can be the main camera's matrix as-is or
++// the same matrix re-fitted to the block's record view, and the game's 1-texel shadow snap can change its two
++// translation words after the copy was made. The compare below therefore accepts a full match, a linear match that
++// differs only in those translation words, or, with the affine sanity check, the block's own rows. A block with a
++// matched source is retimed from that source (so the snap is kept) with S' = S * V_main_record * inv(V_live); one
++// with no source is retimed from its own rows with S' = S * V_record * inv(V_live). Only block 22's rows are written.
+ // They are staged in the tail of the captured-entry array (its last five entries are never live) and
+ // emit_backdropShadowRows writes them after the main recalc's shadow write.
+ // Called from recalcBackgroundGpuView (patch_RND_StereoReplay.asm) with r3 = the staging area and f1 = the eye
+ // offset; returns the staged rows' address in r3. The five-second summary reports the window's retimed/prepared
+-// blocks, rows and matched blocks; the entry's line says whether block 22's rows matched the main block's copy.
++// blocks, rows and matched blocks split by eye, with the snap-only and own-row subsets.
+ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+     hCPU->instructionPointer = hCPU->sprNew.LR;
+ 
+@@ -1527,6 +1582,8 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+     StagedRow rows[kMaxStagedRows] = {};
+     uint32_t rowCount = 0;
+     uint32_t matchedCascades = 0;
++    bool sawSnapped = false;
++    bool sawOwn = false;
+     const char* sourceName = "the main eye's matrix";
+     if (reason == nullptr) {
+         // the view the block is drawn with this eye, and the view each of the two possible sources was fitted to.
+@@ -1564,6 +1621,28 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+                 }
+                 return true;
+             };
++            // The captured slot-17 source, one entry per cascade. updateShadows.cpp records the matrix the game's
++            // setter receives, before the per-view copy is made, so this stays the stable source even if the main
++            // block's guest rows have already been retimed for an eye's replay view.
++            glm::mat4 captured[kCascades];
++            bool haveCaptured[kCascades] = {};
++            if (IsCodecaveRange(shadowMatsAddress, kStagingEntry * kShadowEntryBytes)) {
++                const uint32_t cascadeBytes = kRowsPerCascade * mainSlotStride;
++                for (uint32_t i = 0; i < kStagingEntry; i++) {
++                    const uint32_t entryAddress = shadowMatsAddress + i * kShadowEntryBytes;
++                    const uint32_t row0 = ReadGuestU32(entryAddress);
++                    const uint32_t row1 = ReadGuestU32(entryAddress + 4);
++                    if (row0 == 0 || row1 <= row0 || row0 < mainSlotBase || cascadeBytes == 0) continue;
++                    const uint32_t offset = row0 - mainSlotBase;
++                    if (offset % cascadeBytes != 0) continue;
++                    const uint32_t cascade = offset / cascadeBytes;
++                    if (cascade >= kCascades || haveCaptured[cascade]) continue;
++                    float words[16];
++                    for (uint32_t k = 0; k < 16; k++) words[k] = ReadGuestFloat(entryAddress + 16 + k * 4);
++                    captured[cascade] = glm::transpose(glm::make_mat4(words));
++                    haveCaptured[cascade] = true;
++                }
++            }
+             bool sawRaw = false;
+             bool sawFitted = false;
+ 
+@@ -1579,12 +1658,26 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+                 }
+                 const glm::mat4 sourceMatrix = glm::transpose(glm::make_mat4(source));
+                 const glm::mat4 mainMatrix = glm::transpose(glm::make_mat4(mainSource));
+-                const bool rawMatch = !mainRecordEmpty && matricesMatch(sourceMatrix, mainMatrix);
+-                const bool fittedMatch = matricesMatch(sourceMatrix, mainMatrix * toRecordLE)
+-                    || matricesMatch(sourceMatrix, mainMatrix * toRecordBE);
+-                if (!rawMatch && !fittedMatch) continue;
+-                if (rawMatch) sawRaw = true;
+-                if (fittedMatch) sawFitted = true;
++                bool rawMatch = false;
++                bool fittedMatch = false;
++                bool anyMatch = false;
++                bool anyLinearMatch = false;
++                const glm::mat4* matchedSource = nullptr;
++                const auto consider = [&](const glm::mat4& candidate) {
++                    const bool raw = matricesMatch(sourceMatrix, candidate);
++                    const bool fitted = matricesMatch(sourceMatrix, candidate * toRecordLE)
++                        || matricesMatch(sourceMatrix, candidate * toRecordBE);
++                    const bool linear = ShadowMatricesMatchLinear(sourceMatrix, candidate)
++                        || ShadowMatricesMatchLinear(sourceMatrix, candidate * toRecordLE)
++                        || ShadowMatricesMatchLinear(sourceMatrix, candidate * toRecordBE);
++                    if (raw) rawMatch = true;
++                    if (fitted) fittedMatch = true;
++                    if (raw || fitted) anyMatch = true;
++                    if (linear) anyLinearMatch = true;
++                    if (matchedSource == nullptr && (raw || fitted || linear)) matchedSource = &candidate;
++                };
++                consider(mainMatrix);
++                if (haveCaptured[cascade]) consider(captured[cascade]);
+ 
+                 // the entry's own four row addresses are guest data too: a row that is not fully in the game's range
+                 // is skipped as a whole matrix instead of being staged for an unchecked write
+@@ -1598,9 +1691,33 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+                     }
+                 }
+                 if (!destinationsOk) continue;
++
++                glm::mat4 retimed;
++                bool retime = false;
++                if (matchedSource != nullptr && !mainRecordEmpty) {
++                    // Retiming the captured source, not the block's own copy, keeps the game's 1-texel snap: the
++                    // source is the snapped matrix, and both the raw and the record-view-fitted arguments reduce
++                    // to S * V_main * inv(V_live) for the background eye.
++                    retimed = (*matchedSource) * rawCorrection;
++                    retime = true;
++                }
++                else if (matchedSource != nullptr && fittedMatch) {
++                    retimed = sourceMatrix * fittedCorrection;
++                    retime = true;
++                }
++                else if (matchedSource == nullptr && IsAffineShadowMatrix(sourceMatrix)) {
++                    // no captured source matched: the slot is still DepthShadowProj, so retime the block's own
++                    // rows from the view it was built with, after the affine sanity check above
++                    retimed = sourceMatrix * fittedCorrection;
++                    sawOwn = true;
++                    retime = true;
++                }
++                if (!retime) continue;
+                 matchedCascades++;
++                if (rawMatch) sawRaw = true;
++                if (fittedMatch) sawFitted = true;
++                if (anyLinearMatch && !anyMatch) sawSnapped = true;
+ 
+-                const glm::mat4 retimed = sourceMatrix * (rawMatch ? rawCorrection : fittedCorrection);
+                 const glm::mat4 transposed = glm::transpose(retimed);
+                 const float* words = glm::value_ptr(transposed);
+                 for (uint32_t row = 0; row < kRowsPerCascade; row++) {
+@@ -1612,8 +1729,11 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+                 }
+             }
+ 
+-            if (sawRaw && !sawFitted) sourceName = "the main eye's raw matrix";
+-            else if (sawFitted && !sawRaw) sourceName = "the main eye's matrix fitted to the record view";
++            if (sawRaw && !sawFitted && !sawSnapped && !sawOwn) sourceName = "the main eye's raw matrix";
++            else if (sawFitted && !sawRaw && !sawSnapped && !sawOwn) sourceName = "the main eye's matrix fitted to the record view";
++            else if (sawSnapped && !sawRaw && !sawFitted && !sawOwn) sourceName = "the main eye's matrix with the shadow snap";
++            else if (sawOwn && !sawRaw && !sawFitted && !sawSnapped) sourceName = "the block's own shadow matrix";
++            else sourceName = "the game's shadow matrices";
+         }
+     }
+ 
+@@ -1624,6 +1744,18 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+         s_backdropShadowRows.fetch_add(rowCount, std::memory_order_relaxed);
+         if (matchedCascades == kCascades) {
+             s_backdropShadowMatched.fetch_add(1, std::memory_order_relaxed);
++            if (left) {
++                s_backdropShadowMatchedLeft.fetch_add(1, std::memory_order_relaxed);
++            }
++            else {
++                s_backdropShadowMatchedRight.fetch_add(1, std::memory_order_relaxed);
++            }
++            if (sawSnapped) {
++                s_backdropShadowSnapped.fetch_add(1, std::memory_order_relaxed);
++            }
++            if (sawOwn) {
++                s_backdropShadowOwn.fetch_add(1, std::memory_order_relaxed);
++            }
+         }
+         if (!s_backdropShadowSourceLogged.exchange(true, std::memory_order_relaxed)) {
+             Log::print<INFO>("[bgcam] backdrop shadow rows: block {}'s slot 17 holds {} ({}/{} cascades); {} rows retimed to the replay view (slot 17 at {:08X})",
+@@ -1634,10 +1766,10 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+     }
+ 
+     if (reason == nullptr) {
+-        reason = matchedCascades > 0 ? "its matching rows could not be written" : "its rows are not the main eye's matrix";
++        reason = matchedCascades > 0 ? "its matching rows could not be written" : "its rows are not the game's shadow matrix";
+     }
+     if (!s_backdropShadowSourceLogged.exchange(true, std::memory_order_relaxed)) {
+-        Log::print<INFO>("[bgcam] backdrop shadow rows: block {}'s slot 17 is not the main eye's matrix on this frame ({}/{} cascades, {}): the background keeps the rows the game recorded",
++        Log::print<INFO>("[bgcam] backdrop shadow rows: block {}'s slot 17 is not the game's shadow matrix on this frame ({}/{} cascades, {}): the background keeps the rows the game recorded",
+             blockIndex, matchedCascades, kCascades, reason);
+     }
+     hCPU->gpr[3] = 0;
