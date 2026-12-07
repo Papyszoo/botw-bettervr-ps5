@@ -49,24 +49,25 @@ the frame rendered, and `EndFrame` returned before `xrEndFrame`
 (`.deps/BotW-BetterVR/src/rendering/renderer.cpp:325-327`).
 
 With `/data/botwvr/launcher/bettervr.json`'s `"lateFrames"` on (the default; no key or `1` is on), a frame
-the pump misses is drawn for the last pumped state's display time plus one period
-(`.deps/BotW-BetterVR/src/rendering/renderer.cpp:183-249`); when an Hmd2 frame is already open its exact
-display time is used instead. The runtime returns the open frame's display time
-(`port/bettervr/xr/runtime.cpp:4274-4283`), and `EndFrame` submits with that time
-(`renderer.cpp:351-374,556`), so the picture carries the display time of the frame it is actually shown on. Views
-are located for the same time when the frame is open at the view latch (`renderer.cpp:596-606`); if it opens
-later, the advanced estimate is the best time there is and Hmd2 reprojects the difference
-(`third_party/hmd2/hmd2.h:193-196`). A pumped state at or behind the open frame, or behind the last submitted
-frame when none is open, is a frame that already has its picture and is dropped
-(`renderer.cpp:192-215,359-367,561-563`), so no headset frame's time is used by two game frames and a state for
-the next frame stays in the slot. A pump more than two periods behind still skips the frame when no Hmd2 frame
-is open (`renderer.cpp:228-238`). No wait, fence or other block is added to the game or audio thread, and the
-audio path is untouched. `"lateFrames": 0` takes every pumped state and skips a missed frame exactly as before.
-The startup log says which way it is: `frames the frame pump misses: ... (bettervr.json's lateFrames)`
-(`port/bettervr/xr/runtime.cpp:2566`).
+the pump misses is drawn anyway and submitted on the headset frame that is open when it ends. The runtime keeps
+two lock-free display times, set under its lock (`port/bettervr/xr/runtime.cpp`, `openSlotNs` and
+`shownSlotNs`): the Hmd2 frame that is open and has no picture yet, and the Hmd2 frame the last picture went to
+(Hmd2 can skip a slot between two begins, so the renderer cannot work that out). A frame the pump missed is drawn
+for the open frame's time, or one period after the shown frame when none is open yet
+(`.deps/BotW-BetterVR/src/rendering/renderer.cpp:227,242-243`). A pumped state at or behind the shown frame is
+that frame's own duplicate and is dropped; a later one is taken or stays in the slot (`renderer.cpp:210`), so no
+headset frame is used by two game frames. The view latch locates the views for the open frame's time when a
+frame is open (`renderer.cpp:569`), and `xrEndFrame` is given that same time, so views and `displayTime` are one
+value. When the pump has not finished beginning the frame at the latch, the frame's own time stands and Hmd2
+reprojects the difference (`third_party/hmd2/hmd2.h:193-196`), as it does for every frame; a skipped slot
+decided after the latch is the one case the picture is shown a slot after its time, and it is the same with
+`"lateFrames": 0`. Nothing is read under the runtime's lock, so no thread waits, and no wait, fence or other
+block is added to the game or audio thread; the audio path is untouched. A late frame is drawn only while
+pictures are still going out: with none in the last two periods the frame is skipped as before
+(`renderer.cpp:227`). `"lateFrames": 0` takes every pumped state and skips a missed frame exactly as before.
+The startup log says which way it is: `frames the frame pump misses: ... (bettervr.json's lateFrames)`.
 
-The 600-frame `[vr-xr]` line gains `late frames N` right after `skipped N`
-(`port/bettervr/xr/runtime.cpp:3076`); `skipped` counts the frames the app did not submit (with
+The 600-frame `[vr-xr]` line gains `late frames N` right after `skipped N`; `skipped` counts the frames the app did not submit (with
 `"lateFrames": 0`) as well as an `xrWaitFrame` that found no Hmd2 frame. No per-frame log is added.
 
 **Test request 101 (late frames, 13.60 console; new in this build).** Install the `BotW-VR-v...zip` from the

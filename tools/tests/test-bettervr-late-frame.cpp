@@ -1,11 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Host model of a late game frame's display time (BetterVR's renderer.cpp and the runtime's open Hmd2
-// frame). A game frame that starts while the frame pump's xrWaitFrame is outstanding draws for the last
-// state's time plus one period; the runtime can begin that Hmd2 frame during the drawing, and the frame
-// that is open when the game frame ends is the one its picture is shown on. The model covers the five
-// sequences from the LF1G brief: on time, late within a period, late across one slot boundary, two late
-// frames in a row and an Hmd2 display slot skipped at the late frame. It runs the pre-LF1G state machine
-// beside the new one and checks the text the build applies, so the model cannot drift from it.
+// Host model of the frame loop with bettervr.json's "lateFrames" (BetterVR's renderer.cpp StartFrame, the
+// view latch and EndFrame, and the runtime's Hmd2 side). Each case runs the timeline of game frames:
+//
+//   pump       xrWaitFrame begins an Hmd2 frame, or with one open returns the following frame's prediction
+//              without beginning it; Hmd2 may skip a display slot at a begin, and a begin takes time
+//   StartFrame takes a ready pumped state, or draws a late frame for the open frame's time, or for one
+//              period after the frame the last picture went to
+//   latch      locates the views for the open frame's time when a frame is open, else for the frame's time
+//   EndFrame   submits with the frame's time, the one the views were located for; the runtime puts the
+//              picture on the Hmd2 frame that is open (waiting for a begin in progress), or begins one
+//
+// The rules the code follows, which the cases check:
+//   1. A pumped state at or behind the frame the last picture went to is dropped (it is that frame's own
+//      duplicate); a later one is taken. No state is taken twice and none is thrown away before then.
+//   2. views and displayTime are one value, the frame's time.
+//   3. That time is the Hmd2 frame the picture is shown on whenever the frame is open at the latch. Only the
+//      pump's begin can still change the slot (Hmd2 skips a slot there). It is not known before it ends and
+//      is never waited for: a begin that ends after the latch leaves the views one slot early, as it does
+//      for every frame with "lateFrames": 0, and Hmd2 reprojects the difference.
+//   4. "lateFrames": 0 takes every ready state and skips a frame the pump missed.
+// It also checks the text the build applies, so the model cannot drift from it.
 
 #include <cstdint>
 #include <cstdio>
@@ -14,10 +28,11 @@
 using Ns = std::int64_t;
 
 static constexpr Ns kPeriod = 16'666'667; // ns, one declared 60 Hz headset frame (runtime.cpp's kFramePeriod)
-static constexpr Ns kT0 = 1'000'000'000;  // the previous picture's display time
+static constexpr Ns kT0 = 1'000'000'000;  // the display time of the last picture before each case
 static constexpr Ns kT1 = kT0 + kPeriod;
 static constexpr Ns kT2 = kT1 + kPeriod;
 static constexpr Ns kT3 = kT2 + kPeriod;
+static constexpr Ns kT4 = kT3 + kPeriod;
 
 static int s_failures = 0;
 
@@ -26,174 +41,149 @@ static void Check(bool condition, const char* what) {
     if (!condition) s_failures++;
 }
 
-static bool FileContains(const char* path, const char* needle) {
-    std::FILE* file = std::fopen(path, "rb");
-    if (file == nullptr) return false;
+static std::string FileText(const char* path) {
     std::string text;
+    std::FILE* file = std::fopen(path, "rb");
+    if (file == nullptr) return text;
     char buffer[4096];
     std::size_t read = 0;
     while ((read = std::fread(buffer, 1, sizeof(buffer), file)) > 0) text.append(buffer, read);
     std::fclose(file);
+    return text;
+}
+
+static bool Contains(const std::string& text, const char* needle) {
     return text.find(needle) != std::string::npos;
 }
 
-// renderer.cpp's pre-LF1G rule: the pumped state is the frame's own when the two times are within half a
-// period. The state's time is Hmd2's microsecond clock and the drawn time was advanced by the nanosecond
-// period, so a few microseconds of rounding is expected; a following frame is a whole period away.
-static bool SameFrameStateTime(Ns pumped, Ns drawn, Ns period) {
-    const Ns tolerance = period / 2;
-    return pumped >= drawn - tolerance && pumped <= drawn + tolerance;
-}
-
-// The runtime's Hmd2 side: one frame open at a time. A wait made while a frame is open returns that
-// frame's time plus one period and begins nothing; with none open it begins the next frame and returns
-// that frame's own display time. OpenFrameTime is BetterVR_PS5_OpenFrameDisplayTime: the display time of
-// the frame the next xrEndFrame submits on, or 0 when none is open (or a compose still has to finish).
+// The runtime's Hmd2 side: one frame open at a time. A begin takes time: WaitBegin picks the frame (a
+// skipped slot is a period more) and WaitEnd is the moment it is open, the runtime's atomics show it and
+// the pump stores its state.
 struct Runtime {
-    Ns openTime = 0;
     Ns lastBegun = kT0;
-    bool composeDue = false;
-    bool slotReady = false;
+    bool open = false;      // an Hmd2 frame is begun and has no picture
+    bool beginning = false; // a begin is in progress under the lock
+    Ns beginTime = 0;
+    Ns openSlot = 0;        // runtime.cpp's openSlotNs: 0 until the begin has ended, 0 once the picture is on
+    Ns shownSlot = kT0;     // runtime.cpp's shownSlotNs
+    Ns frameTime = 0;       // the open frame's own time
+    bool slotReady = false; // the renderer's pumped state
     Ns slotTime = 0;
 
-    Ns Wait(bool skipSlot = false) {
-        if (openTime != 0) {
-            slotTime = openTime + kPeriod; // the following frame's prediction, not begun
+    void WaitBegin(bool skipSlot = false) {
+        if (open) {
+            slotTime = frameTime + kPeriod; // the following frame's prediction, nothing begun
+            return;
         }
-        else {
-            openTime = lastBegun + (skipSlot ? 2 * kPeriod : kPeriod);
-            lastBegun = openTime;
-            slotTime = openTime;
-        }
+        beginning = true;
+        beginTime = lastBegun + (skipSlot ? 2 * kPeriod : kPeriod);
+        slotTime = beginTime;
+    }
+
+    void FinishBegin() {
+        if (!beginning) return;
+        beginning = false;
+        open = true;
+        frameTime = beginTime;
+        lastBegun = beginTime;
+        openSlot = beginTime;
+    }
+
+    void WaitEnd() {
+        FinishBegin();
         slotReady = true;
-        return slotTime;
     }
 
-    Ns OpenFrameTime() const {
-        return !composeDue && openTime != 0 ? openTime : 0;
+    void Wait(bool skipSlot = false) {
+        WaitBegin(skipSlot);
+        WaitEnd();
     }
 
-    // xrEndFrame: begin the frame when the pump's wait has not, then submit the picture on the open one.
-    Ns Submit() {
-        if (openTime == 0) {
-            openTime = lastBegun + kPeriod;
-            lastBegun = openTime;
+    // xrEndFrame takes the lock, so a begin in progress ends first; with no frame open it begins one, then
+    // puts the picture on the open frame. It returns the frame the picture is shown on.
+    Ns Commit() {
+        FinishBegin();
+        if (!open) {
+            frameTime = lastBegun + kPeriod;
+            lastBegun = frameTime;
         }
-        const Ns frame = openTime;
-        openTime = 0;
-        return frame;
-    }
-};
-
-// renderer.cpp's StartFrame/EndFrame state, only what the display-time choice reads.
-struct Renderer {
-    Ns state = kT0;
-    Ns lastSubmitted = 0;
-    bool late = false;
-    bool active = false;
-    bool dropNext = false; // the pre-LF1G drop flag
-    Ns views = 0;
-    Ns display = 0;
-    Ns frame = 0;
-    bool submitted = false;
-
-    bool Start(Runtime& runtime, bool lateFramesOn, bool newCode) {
-        bool took = false;
-        const Ns openTime = newCode && lateFramesOn ? runtime.OpenFrameTime() : 0;
-        if (runtime.slotReady) {
-            bool stale = false;
-            if (newCode && lateFramesOn) {
-                // A state at or behind the open frame, or behind the last submitted frame when none is
-                // open, is a frame that already has its picture.
-                const Ns floor = openTime != 0 ? openTime : lastSubmitted;
-                stale = runtime.slotTime <= floor + kPeriod / 2;
-            }
-            if (stale) {
-                runtime.slotReady = false;
-            }
-            else if (!newCode || openTime == 0) {
-                if (!newCode && dropNext) {
-                    dropNext = false;
-                    runtime.slotReady = false;
-                }
-                else {
-                    state = runtime.slotTime;
-                    runtime.slotReady = false;
-                    took = true;
-                }
-            }
-            // new code with an open frame: a state farther ahead stays in the slot for the next game frame
-        }
-        if (openTime != 0) state = openTime;
-        const bool lateFrame = !took && openTime == 0 && state != 0 && lateFramesOn;
-        if (!took && openTime == 0 && !lateFrame) {
-            active = false;
-            return false;
-        }
-        active = true;
-        late = lateFrame;
-        if (late) state += kPeriod;
-        views = state;
-        return true;
-    }
-
-    // The capture threads' view latch: a late frame's picture goes to the frame that is open when it is
-    // submitted, so its views are located for that frame's exact display time when it is open here.
-    void Latch(Runtime& runtime, bool lateFramesOn, bool newCode) {
-        if (!active || !newCode || !lateFramesOn || !late) return;
-        const Ns openTime = runtime.OpenFrameTime();
-        if (openTime != 0) {
-            state = openTime;
-            views = openTime;
-        }
-    }
-
-    void End(Runtime& runtime, bool lateFramesOn, bool newCode) {
-        if (!active) return;
-        const Ns openTime = newCode && lateFramesOn ? runtime.OpenFrameTime() : 0;
-        bool adopted = false;
-        bool kept = false;
-        if (newCode) {
-            if (lateFramesOn && runtime.slotReady) {
-                const Ns floor = openTime != 0 ? openTime : lastSubmitted;
-                if (runtime.slotTime <= floor + kPeriod / 2) runtime.slotReady = false;
-            }
-            if (openTime != 0) state = openTime;
-        }
-        else if (late) {
-            if (runtime.slotReady) {
-                if (dropNext) {
-                    dropNext = false;
-                    runtime.slotReady = false;
-                }
-                else if (SameFrameStateTime(runtime.slotTime, state, kPeriod)) {
-                    state = runtime.slotTime;
-                    adopted = true;
-                    runtime.slotReady = false;
-                }
-                else if (runtime.slotTime > state) {
-                    kept = true;
-                }
-                else {
-                    runtime.slotReady = false;
-                }
-            }
-        }
-        display = state;
-        frame = runtime.Submit();
-        lastSubmitted = frame;
-        submitted = true;
-        if (!newCode && late) dropNext = !adopted && !kept;
-        late = false;
-        active = false;
+        open = false;
+        openSlot = 0;
+        shownSlot = frameTime;
+        return frameTime;
     }
 };
 
 struct Result {
     bool submitted = false;
-    Ns frame = 0;
-    Ns display = 0;
+    Ns frame = 0;   // the Hmd2 frame the picture is shown on
+    Ns display = 0; // the displayTime xrEndFrame was given
+    Ns views = 0;   // the time the views were located for
+};
+
+// renderer.cpp's StartFrame/latch/EndFrame state, only what the display-time choice reads.
+struct Renderer {
+    Ns frameTime = kT0; // m_frameState.predictedDisplayTime
+    Ns lastShownSeen = 0;
+    Ns lastShownSeenAt = 0;
+    Ns clock = 0;
+    bool active = false;
+    bool late = false;
     Ns views = 0;
+    int taken = 0;
+    Ns lastTaken = 0;
+    int dropped = 0;
+
+    bool Start(Runtime& runtime, bool lateFramesOn) {
+        const Ns shown = lateFramesOn ? runtime.shownSlot : 0;
+        if (shown != lastShownSeen) {
+            lastShownSeen = shown;
+            lastShownSeenAt = clock;
+        }
+        bool slotReady = false;
+        if (runtime.slotReady) {
+            if (lateFramesOn && runtime.slotTime <= shown + kPeriod / 2) {
+                runtime.slotReady = false;
+                ++dropped;
+            }
+            else {
+                frameTime = runtime.slotTime;
+                lastTaken = frameTime;
+                ++taken;
+                runtime.slotReady = false;
+                slotReady = true;
+            }
+        }
+        const bool lateFrame = !slotReady && lateFramesOn && shown != 0 && clock - lastShownSeenAt <= 2 * kPeriod;
+        if (!slotReady && !lateFrame) {
+            active = false;
+            return false;
+        }
+        active = true;
+        late = lateFrame;
+        if (late) frameTime = runtime.openSlot != 0 ? runtime.openSlot : shown + kPeriod;
+        views = frameTime;
+        return true;
+    }
+
+    // LatchFrameViewsLocked: the frame's time becomes the open frame's when one is open
+    void Latch(Runtime& runtime, bool lateFramesOn) {
+        if (!active) return;
+        if (lateFramesOn && runtime.openSlot != 0 && runtime.openSlot != frameTime) frameTime = runtime.openSlot;
+        views = frameTime;
+    }
+
+    Result End(Runtime& runtime) {
+        Result result;
+        if (!active) return result;
+        result.submitted = true;
+        result.display = frameTime;
+        result.views = views;
+        result.frame = runtime.Commit();
+        active = false;
+        late = false;
+        return result;
+    }
 };
 
 static double InPeriods(Ns time) {
@@ -205,229 +195,324 @@ static void Print(const char* name, const Result& result) {
         InPeriods(result.frame), InPeriods(result.display), InPeriods(result.views));
 }
 
-static Result Take(const Renderer& renderer) {
-    return {renderer.submitted, renderer.frame, renderer.display, renderer.views};
+static bool Exact(const Result& result, Ns slot) {
+    return result.submitted && result.frame == slot && result.display == slot && result.views == slot;
 }
 
-// On time: the pump began the frame before StartFrame. Both versions take its state and submit on it.
-static Result RunOnTime(bool newCode, Result* second) {
-    Runtime runtime;
-    Renderer renderer;
-    runtime.openTime = kT1;
-    runtime.lastBegun = kT1;
-    runtime.slotReady = true;
-    runtime.slotTime = kT1;
-    renderer.Start(runtime, true, newCode);
-    runtime.Wait(); // the wait requested by StartFrame sees T1 open: T2's prediction
-    renderer.Latch(runtime, true, newCode);
-    renderer.End(runtime, true, newCode);
-    const Result first = Take(renderer);
+// One game frame whose wait begins a frame, ending where the case says: before the latch, between the
+// latch and EndFrame, or still in progress when EndFrame commits.
+enum class BeginEnds { BeforeLatch, AfterLatch, AtEndFrame };
 
-    renderer.Start(runtime, true, newCode); // the next state, T2
-    runtime.Wait();                         // begins T2
-    renderer.Latch(runtime, true, newCode);
-    renderer.End(runtime, true, newCode);
-    *second = Take(renderer);
-    return first;
+static Result Frame(Runtime& runtime, Renderer& renderer, bool on, bool skipSlot, BeginEnds when) {
+    renderer.Start(runtime, on);
+    runtime.WaitBegin(skipSlot);
+    if (when == BeginEnds::BeforeLatch) runtime.WaitEnd();
+    renderer.Latch(runtime, on);
+    if (when == BeginEnds::AfterLatch) runtime.WaitEnd();
+    return renderer.End(runtime);
 }
 
-// Late under a period: StartFrame misses the pump and draws for T1; the wait begins T1 and returns it
-// before EndFrame.
-static Result RunLateUnderPeriod(bool newCode) {
-    Runtime runtime;
-    Renderer renderer;
-    renderer.Start(runtime, true, newCode); // no state: draw for T1
-    runtime.Wait();                         // begins T1
-    renderer.Latch(runtime, true, newCode);
-    renderer.End(runtime, true, newCode);
-    return Take(renderer);
-}
-
-// Late across one slot: StartFrame draws for T1; the wait begins T1 and a second wait returns T2's
-// prediction while T1 is still open. The next game frame, then a stale copy of T2's own state.
-static Result RunLateAcrossSlot(bool newCode, Result* second, Result* third) {
-    Runtime runtime;
-    Renderer renderer;
-    renderer.Start(runtime, true, newCode); // draw for T1
-    runtime.Wait();                         // begins T1
-    runtime.Wait();                         // T1 open: T2's prediction, not begun
-    renderer.Latch(runtime, true, newCode);
-    renderer.End(runtime, true, newCode);
-    const Result first = Take(renderer);
-
-    renderer.Start(runtime, true, newCode); // the kept T2 prediction
-    runtime.Wait();                         // begins T2
-    renderer.Latch(runtime, true, newCode);
-    renderer.End(runtime, true, newCode);
-    *second = Take(renderer);
-
-    // the wait that began T2 stores its state after the picture went to T2: a duplicate of a frame that
-    // already has its picture
-    runtime.slotTime = kT2;
-    runtime.slotReady = true;
-    renderer.Start(runtime, true, newCode);
-    runtime.Wait(); // begins T3
-    renderer.Latch(runtime, true, newCode);
-    renderer.End(runtime, true, newCode);
-    *third = Take(renderer);
-    return first;
-}
-
-// Two late frames in a row: each frame's wait begins that frame and EndFrame finds it open.
-static Result RunTwoLate(bool newCode, Result* second) {
-    Runtime runtime;
-    Renderer renderer;
-    renderer.Start(runtime, true, newCode); // T1
-    runtime.Wait();
-    renderer.Latch(runtime, true, newCode);
-    renderer.End(runtime, true, newCode);
-    const Result first = Take(renderer);
-
-    renderer.Start(runtime, true, newCode); // T2
-    runtime.Wait();
-    renderer.Latch(runtime, true, newCode);
-    renderer.End(runtime, true, newCode);
-    *second = Take(renderer);
-    return first;
-}
-
-// An Hmd2 display slot skipped at the late frame: the wait begins the frame after the skipped one, so its
-// own state is a period later than the time the frame was drawn for.
-static Result RunSkippedSlot(bool newCode, Result* second) {
-    Runtime runtime;
-    Renderer renderer;
-    renderer.Start(runtime, true, newCode); // draw for T1
-    runtime.Wait(true);                     // the slot was skipped: begins T2
-    renderer.Latch(runtime, true, newCode);
-    renderer.End(runtime, true, newCode);
-    const Result first = Take(renderer);
-
-    renderer.Start(runtime, true, newCode);
-    runtime.Wait();
-    renderer.Latch(runtime, true, newCode);
-    renderer.End(runtime, true, newCode);
-    *second = Take(renderer);
-    return first;
-}
-
-// The patch and the runtime the build applies must keep the conditions this model checks.
 static void CheckShippedCode() {
-    const char* patch = "patches/bettervr/0070-PS5-a-frame-the-pump-misses-is-submitted-on-the-n.patch";
-    const char* runtime = "port/bettervr/xr/runtime.cpp";
-    Check(FileContains(patch, "BetterVR_PS5_OpenFrameDisplayTime();"),
-        "the shipped renderer asks the runtime for the open frame's display time");
-    Check(FileContains(patch, "const XrTime openTimeNs = lateFramesOn ? OpenFrameDisplayTime() : 0;"),
-        "the shipped StartFrame and EndFrame use the open frame's time");
-    Check(FileContains(patch, "m_lastSubmittedDisplayTime.load(std::memory_order_relaxed)"),
-        "the shipped filter drops a state at or behind the last submitted frame");
-    Check(FileContains(patch, "if (!xrSlotReady && !lateFrame)"),
-        "the shipped skip path is unchanged");
-    Check(FileContains(patch, "self->m_lateXrFrame.load(std::memory_order_relaxed)"),
-        "the shipped view latch locates a late frame's views for its actual frame");
-    Check(!FileContains(patch, "SameFrameStateTime"),
-        "the shipped patch has no half-period compare");
-    Check(!FileContains(patch, "m_dropNextState"),
-        "the shipped patch has no drop-next-state flag");
-    Check(FileContains(runtime, "extern \"C\" XrTime BetterVR_PS5_OpenFrameDisplayTime()"),
-        "the runtime exports the open frame's display time");
-    Check(FileContains(runtime, "return (XrTime)hmd2::display_time_us() * 1000;"),
-        "the open frame's time is Hmd2's own display time");
+    const std::string patch = FileText("patches/bettervr/0070-PS5-a-frame-the-pump-misses-is-submitted-on-the-n.patch");
+    const std::string runtime = FileText("port/bettervr/xr/runtime.cpp");
+    Check(Contains(patch, "m_pumpedFrameState.predictedDisplayTime <= shownNs + periodNs / 2"),
+        "the shipped StartFrame drops a state at or behind the last shown frame");
+    Check(Contains(patch, "const XrTime shownNs = lateFramesOn ? ShownFrameDisplayTime() : 0;"),
+        "the shipped StartFrame reads the shown frame only with the feature on");
+    Check(Contains(patch, "m_frameState.predictedDisplayTime = openNs != 0 ? openNs : shownNs + periodNs;"),
+        "the shipped late frame is drawn for the open frame, or one period after the shown one");
+    Check(Contains(patch, "if (!xrSlotReady && !lateFrame)"), "the shipped skip path is unchanged");
+    Check(Contains(patch, "if (openTime != 0 && openTime != self->m_frameState.predictedDisplayTime)"),
+        "the shipped view latch locates the views for the open frame");
+    Check(!Contains(patch, "SameFrameStateTime") && !Contains(patch, "m_dropNextState") &&
+              !Contains(patch, "m_lastSubmittedDisplayTime"),
+        "the shipped patch has no half-period compare, drop flag or renderer-side submitted time");
+    Check(!Contains(patch, "+    const XrTime openTimeNs"), "the shipped EndFrame reads no open frame's time");
+    Check(Contains(runtime, "std::atomic<XrTime> openSlotNs{0}, shownSlotNs{0};"),
+        "the runtime keeps the open and the shown frame's time in atomics");
+    Check(Contains(runtime, "return s.openSlotNs.load(std::memory_order_relaxed);") &&
+              Contains(runtime, "return s.shownSlotNs.load(std::memory_order_relaxed);"),
+        "the runtime's two reads are lock-free loads");
+    Check(!Contains(runtime, "std::try_to_lock"), "the runtime's reads take no lock, not even a try-lock");
+    Check(Contains(runtime, "s.shownSlotNs.store((XrTime)hmd2::display_time_us() * 1000, std::memory_order_relaxed);\n\ts.openSlotNs.store(0, std::memory_order_relaxed);"),
+        "the picture's commit records the frame it went to and closes the open slot");
 }
+
+// the pre-LF1 rule, written out on its own: a ready state is taken, no state skips the frame
+struct PreLateFrames {
+    bool slotReady = false;
+    Ns slotTime = 0;
+    Ns state = kT0;
+    bool Start() {
+        if (!slotReady) return false;
+        state = slotTime;
+        slotReady = false;
+        return true;
+    }
+};
 
 int main() {
-    std::printf("-- on time\n");
-    Result oldSecond{}, newSecond{}, oldFirst, newFirst;
-    oldFirst = RunOnTime(false, &oldSecond);
-    newFirst = RunOnTime(true, &newSecond);
-    Print("old G1:", oldFirst);
-    Print("new G1:", newFirst);
-    Check(oldFirst.frame == kT1 && oldFirst.display == kT1 && oldFirst.views == kT1,
-        "on time: the old code submits the frame it drew");
-    Check(newFirst.frame == kT1 && newFirst.display == kT1 && newFirst.views == kT1,
-        "on time: the new code submits the frame it drew");
-    Check(oldSecond.frame == kT2 && oldSecond.display == kT2 && newSecond.frame == kT2 && newSecond.display == kT2,
-        "on time: the next frame is unchanged");
+    Result g1, g2, g3;
 
-    std::printf("-- late under a period\n");
-    oldFirst = RunLateUnderPeriod(false);
-    newFirst = RunLateUnderPeriod(true);
-    Print("old G1:", oldFirst);
-    Print("new G1:", newFirst);
-    Check(oldFirst.frame == kT1 && oldFirst.display == kT1 && oldFirst.views == kT1,
-        "late under a period: the old code submits the frame it drew");
-    Check(newFirst.frame == kT1 && newFirst.display == kT1 && newFirst.views == kT1,
-        "late under a period: the new code submits the frame it drew");
-
-    std::printf("-- late across one slot\n");
-    Result oldThird{}, newThird{};
-    oldFirst = RunLateAcrossSlot(false, &oldSecond, &oldThird);
-    newFirst = RunLateAcrossSlot(true, &newSecond, &newThird);
-    Print("old G1:", oldFirst);
-    Print("new G1:", newFirst);
-    Print("old G2:", oldSecond);
-    Print("new G2:", newSecond);
-    Print("old G3:", oldThird);
-    Print("new G3:", newThird);
-    Check(oldFirst.frame == kT1 && oldFirst.display == kT1 && oldFirst.views == kT1,
-        "late across the slot: the old code submits G1 on its own frame");
-    Check(newFirst.frame == kT1 && newFirst.display == kT1 && newFirst.views == kT1,
-        "late across the slot: the new code submits G1 on its own frame");
-    Check(oldSecond.frame == kT2 && oldSecond.display == kT2 && oldSecond.views == kT2,
-        "late across the slot: the old code keeps G2 on its own frame");
-    Check(newSecond.frame == kT2 && newSecond.display == kT2 && newSecond.views == kT2,
-        "late across the slot: the new code keeps G2 on its own frame");
-    Check(oldThird.frame == kT3 && oldThird.display == kT2,
-        "late across the slot: the old code reuses G2's frame for G3's display time");
-    Check(newThird.frame == kT3 && newThird.display == kT3 && newThird.views == kT3,
-        "late across the slot: the new code drops the duplicate and submits G3 on its own frame");
-
-    std::printf("-- two late frames in a row\n");
-    oldFirst = RunTwoLate(false, &oldSecond);
-    newFirst = RunTwoLate(true, &newSecond);
-    Print("old G1:", oldFirst);
-    Print("new G1:", newFirst);
-    Print("old G2:", oldSecond);
-    Print("new G2:", newSecond);
-    Check(oldFirst.display == kT1 && oldSecond.display == kT2,
-        "two late frames: the old code submits each on its own frame");
-    Check(newFirst.frame == kT1 && newFirst.display == kT1 && newFirst.views == kT1 &&
-              newSecond.frame == kT2 && newSecond.display == kT2 && newSecond.views == kT2,
-        "two late frames: the new code submits each on its own frame");
-
-    std::printf("-- an Hmd2 display slot skipped at the late frame\n");
-    oldFirst = RunSkippedSlot(false, &oldSecond);
-    newFirst = RunSkippedSlot(true, &newSecond);
-    Print("old G1:", oldFirst);
-    Print("new G1:", newFirst);
-    Print("old G2:", oldSecond);
-    Print("new G2:", newSecond);
-    Check(oldFirst.frame == kT2 && oldFirst.display == kT1,
-        "skipped slot: the old half-period rule rejects the late frame's own state");
-    Check(oldSecond.frame == kT3 && oldSecond.display == kT2,
-        "skipped slot: the old code then reuses the skipped frame's time");
-    Check(newFirst.frame == kT2 && newFirst.display == kT2 && newFirst.views == kT2,
-        "skipped slot: the new code submits the late frame on the skipped-to frame's time");
-    Check(newSecond.frame == kT3 && newSecond.display == kT3 && newSecond.views == kT3,
-        "skipped slot: the frame after it submits on its own frame");
-
-    // "lateFrames": 0 is the pre-LF1G path: a frame the pump misses is not submitted, and a ready state is
-    // taken exactly as before.
+    std::printf("-- on time: the pump began T1 before StartFrame\n");
     {
         Runtime runtime;
         Renderer renderer;
-        const bool drawn = renderer.Start(runtime, false, true);
-        renderer.End(runtime, false, true);
-        Check(!drawn && !renderer.submitted, "lateFrames 0: a missed frame is skipped as before");
+        runtime.lastBegun = kT1;
+        runtime.open = true;
+        runtime.frameTime = kT1;
+        runtime.openSlot = kT1;
+        runtime.slotReady = true;
+        runtime.slotTime = kT1;
+        renderer.Start(runtime, true);
+        runtime.Wait(); // the wait StartFrame requested sees T1 open: T2's prediction
+        renderer.Latch(runtime, true);
+        g1 = renderer.End(runtime);
+        renderer.clock += kPeriod;
+        g2 = Frame(runtime, renderer, true, false, BeginEnds::BeforeLatch);
+        Print("G1:", g1);
+        Print("G2:", g2);
+        Check(Exact(g1, kT1), "on time: G1 is drawn for, located for and shown on T1");
+        Check(Exact(g2, kT2), "on time: G2 takes T2's prediction and is shown on T2");
+    }
+
+    std::printf("-- late within a period: the begin ends before the latch, after it, at EndFrame\n");
+    for (const BeginEnds when : {BeginEnds::BeforeLatch, BeginEnds::AfterLatch, BeginEnds::AtEndFrame}) {
+        Runtime runtime;
+        Renderer renderer;
+        g1 = Frame(runtime, renderer, true, false, when);
+        Print("G1:", g1);
+        Check(Exact(g1, kT1), when == BeginEnds::BeforeLatch ? "late: the begin ends before the latch"
+                  : when == BeginEnds::AfterLatch            ? "late: the begin ends after the latch"
+                                                             : "late: the begin ends under EndFrame");
+    }
+
+    std::printf("-- late across one slot boundary\n");
+    {
+        Runtime runtime;
+        Renderer renderer;
+        renderer.Start(runtime, true); // no state: drawn for T1
+        runtime.Wait();                // begins T1
+        runtime.Wait();                // T1 open: T2's prediction, not begun
+        renderer.Latch(runtime, true);
+        g1 = renderer.End(runtime);
+        renderer.clock += kPeriod;
+        renderer.Start(runtime, true); // takes the T2 prediction
+        runtime.Wait();                // begins T2 and stores T2 again
+        renderer.Latch(runtime, true);
+        g2 = renderer.End(runtime);
+        renderer.clock += kPeriod;
+        const int droppedBefore = renderer.dropped;
+        renderer.Start(runtime, true); // T2's copy is a frame that has its picture
+        runtime.Wait();                // begins T3
+        renderer.Latch(runtime, true);
+        g3 = renderer.End(runtime);
+        Print("G1:", g1);
+        Print("G2:", g2);
+        Print("G3:", g3);
+        Check(Exact(g1, kT1) && Exact(g2, kT2), "across a slot: G1 and G2 are each shown on their own frame");
+        Check(Exact(g3, kT3), "across a slot: G3 is not given T2 again");
+        Check(renderer.dropped == droppedBefore + 1, "across a slot: the duplicate of T2 is the one state dropped");
+        Check(renderer.taken == 1 && renderer.lastTaken == kT2,
+            "across a slot: the T2 prediction G1's wait left was kept for G2, not dropped");
+    }
+
+    std::printf("-- two late frames in a row\n");
+    {
+        Runtime runtime;
+        Renderer renderer;
+        g1 = Frame(runtime, renderer, true, false, BeginEnds::BeforeLatch);
+        renderer.clock += kPeriod;
+        g2 = Frame(runtime, renderer, true, false, BeginEnds::BeforeLatch);
+        renderer.clock += kPeriod;
+        g3 = Frame(runtime, renderer, true, false, BeginEnds::AfterLatch);
+        Print("G1:", g1);
+        Print("G2:", g2);
+        Print("G3:", g3);
+        Check(Exact(g1, kT1) && Exact(g2, kT2) && Exact(g3, kT3), "two late frames: each is shown on its own frame");
+        Check(renderer.taken == 0, "two late frames: each wait's state is its own frame's duplicate, none is taken");
+    }
+
+    std::printf("-- an Hmd2 slot skipped at the begin that opens the late frame's headset frame\n");
+    {
+        // the begin ends before the latch: the views are located for the skipped-to frame
+        Runtime runtime;
+        Renderer renderer;
+        g1 = Frame(runtime, renderer, true, true, BeginEnds::BeforeLatch);
+        renderer.clock += kPeriod;
+        g2 = Frame(runtime, renderer, true, false, BeginEnds::BeforeLatch);
+        Print("skip before the latch G1:", g1);
+        Print("skip before the latch G2:", g2);
+        Check(Exact(g1, kT2), "skip, begin before the latch: G1 is located for and shown on T2");
+        Check(Exact(g2, kT3), "skip, begin before the latch: G2 does not reuse T2");
     }
     {
+        // scratch A: the begin ends after the latch. Views and displayTime stay one value (T1); the picture
+        // is shown on T2 and Hmd2 reprojects the one-slot difference. The next frames must not reuse T2.
+        Runtime runtime;
+        Renderer renderer;
+        g1 = Frame(runtime, renderer, true, true, BeginEnds::AfterLatch);
+        renderer.clock += kPeriod;
+        g2 = Frame(runtime, renderer, true, false, BeginEnds::BeforeLatch);
+        renderer.clock += kPeriod;
+        g3 = Frame(runtime, renderer, true, false, BeginEnds::BeforeLatch);
+        Print("A G1:", g1);
+        Print("A G2:", g2);
+        Print("A G3:", g3);
+        Check(g1.submitted && g1.frame == kT2 && g1.display == kT1 && g1.views == g1.display,
+            "scratch A: the skip after the latch leaves display == views (T1), shown on T2, reprojected");
+        Check(Exact(g2, kT3) && Exact(g3, kT4), "scratch A: the frames after it are shown on T3 and T4, none reuses T2");
+    }
+    {
+        // scratch B: the pump is inside begin_frame when EndFrame runs and skips the slot. EndFrame reads
+        // nothing and waits for nothing; the runtime ends the begin first, then puts the picture on it.
+        Runtime runtime;
+        Renderer renderer;
+        g1 = Frame(runtime, renderer, true, true, BeginEnds::AtEndFrame);
+        renderer.clock += kPeriod;
+        runtime.WaitEnd(); // the pump stores its state after the picture went out
+        g2 = Frame(runtime, renderer, true, false, BeginEnds::AtEndFrame);
+        Print("B G1:", g1);
+        Print("B G2:", g2);
+        Check(g1.submitted && g1.frame == kT2 && g1.display == kT1 && g1.views == g1.display,
+            "scratch B: the held begin leaves display == views, shown on the skipped-to frame T2");
+        Check(Exact(g2, kT3), "scratch B: the next frame is drawn for T3, not for the skipped slot");
+    }
+    {
+        // scratch C: the same again on the next frame, where the held read of the v-lf1g head reused T2
+        Runtime runtime;
+        Renderer renderer;
+        g1 = Frame(runtime, renderer, true, true, BeginEnds::AtEndFrame);
+        runtime.WaitEnd();
+        renderer.clock += kPeriod;
+        g2 = Frame(runtime, renderer, true, false, BeginEnds::AtEndFrame);
+        runtime.WaitEnd();
+        renderer.clock += kPeriod;
+        g3 = Frame(runtime, renderer, true, false, BeginEnds::AtEndFrame);
+        Print("C G2:", g2);
+        Print("C G3:", g3);
+        Check(Exact(g2, kT3) && Exact(g3, kT4), "scratch C: held begins in a row, no frame time is used twice");
+    }
+    {
+        // scratch D: an on-time frame (a pumped T1 taken) whose begin skips to T2 after the latch
+        for (const bool on : {true, false}) {
+            Runtime runtime;
+            Renderer renderer;
+            runtime.slotReady = true;
+            runtime.slotTime = kT1;
+            g1 = Frame(runtime, renderer, on, true, BeginEnds::AfterLatch);
+            Print(on ? "D G1 (lateFrames on):" : "D G1 (lateFrames 0):", g1);
+            Check(g1.submitted && g1.frame == kT2 && g1.display == kT1 && g1.views == kT1,
+                on ? "scratch D: the on-time frame is located for and submitted with T1, as with lateFrames 0"
+                   : "scratch D: lateFrames 0 does the same");
+        }
+        // and when the skipped-to frame is open before the latch, lateFrames locates the views for it
         Runtime runtime;
         Renderer renderer;
         runtime.slotReady = true;
         runtime.slotTime = kT1;
-        const bool drawn = renderer.Start(runtime, false, true);
-        renderer.End(runtime, false, true);
-        Check(drawn && renderer.submitted && renderer.frame == kT1 && renderer.display == kT1,
-            "lateFrames 0: a ready state is taken as before");
+        g1 = Frame(runtime, renderer, true, true, BeginEnds::BeforeLatch);
+        Print("D' G1:", g1);
+        Check(Exact(g1, kT2), "scratch D': an on-time frame whose skipped-to frame is open at the latch is located for it");
+    }
+
+    std::printf("-- no picture in the last two periods: the frame is skipped as before\n");
+    {
+        Runtime runtime;
+        Renderer renderer;
+        const bool first = renderer.Start(runtime, true); // a late frame, and the shown frame is noted
+        renderer.clock += 3 * kPeriod;                  // its picture never went out
+        const bool drawn = renderer.Start(runtime, true);
+        Check(first && !drawn, "a pump further behind than two periods skips, as before");
+    }
+
+    // "lateFrames": 0 is the code before LF1: a ready state is taken, a missed frame is skipped, and the
+    // pumped state decides everything. Driven by a fixed pseudo-random sequence of waits and frames.
+    {
+        std::uint32_t seed = 12345;
+        const auto next = [&seed]() {
+            seed = seed * 1664525u + 1013904223u;
+            return seed >> 16;
+        };
+        Runtime runtime;
+        Renderer renderer;
+        PreLateFrames reference;
+        bool same = true;
+        int frames = 0, skipped = 0;
+        for (int step = 0; step < 20000 && same; ++step) {
+            if (next() % 4 == 0) {
+                runtime.Wait(next() % 5 == 0);
+                reference.slotReady = true;
+                reference.slotTime = runtime.slotTime;
+                continue;
+            }
+            const bool drawnReference = reference.Start();
+            const bool drawn = renderer.Start(runtime, false);
+            if (drawn != drawnReference || (drawn && renderer.frameTime != reference.state)) same = false;
+            if (runtime.slotReady != reference.slotReady) same = false;
+            if (!drawn) {
+                ++skipped;
+                continue;
+            }
+            renderer.Latch(runtime, false);
+            const Result result = renderer.End(runtime);
+            if (result.display != reference.state || result.views != reference.state) same = false;
+            ++frames;
+        }
+        std::printf("lateFrames 0: %d frames drawn, %d skipped over the sequence\n", frames, skipped);
+        Check(same && frames > 1000 && skipped > 100,
+            "lateFrames 0: the decision, the state taken and the time submitted equal the pre-LF1 rule over 20000 steps");
+    }
+
+    // With the feature on, over a pseudo-random sequence of waits (some skipping a slot), frames and begins
+    // that end before the latch, after it or under EndFrame: no headset frame gets two pictures, the frames
+    // are in order, displayTime is always the views' time, a state taken is later than the frame the last
+    // picture went to, and the picture is never shown before its time.
+    {
+        std::uint32_t seed = 987654;
+        const auto next = [&seed]() {
+            seed = seed * 1664525u + 1013904223u;
+            return seed >> 16;
+        };
+        Runtime runtime;
+        Renderer renderer;
+        Ns lastFrame = kT0;
+        bool ordered = true, oneValue = true, takenLater = true, neverEarly = true, atMostTwoSlots = true;
+        int frames = 0, lateFrames = 0, apart = 0;
+        for (int step = 0; step < 20000; ++step) {
+            const bool skipSlot = next() % 7 == 0;
+            const std::uint32_t order = next() % 3;
+            // the pump may have a wait to give before this frame starts
+            if (next() % 3 == 0) runtime.Wait(next() % 7 == 0);
+            const int takenBefore = renderer.taken;
+            const Ns shownBefore = runtime.shownSlot;
+            renderer.clock += kPeriod;
+            const bool drawn = renderer.Start(runtime, true);
+            if (renderer.taken > takenBefore && renderer.lastTaken <= shownBefore) takenLater = false;
+            if (!drawn) continue;
+            lateFrames += renderer.late ? 1 : 0;
+            runtime.WaitBegin(skipSlot);
+            if (order == 0) runtime.WaitEnd();
+            renderer.Latch(runtime, true);
+            if (order == 1) runtime.WaitEnd();
+            const Result result = renderer.End(runtime);
+            ++frames;
+            if (result.frame <= lastFrame) ordered = false;
+            lastFrame = result.frame;
+            if (result.display != result.views) oneValue = false;
+            if (result.display > result.frame) neverEarly = false;
+            if (result.frame - result.display > kPeriod * 2) atMostTwoSlots = false;
+            if (result.frame != result.display) ++apart;
+            // the pump's state arrives after the picture went out
+            if (next() % 2 == 0) runtime.WaitEnd();
+        }
+        std::printf("lateFrames on: %d frames, %d of them late, %d shown on a slot after the one they were located for\n",
+            frames, lateFrames, apart);
+        Check(frames > 5000 && lateFrames > 1000, "random: the sequence has many frames and many late frames");
+        Check(ordered, "random: every picture is on a later headset frame than the one before");
+        Check(oneValue, "random: displayTime is always the time the views were located for");
+        Check(takenLater, "random: every pumped state taken is later than the frame the last picture went to");
+        Check(neverEarly && atMostTwoSlots, "random: a picture is never shown before its time and at most two slots after it");
     }
 
     CheckShippedCode();

@@ -1,6 +1,6 @@
-From afcfbe1d0cde9f8fc39806136319facf134daa3b Mon Sep 17 00:00:00 2001
+From 1a527543a618b3f738453cf803ef093cbd38a581 Mon Sep 17 00:00:00 2001
 From: ps5cemu <ps5cemu@localhost>
-Date: Mon, 7 Dec 2026 04:53:39 +0100
+Date: Mon, 7 Dec 2026 11:28:57 +0100
 Subject: [PATCH] PS5: a frame the pump misses is submitted on the headset
  frame it is shown on; built, untested on console
 
@@ -10,40 +10,36 @@ xrEndFrame. On the Zora's Domain path that was about 30% of the game's drawn fra
 the submitted rate fell to 46-55 fps while the game itself kept drawing (rc3's 211 frames in 5 s
 against [perf]'s 59.4).
 
-A wait made while an Hmd2 frame is still open comes back with the following frame's predicted time,
-not the open frame's, and Hmd2 can skip a display slot between two begins. Comparing that time with
-the one a late frame had drawn for could therefore take the following frame's state, or reject the
-late frame's own state after a skip: the picture went to one headset frame with another frame's
-display time.
+With bettervr.json's "lateFrames" on (the default) such a frame is drawn anyway and submitted on the
+headset frame that is open when it ends. One piece of bookkeeping decides which pumped state a game
+frame may take, and it is the runtime's, not the renderer's: the display time of the headset frame
+the last picture was submitted on, as the runtime ended up with it (Hmd2 can skip a display slot
+between two begins, and a wait made while a frame is open returns the following frame's prediction).
+A state at or behind that time names a frame that already has its picture and is dropped; a later
+state is the next frame's and is taken or stays in the slot. With no state a game frame is drawn for
+the open frame's display time, or for one period after the last shown frame when none is open yet.
+When the frame is open at the view latch, the views are located for its exact display time, and
+xrEndFrame submits that same time, so views and displayTime are always one value; a frame the pump
+has not finished beginning at the latch keeps its estimate and Hmd2 reprojects the difference, as for
+every frame. Nothing is read under the runtime's lock, so no thread waits, and the end-of-frame
+read, the half-period compare and the drop flag of the earlier attempts are gone.
 
-The renderer now asks the runtime for the display time of the Hmd2 frame that is open when the frame
-ends and submits with it. That frame is the one the picture is actually shown on, and the views are
-located for the same time when the frame is already open at the view latch. A pumped state at or
-behind that frame is its own duplicate or older, so it is dropped; a state farther ahead is the next
-game frame's and stays in the slot. No headset frame's time is used by two game frames and no needed
-state is thrown away; the half-period compare and the drop flag are gone.
-
-With bettervr.json's "lateFrames" on (the default), StartFrame advances the last pumped state's
-predictedDisplayTime by one period when no frame is open and no state is ready, so the game draws for
-the headset frame it will be shown on. When the frame is already open its exact display time is used
-instead of an estimate. A pump more than two periods behind still skips, since its next frame cannot
-be named. "lateFrames": 0 takes every pumped state and skips a missed frame exactly as before; the
-adoption and drop rules only run with the feature on. No wait, fence or other block is added to the
-game or audio thread: asking for the open frame's time takes the lock xrLocateViews already takes and
-begins or submits nothing.
+A late frame is only drawn while pictures are still going out: when none went out in the last two
+periods the frame is skipped as before. "lateFrames": 0 takes every pumped state and skips a missed
+frame exactly as before; the filter, the late path and the latch change only run with the feature on.
 
 The runtime's 600-frame [vr-xr] line counts late frames beside skipped ones, and the startup line
 says which way the key is. No new per-frame log.
 ---
- src/rendering/renderer.cpp | 155 ++++++++++++++++++++++++++++++++++---
- src/rendering/renderer.h   |  10 +++
- 2 files changed, 156 insertions(+), 9 deletions(-)
+ src/rendering/renderer.cpp | 120 ++++++++++++++++++++++++++++++++++---
+ src/rendering/renderer.h   |   8 +++
+ 2 files changed, 120 insertions(+), 8 deletions(-)
 
 diff --git a/src/rendering/renderer.cpp b/src/rendering/renderer.cpp
-index b80da86..f996432 100644
+index b80da86..a093236 100644
 --- a/src/rendering/renderer.cpp
 +++ b/src/rendering/renderer.cpp
-@@ -11,6 +11,49 @@ static constexpr XrTime DefaultDisplayPeriodNs = 11'111'111;
+@@ -11,6 +11,58 @@ static constexpr XrTime DefaultDisplayPeriodNs = 11'111'111;
  static constexpr XrTime MaxInputExtrapolationPeriods = 4;
  static constexpr XrTime MinInputSampleDeltaNs = 2'000'000;
  
@@ -55,6 +51,7 @@ index b80da86..f996432 100644
 +extern "C" void BetterVR_PS5_LateFrame();
 +extern "C" void BetterVR_PS5_SkippedFrame();
 +extern "C" XrTime BetterVR_PS5_OpenFrameDisplayTime();
++extern "C" XrTime BetterVR_PS5_ShownFrameDisplayTime();
 +#endif
 +
 +static bool LateFramesOn() {
@@ -77,11 +74,9 @@ index b80da86..f996432 100644
 +#endif
 +}
 +
-+// The runtime's display time of the Hmd2 frame that is open now, the one the next xrEndFrame submits on.
-+// 0 when no frame is open (or a compose still has to finish first), where the pump's state is the only
-+// estimate available. The frame's time comes from Hmd2 itself, so a late frame drawn for an advanced
-+// estimate and the state the pump returns for it do not have to be compared: the open frame is the slot
-+// the picture is actually shown on.
++// The display time of the headset frame that is open and has no picture yet: the one the next xrEndFrame
++// submits on. 0 when none is open yet (the pump is still beginning it) or its picture is already composing.
++// Read without a lock, so it never waits for the pump.
 +static XrTime OpenFrameDisplayTime() {
 +#if defined(__PROSPERO__)
 +    return BetterVR_PS5_OpenFrameDisplayTime();
@@ -90,10 +85,20 @@ index b80da86..f996432 100644
 +#endif
 +}
 +
++// The display time of the headset frame the last picture was submitted on, as the runtime ended up with it
++// (Hmd2 can skip a slot between two begins). 0 before the first picture. Read without a lock.
++static XrTime ShownFrameDisplayTime() {
++#if defined(__PROSPERO__)
++    return BetterVR_PS5_ShownFrameDisplayTime();
++#else
++    return 0;
++#endif
++}
++
  long RND_Renderer::SelectNewestHudReadyFrame() const {
      long selectedFrameIdx = -1;
      uint64_t newestOrdinal = 0;
-@@ -122,7 +165,7 @@ void RND_Renderer::StartFrame() {
+@@ -122,7 +174,7 @@ void RND_Renderer::StartFrame() {
                      Log::print<VERBOSE>("PROFILER {}: avg={:.3f}ms last={:.3f}ms max={:.3f}ms calls={}", snapshot.name, snapshot.averageFrameMs, snapshot.lastFrameMs, snapshot.maxFrameMs, snapshot.lastFrameCalls);
                  }
              }
@@ -102,17 +107,20 @@ index b80da86..f996432 100644
          }
      }
  
-@@ -137,21 +180,57 @@ void RND_Renderer::StartFrame() {
+@@ -137,21 +189,46 @@ void RND_Renderer::StartFrame() {
          m_framePumpCv.notify_one();
      }
  
 +    const XrTime periodNs = m_frameState.predictedDisplayPeriod > 0 ? m_frameState.predictedDisplayPeriod : DefaultDisplayPeriodNs;
 +    const auto now = std::chrono::steady_clock::now();
 +    const bool lateFramesOn = LateFramesOn();
-+    // A frame that is already open is the one the next xrEndFrame submits on: its display time is exact, so
-+    // no pumped state is needed for this game frame. The pump's state is a provisional time only when no
-+    // frame is open yet.
-+    const XrTime openTimeNs = lateFramesOn ? OpenFrameDisplayTime() : 0;
++    // The headset frame the last picture was submitted on, as the runtime ended up with it. It is the only
++    // bookkeeping lateFrames needs: a pumped state is a frame's own when it is later than that frame.
++    const XrTime shownNs = lateFramesOn ? ShownFrameDisplayTime() : 0;
++    if (shownNs != m_lastShownDisplayTime) {
++        m_lastShownDisplayTime = shownNs;
++        m_lastShownSeenAt = now;
++    }
      bool xrSlotReady = false;
      {
          std::lock_guard<std::mutex> lock(m_framePumpMutex);
@@ -122,44 +130,29 @@ index b80da86..f996432 100644
 -            m_frameStateReceivedAt = m_pumpedFrameStateReceivedAt;
 -            m_framePumpSlotReady = false;
 -            xrSlotReady = true;
-+            // A state at or behind the frame that is open now, or behind the last submitted frame when none
-+            // is open, names a frame that already has its picture: taking it would let two game frames use
-+            // one headset frame. A state farther ahead is the next frame's and stays in the slot. With
-+            // lateFrames off there is no such bookkeeping: any ready state is taken, as it always was.
-+            bool stale = false;
-+            if (lateFramesOn) {
-+                const XrTime floor = openTimeNs != 0 ? openTimeNs : m_lastSubmittedDisplayTime.load(std::memory_order_relaxed);
-+                stale = m_pumpedFrameState.predictedDisplayTime <= floor + periodNs / 2;
-+            }
-+            if (stale) {
++            // A state at or behind the frame the last picture went to names a frame that already has its
++            // picture (the wait that began it stores its state after that): taking it would give two game
++            // frames one headset frame. A later state is the next frame's, taken or kept for the next
++            // game frame. With lateFrames off every ready state is taken, as it always was.
++            if (lateFramesOn && m_pumpedFrameState.predictedDisplayTime <= shownNs + periodNs / 2) {
 +                m_framePumpSlotReady = false;
 +            }
-+            else if (openTimeNs == 0) {
++            else {
 +                std::scoped_lock latchLock(m_frameLatchMutex);
 +                m_frameState = m_pumpedFrameState;
 +                m_frameStateReceivedAt = m_pumpedFrameStateReceivedAt;
-+                m_lastXrStateAt = m_pumpedFrameStateReceivedAt;
-+                xrSlotReady = true;
 +                m_framePumpSlotReady = false;
++                xrSlotReady = true;
 +            }
          }
      }
--
+ 
 -    if (!xrSlotReady) {
-+    if (openTimeNs != 0) {
-+        std::scoped_lock lock(m_frameLatchMutex);
-+        m_frameState.predictedDisplayTime = openTimeNs;
-+        m_frameStateReceivedAt = now;
-+        m_lastXrStateAt = now;
-+    }
-+
-+    // The pump missed: the frame it is waiting for is the one the game frame about to start will be shown
-+    // on, one period after the last state's display time. Drawing for that time and submitting on the open
-+    // frame it becomes keeps every drawn frame, where skipping one leaves the headset with the previous
-+    // picture. Only a state taken within the last two periods is advanced: a pump farther behind cannot say
-+    // which headset frame will show this one, so the frame is skipped as before.
-+    const bool lateFrame = !xrSlotReady && openTimeNs == 0 && m_frameState.predictedDisplayTime != 0 && lateFramesOn &&
-+        m_lastXrStateAt != std::chrono::steady_clock::time_point{} && now - m_lastXrStateAt <= std::chrono::nanoseconds(periodNs * 2);
++    // The pump missed: this game frame is shown on the headset frame after the last one that has a picture,
++    // or on the one that is open already. Drawing for that time and submitting on it keeps every drawn
++    // frame, where skipping one leaves the headset with the previous picture. When no picture went out in
++    // the last two periods the pump is further behind than that and the frame is skipped as before.
++    const bool lateFrame = !xrSlotReady && lateFramesOn && shownNs != 0 && now - m_lastShownSeenAt <= std::chrono::nanoseconds(periodNs * 2);
 +    if (!xrSlotReady && !lateFrame) {
          m_xrFrameActive = false;
          ++m_skippedXrFrameCount;
@@ -167,16 +160,15 @@ index b80da86..f996432 100644
          // without this the whole game frame would reuse the previous controller pose and timestamp
          std::scoped_lock lock(m_frameLatchMutex);
          m_frameInputLatched = false;
-@@ -159,11 +238,23 @@ void RND_Renderer::StartFrame() {
+@@ -159,11 +236,20 @@ void RND_Renderer::StartFrame() {
          return;
      }
      m_xrFrameActive = true;
 +    m_lateXrFrame = lateFrame;
 +    if (m_lateXrFrame) {
-+        // the head pose is located for the frame this one will be shown on, not the missed one; EndFrame
-+        // replaces the advanced estimate with that frame's exact display time before the views are latched
 +        std::scoped_lock lock(m_frameLatchMutex);
-+        m_frameState.predictedDisplayTime += periodNs;
++        const XrTime openNs = OpenFrameDisplayTime();
++        m_frameState.predictedDisplayTime = openNs != 0 ? openNs : shownNs + periodNs;
 +        // the input sample runs from this frame's prediction, not from when the previous state arrived
 +        m_frameStateReceivedAt = now;
 +        ++m_lateXrFrameCount;
@@ -186,51 +178,14 @@ index b80da86..f996432 100644
      UpdateDisplayPeriodGuess(m_frameState.predictedDisplayPeriod);
  
 -    Log::print<RENDERING>("[StartFrame] took the pumped XR frame, predicted period = {:.2f}ms", m_predictedDisplayPeriodMs);
-+    const char* startSource = m_lateXrFrame ? "no pumped XR frame; drawn for the next headset frame"
-+        : (openTimeNs != 0 && !xrSlotReady ? "using the open headset frame" : "took the pumped XR frame");
-+    Log::print<RENDERING>("[StartFrame] {}, predicted period = {:.2f}ms", startSource, m_predictedDisplayPeriodMs);
++    Log::print<RENDERING>("[StartFrame] {}, predicted period = {:.2f}ms", m_lateXrFrame ? "no pumped XR frame; drawn for the next headset frame" : "took the pumped XR frame", m_predictedDisplayPeriodMs);
  
      if (m_lastPredictedDisplayTime != 0 && m_frameState.predictedDisplayTime > m_lastPredictedDisplayTime) {
          const XrTime deltaNs = m_frameState.predictedDisplayTime - m_lastPredictedDisplayTime;
-@@ -258,6 +349,31 @@ void RND_Renderer::EndFrame() {
-         return;
-     }
- 
-+    // The frame that is open now is the one this picture will be shown on, whatever estimate the game drew
-+    // for: submit with its exact display time, after locating any views this EndFrame still latches from it.
-+    // A pumped state at or behind that frame is its own duplicate or older, so it is dropped; a state for
-+    // the next frame stays in the slot for the next game frame. With lateFrames off this block does nothing
-+    // and the frame is submitted exactly as before.
-+    const XrTime periodNs = m_frameState.predictedDisplayPeriod > 0 ? m_frameState.predictedDisplayPeriod : DefaultDisplayPeriodNs;
-+    const bool lateFramesOn = LateFramesOn();
-+    const XrTime openTimeNs = lateFramesOn ? OpenFrameDisplayTime() : 0;
-+    if (lateFramesOn) {
-+        std::lock_guard<std::mutex> lock(m_framePumpMutex);
-+        if (m_framePumpSlotReady) {
-+            const XrTime floor = openTimeNs != 0 ? openTimeNs : m_lastSubmittedDisplayTime.load(std::memory_order_relaxed);
-+            if (m_pumpedFrameState.predictedDisplayTime <= floor + periodNs / 2) {
-+                m_framePumpSlotReady = false;
-+            }
-+        }
-+    }
-+    if (openTimeNs != 0) {
-+        std::scoped_lock lock(m_frameLatchMutex);
-+        m_frameState.predictedDisplayTime = openTimeNs;
-+        const auto now = std::chrono::steady_clock::now();
-+        m_frameStateReceivedAt = now;
-+        m_lastXrStateAt = now;
-+    }
-+
-     static uint32_t s_endFrameCount = 0;
-     s_endFrameCount++;
- 
-@@ -443,6 +559,15 @@ void RND_Renderer::EndFrame() {
+@@ -443,6 +529,12 @@ void RND_Renderer::EndFrame() {
      if (XR_FAILED(xrResult)) {
          Log::print<ERROR>("xrEndFrame #{} FAILED with result {}", s_endFrameCount, (int)xrResult);
      }
-+    if (XR_SUCCEEDED(xrResult)) {
-+        m_lastSubmittedDisplayTime.store(m_frameState.predictedDisplayTime, std::memory_order_relaxed);
-+    }
 +    if (m_lateXrFrame) {
 +        m_lateXrFrame = false;
 +        if (XR_SUCCEEDED(xrResult)) {
@@ -240,19 +195,19 @@ index b80da86..f996432 100644
  
      VRManager::instance().Backend->EndFrame();
      m_xrFrameActive = false;
-@@ -469,6 +594,18 @@ bool RND_Renderer::LatchFrameViewsLocked() const {
+@@ -469,6 +561,18 @@ bool RND_Renderer::LatchFrameViewsLocked() const {
      self->m_frameViewsPending = false;
      self->m_frameViewLatchFailed = false;
  
-+    // A late frame's picture goes to the headset frame that is open when it is submitted, so its views are
-+    // located for that frame's exact display time when it is already open at this latch. If it opens later,
-+    // the advanced estimate is the best time there is and Hmd2 reprojects the difference.
-+    if (self->m_lateXrFrame.load(std::memory_order_relaxed)) {
++    // The picture is submitted on the headset frame that is open, so when it is open already its exact
++    // display time is the one to locate the views for; xrEndFrame then submits with that same time. When
++    // it is not open yet (the pump is still beginning it, which this never waits for) the frame's own time
++    // stands, and Hmd2 reprojects the difference, as it does for every frame.
++    if (LateFramesOn()) {
 +        const XrTime openTime = OpenFrameDisplayTime();
-+        if (openTime != 0) {
++        if (openTime != 0 && openTime != self->m_frameState.predictedDisplayTime) {
 +            self->m_frameState.predictedDisplayTime = openTime;
 +            self->m_frameStateReceivedAt = std::chrono::steady_clock::now();
-+            self->m_lastXrStateAt = self->m_frameStateReceivedAt;
 +        }
 +    }
 +
@@ -260,23 +215,21 @@ index b80da86..f996432 100644
          self->m_frameViewLatchFailed = true;
          return false;
 diff --git a/src/rendering/renderer.h b/src/rendering/renderer.h
-index 59a6bc6..4d4957b 100644
+index 59a6bc6..7234365 100644
 --- a/src/rendering/renderer.h
 +++ b/src/rendering/renderer.h
-@@ -395,6 +395,16 @@ protected:
+@@ -395,6 +395,14 @@ protected:
      bool m_framePumpStopRequested = false;
      bool m_xrFrameActive = false;
      uint64_t m_skippedXrFrameCount = 0;
 +    // the pump missed and this frame is drawn for the next headset frame, then submitted on it (bettervr.json's
 +    // "lateFrames"); the runtime's [vr-xr] line counts both, so the count is here for the profiler only
-+    // Atomic: the capture threads' view latch reads it to locate a late frame's views for its actual frame.
-+    std::atomic_bool m_lateXrFrame = false;
++    bool m_lateXrFrame = false;
 +    uint64_t m_lateXrFrameCount = 0;
-+    // when the last pumped XR frame state was taken: how old the state a late frame would advance from is
-+    std::chrono::steady_clock::time_point m_lastXrStateAt = {};
-+    // display time of the last picture xrEndFrame accepted: a pumped state at or behind it names a frame
-+    // that already has its picture, so it cannot start another game frame
-+    std::atomic<XrTime> m_lastSubmittedDisplayTime{0};
++    // the display time of the headset frame the last picture went to, and when StartFrame first saw it: a late
++    // frame is drawn only while pictures are still going out
++    XrTime m_lastShownDisplayTime = 0;
++    std::chrono::steady_clock::time_point m_lastShownSeenAt = {};
      // guards the frame state, views and input sample that a frame latches on first use
      mutable std::mutex m_frameLatchMutex;
      uint64_t m_frameSerial = 0;

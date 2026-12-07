@@ -587,6 +587,10 @@ namespace
 		// it did not submit at all (skipped, as "lateFrames": 0 does). Atomic: the app's render thread adds,
 		// the line reads on the frame pump's thread or the GPU thread.
 		std::atomic<uint64_t> lateFrameCount{0}, skippedFrameCount{0};
+		// Hmd2's display time (ns) of the frame xrWaitFrame or xrEndFrame has begun and no picture is on yet, and of
+		// the frame the last picture went to. Both are set under the lock and read without it, so the renderer
+		// never waits for the pump's begin: 0 while none is open or composing, and before the first picture.
+		std::atomic<XrTime> openSlotNs{0}, shownSlotNs{0};
 		std::condition_variable composeIdle; // signalled when a FinishCompose's fence wait ends
 		bool tv = true; // bettervr.json's "tv": 0 keeps the TV dark while VR runs
 		// bettervr.json's "profile": one [frame] line every 10 s, splitting the GPU thread's swap, the
@@ -2562,6 +2566,8 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateSession(XrInstance, const XrSessionCreate
 					   : "the full-frame shader (\"fastCompose\": 0)");
 	s.lateFrames.store(BetterVR_PS5_Setting("lateFrames", 1.0f) != 0.0f, std::memory_order_relaxed);
 	s.lateFrameCount.store(0, std::memory_order_relaxed);
+	s.openSlotNs.store(0, std::memory_order_relaxed);
+	s.shownSlotNs.store(0, std::memory_order_relaxed);
 	s.skippedFrameCount.store(0, std::memory_order_relaxed);
 	Log("frames the frame pump misses: %s (bettervr.json's lateFrames)",
 		s.lateFrames.load(std::memory_order_relaxed)
@@ -3163,7 +3169,11 @@ XRAPI_ATTR XrResult XRAPI_CALL xrWaitFrame(XrSession session, const XrFrameWaitI
 	// is then still open (one at a time), and the next one is begun by the wait that follows xrEndFrame
 	const bool openAlready = session->frameOpen;
 	if (!session->frameOpen)
+	{
 		session->frameOpen = hmd2::begin_frame();
+		if (session->frameOpen)
+			s.openSlotNs.store((XrTime)hmd2::display_time_us() * 1000, std::memory_order_relaxed);
+	}
 	state->predictedDisplayPeriod = kFramePeriod;
 	if (!session->frameOpen)
 	{
@@ -3218,6 +3228,8 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInf
 	if (!session->frameOpen && !session->gpuFailed && session->hmdUp)
 	{
 		session->frameOpen = hmd2::begin_frame();
+		if (session->frameOpen)
+			s.openSlotNs.store((XrTime)hmd2::display_time_us() * 1000, std::memory_order_relaxed);
 		if (session->frameOpen && session->lateBegins++ == 0)
 			Log("xrEndFrame found no open Hmd2 frame and began one (counted in the frame log)");
 	}
@@ -3769,6 +3781,9 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInf
 	session->composeHead = renderHead;
 	session->composeFlags = params.flags;
 	session->composeFinishDue = true;
+	// the picture has its headset frame: the open frame is spoken for, and this one is the last shown
+	s.shownSlotNs.store((XrTime)hmd2::display_time_us() * 1000, std::memory_order_relaxed);
+	s.openSlotNs.store(0, std::memory_order_relaxed);
 	// bettervr.json's asyncCompose: the frame pump's next xrWaitFrame waits for this compose and submits the frame, and
 	// Cemu's GPU thread goes on to the next game frame while the GPU composes
 	if (s.asyncCompose)
@@ -4267,23 +4282,18 @@ extern "C" bool BetterVR_PS5_LateFrames()
 	return s.lateFrames.load(std::memory_order_relaxed);
 }
 
-// The same renderer: the display time of the Hmd2 frame that is open now, the one the next xrEndFrame submits
-// on. 0 when none is open, or when a compose still has to finish first (xrEndFrame begins the frame it submits
-// on after that wait, so the open frame is not this picture's). The renderer locates a late frame's views and
-// submits it with this time, so both use the slot the picture is actually shown on. It never waits: the pump
-// holds the lock while it begins a frame, and a caller that finds it held keeps its own estimate and lets
-// xrEndFrame wait where it always did.
+// The same renderer: the display time of the Hmd2 frame that is open and has no picture yet, the one the next
+// xrEndFrame submits on, and of the frame the last picture was submitted on (Hmd2 can skip a display slot, so the
+// renderer cannot work it out). 0 when none is open yet (xrWaitFrame is still beginning it) or its picture is
+// composing, and before the first picture. Atomics set under the lock: a caller never waits for the pump.
 extern "C" XrTime BetterVR_PS5_OpenFrameDisplayTime()
 {
-	std::unique_lock lock(s.lock, std::try_to_lock);
-	if (!lock.owns_lock())
-		return 0;
-	XrSession_T* session = s.session;
-	if (s.stopped || session == XR_NULL_HANDLE || !session->hmdUp || session->gpuFailed)
-		return 0;
-	if (session->composeFinishDue || !session->frameOpen)
-		return 0;
-	return (XrTime)hmd2::display_time_us() * 1000;
+	return s.openSlotNs.load(std::memory_order_relaxed);
+}
+
+extern "C" XrTime BetterVR_PS5_ShownFrameDisplayTime()
+{
+	return s.shownSlotNs.load(std::memory_order_relaxed);
 }
 
 // BetterVR's menu (patches/bettervr): whether one Sense controller is connected, 0 the left and 1 the right.
