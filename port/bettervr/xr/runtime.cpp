@@ -4267,6 +4267,21 @@ extern "C" bool BetterVR_PS5_LateFrames()
 	return s.lateFrames.load(std::memory_order_relaxed);
 }
 
+// The same renderer: the display time of the Hmd2 frame that is open now, the one the next xrEndFrame submits
+// on. 0 when none is open, or when a compose still has to finish first (xrEndFrame begins the frame it submits
+// on after that wait, so the open frame is not this picture's). The renderer locates a late frame's views and
+// submits it with this time, so both use the slot the picture is actually shown on.
+extern "C" XrTime BetterVR_PS5_OpenFrameDisplayTime()
+{
+	std::lock_guard lock(s.lock);
+	XrSession_T* session = s.session;
+	if (s.stopped || session == XR_NULL_HANDLE || !session->hmdUp || session->gpuFailed)
+		return 0;
+	if (session->composeFinishDue || !session->frameOpen)
+		return 0;
+	return (XrTime)hmd2::display_time_us() * 1000;
+}
+
 // BetterVR's menu (patches/bettervr): whether one Sense controller is connected, 0 the left and 1 the right.
 // A hand's actions are read only while it is connected (ActionValue), so the footer names each hand's
 // buttons only then.
