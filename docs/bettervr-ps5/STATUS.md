@@ -8,7 +8,7 @@ the console keyboard is 77, the tutorial shrine 78 and the cutscene height 79.
 
 ## v0.9 test build
 
-One install covers all ten requests this build adds: the `BotW-VR-v...zip` from the green "BetterVR build"
+One install covers all eleven requests this build adds: the `BotW-VR-v...zip` from the green "BetterVR build"
 run on this head. Run them in this order so a setting is changed once; each request's steps, log lines and
 what to send are in its own section below.
 
@@ -32,14 +32,58 @@ what to send are in its own section below.
    the `[vr-xr]` fps and its late and skipped counts, and say whether motion felt smoother or juddery.
 10. **Test request 102 (reprojection rows).** In Vah Ruta and at far lights at night, System > Advanced >
     Reprojection (Debug): Reprojection Off, then On with Position Off; say what changes. Restore both rows.
+11. **Test request 103 (night stars in the Beasts).** Vah Ruta at night: look all around, then the open world at
+    night; no star-free circle in the Beast, and the open sky as before.
 
-Built, untested on console. **Checks.** The patch check applies all 72 BetterVR patches from `07abe223` and
+Built, untested on console. **Checks.** The patch check applies all 73 BetterVR patches from `07abe223` and
 all 76 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa patches 0006, 0008 and 0009
 and 0001-0006 to `75238ae4` in a temporary index. `tools/tests/test-bettervr-relation.sh` (the relation tracker,
 compiled from the patch and run), `tools/tests/test-bettervr-late-frame.cpp` (compiled and
-run), `tools/tests/test-bettervr-shadow-match.cpp` (compiled and run), `tools/tests/test-prompt-diag.sh`,
+run), `tools/tests/test-bettervr-shadow-match.cpp` (compiled and run), `tools/tests/test-bettervr-star-camera.sh` (the star
+camera's model, compiled and run), `tools/tests/test-prompt-diag.sh`,
 `tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
 `python3 -B tools/lang.py check` pass.
+
+## 2026-12-07: the Divine Beast's stars are drawn at infinity; built, untested on console
+
+Inside Vah Ruta the night sky has a star-free circle when the head looks one way and none when it looks the other;
+the open world has none. The star dome is centred on the interior camera while the Beast's background pass draws it
+from the background camera about 3,700 units away (the rc4 `[bgcam] shadow context` lines, `background pos` 3,677 to
+3,757 units), so the dome's far side lies past the 25,000 far plane. A model of the pack's own star camera with those
+logged translations clips a round disc of on-screen stars near the centre in the five probes where the interior is
+ahead of the background camera, and none in the three where it is behind. That the console's star block has these
+numbers is **UNPROVEN**: no log has the star block's values. The dome radius (24,650) and the focal length (716.5 px)
+in the model are fitted to the measured hole sizes, not logged.
+
+`recalcStarCamera` (`resources/BreathOfTheWild_BetterVR/src/updateParticles.cpp`, patch 0074) asks the host, with the
+star view's translation terms, whether a Beast's background is drawn (`hook_NoteStarView`, `stereo_view.cpp`, which
+answers with `s_backgroundCameraActive`, the flag the background camera's record sets and the replay clears). When it
+is, the rewritten view's three translation terms are zeroed: the stars are directions at infinity, the dome is
+camera-centred like the open world's, and its depth is its radius, under the far plane. The open world is the same
+code with the host answering 0: the matrix written is the one written before. `patch_compiled.asm` is regenerated from
+the source with Cemu-Patch-Compiler 1.1.0; the regeneration of the unedited source was byte-identical first, and the
+diff is inside `hook_recalcParticleUniforms`.
+
+**The five-second line** gains ` starViewTranslation min A max B`: the smallest and largest length of the star view's
+translation, as the game recorded it and before the fix zeroes it, among the star blocks the pack rewrote in the
+window while a Beast's background was drawn (0 and 0 when none was). Expected in Vah Ruta: about 3,700 (3,677 to
+3,757 at the rc4 probes), which confirms the cause. 0 and 0 means the capture's equal-length gate rejected the block
+and the fix is never reached.
+
+**Test request 103 (night stars in the Beasts, 13.60 console; new in this build).** Install the `BotW-VR-v...zip` from
+the green "BetterVR build" run on this head.
+
+1. **Vah Ruta at night.** Wait for night inside the Divine Beast (or set the time) with a clear sky. Look all
+   around: forward, to both sides, behind, up. There should be no star-free circle in any direction.
+2. **The open world at night.** The same sky outside the Beast, before entering and after leaving: stars as
+   before this build.
+3. **Send.** Whether the circle is gone, and the `[bgcam] summary` lines from the Beast (`starViewTranslation`).
+
+**Host test** (`tools/tests/test-bettervr-star-camera.sh`): the star camera's code with the rc4 translations; with
+the translation kept, 10,000 to 13,600 of the roughly 40,000 on-screen stars of a 200,000-star dome are past the far
+plane in the five probes where the interior is ahead, centred within 0.07 of the screen's centre in NDC; with it
+dropped none, with the head turned as well; the three probes with the interior behind clip none either way; with a
+zero translation (the open world) nothing is clipped and a Beast answer changes nothing. Built, untested on console.
 
 ## 2026-12-07: a captured backdrop shadow cascade is always retimed from its capture; built, untested on console
 

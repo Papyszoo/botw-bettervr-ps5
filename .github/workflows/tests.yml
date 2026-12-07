@@ -163,6 +163,9 @@ jobs:
       - name: BetterVR backdrop relation tracker
         run: bash tools/tests/test-bettervr-relation.sh
 
+      - name: BetterVR Divine Beast star camera
+        run: bash tools/tests/test-bettervr-star-camera.sh
+
       - name: BetterVR late-frame display time
         run: |
           clang++-18 -std=c++20 -Wall -Wextra -Werror \

@@ -1,0 +1,415 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Mon, 7 Dec 2026 13:19:14 +0100
+Subject: [PATCH] PS5: the Divine Beast's stars are drawn at infinity, and the
+ summary reports the star view's translation; built, untested on console
+
+---
+ .../patch_compiled.asm                        | 230 +++++++++---------
+ .../src/updateParticles.cpp                   |  13 +
+ src/game/botw/camera/stereo_view.cpp          |  27 +-
+ 3 files changed, 159 insertions(+), 111 deletions(-)
+
+diff --git a/resources/BreathOfTheWild_BetterVR/patch_compiled.asm b/resources/BreathOfTheWild_BetterVR/patch_compiled.asm
+index 03e4bb1..8d1e44c 100644
+--- a/resources/BreathOfTheWild_BetterVR/patch_compiled.asm
++++ b/resources/BreathOfTheWild_BetterVR/patch_compiled.asm
+@@ -4005,7 +4005,7 @@ _ab8a815a3d735ad3_Lfunc_begin30:
+ 	lwz r3, _ab8a815a3d735ad3_ZL10s_bufCount@l(r3)
+ 	lwz r5, gVRSharedMemory@l(r4)
+ 	cmplwi	r5, 1
+-	bne	cr0, _ab8a815a3d735ad3_LBB30_65
++	bne	cr0, _ab8a815a3d735ad3_LBB30_66
+ 	lis r5, _ab8a815a3d735ad3_LCPI30_0@ha
+ 	lfs f0, _ab8a815a3d735ad3_LCPI30_0@l(r5)
+ 	li r5, 164
+@@ -4020,7 +4020,7 @@ _ab8a815a3d735ad3_LBB30_3:
+ 	fmr f31, f1
+ 	lfsx f1, r4, r5
+ 	fcmpu cr1, f1, f0
+-	beq	cr1, _ab8a815a3d735ad3_LBB30_65
++	beq	cr1, _ab8a815a3d735ad3_LBB30_66
+ 	lis r5, gVRSharedMemory@ha
+ 	addi r5, r5, gVRSharedMemory@l
+ 	addi r6, r5, 72
+@@ -4033,7 +4033,7 @@ _ab8a815a3d735ad3_LBB30_5:
+ _ab8a815a3d735ad3_LBB30_6:
+ 	lfs f1, 0(r5)
+ 	fcmpu cr1, f1, f0
+-	beq	cr1, _ab8a815a3d735ad3_LBB30_65
++	beq	cr1, _ab8a815a3d735ad3_LBB30_66
+ 	addi r5, r4, 116
+ 	addi r6, r4, 4
+ 	bc 12, lt, _ab8a815a3d735ad3_LBB30_9
+@@ -4245,156 +4245,168 @@ _ab8a815a3d735ad3_LBB30_45:
+ 	lis r3, _ab8a815a3d735ad3_ZL11s_starCount@ha
+ 	lwz r3, _ab8a815a3d735ad3_ZL11s_starCount@l(r3)
+ 	cmplwi	r3, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB30_65
++	beq	cr0, _ab8a815a3d735ad3_LBB30_66
++	addi r4, r1, 88
++	stw r4, 56(r1)
+ 	lis r4, _ab8a815a3d735ad3_ZL7s_stars@ha
+ 	cmplwi	r3, 4
+ 	li r28, 4
+-	addi r18, r4, _ab8a815a3d735ad3_ZL7s_stars@l
++	addi r17, r4, _ab8a815a3d735ad3_ZL7s_stars@l
+ 	addi r26, r1, 136
+ 	addi r25, r1, 56
+ 	addi r24, r1, 120
+-	addi r23, r1, 88
+-	li r22, 0
+ 	addi r21, r1, 152
+ 	addi r20, r1, 188
++	li r19, 3
+ 	bc 12, lt, _ab8a815a3d735ad3_LBB30_48
+-	ori r19, r28, 0
+-	b _ab8a815a3d735ad3_LBB30_49
++	ori r3, r28, 0
++	b _ab8a815a3d735ad3_LBB30_48
+ _ab8a815a3d735ad3_LBB30_48:
+-	addi r19, r3, 0
++	addi r16, r17, 124
++	addi r15, r17, 100
++	addi r14, r17, 84
++	addi r31, r17, 68
++	li r22, 0
++	stw r3, 52(r1)
+ _ab8a815a3d735ad3_LBB30_49:
+-	addi r17, r18, 124
+-	addi r16, r18, 100
+-	addi r15, r18, 84
+-	addi r14, r18, 68
+-	li r31, 3
+-_ab8a815a3d735ad3_LBB30_50:
+ 	mulli r3, r22, 152
+-	add r3, r18, r3
+-	mr	r6, r20
+-	addi r4, r3, 32
+-	addi r5, r3, 64
+-	addi r7, r3, 104
+-	li r8, 0
++	add r23, r17, r3
++	mr	r4, r20
++	addi r18, r23, 32
++	addi r3, r23, 64
++	addi r5, r23, 104
++	li r6, 0
++_ab8a815a3d735ad3_LBB30_50:
++	slwi r7, r6, 4
++	mr	r8, r30
++	lfsux f0, r8, r7
++	mulli r7, r6, 12
++	add r7, r7, r20
++	addi r7, r7, -4
++	lfs f1, 4(r8)
++	lfs f2, 8(r8)
++	mr	r8, r5
++	mtctr r19
+ _ab8a815a3d735ad3_LBB30_51:
+-	slwi r9, r8, 4
+-	mr	r10, r30
+-	lfsux f0, r10, r9
+-	mulli r9, r8, 12
+-	add r9, r9, r20
+-	addi r9, r9, -4
+-	lfs f1, 4(r10)
+-	lfs f2, 8(r10)
+-	mr	r10, r7
+-	mtctr r31
+-_ab8a815a3d735ad3_LBB30_52:
+-	lfsu f3, 12(r10)
+-	lfs f4, 4(r10)
+-	lfs f5, 8(r10)
++	lfsu f3, 12(r8)
++	lfs f4, 4(r8)
++	lfs f5, 8(r8)
+ 	fmuls f4, f1, f4
+ 	fmadds f3, f0, f3, f4
+ 	fmadds f3, f2, f5, f3
+-	stfsu f3, 4(r9)
+-	bdnz _ab8a815a3d735ad3_LBB30_52
+-	addi r8, r8, 1
+-	cmplwi	r8, 3
+-	addi r6, r6, 12
+-	bne	cr0, _ab8a815a3d735ad3_LBB30_51
+-	li r6, 0
+-	mr	r7, r29
+-_ab8a815a3d735ad3_LBB30_55:
+-	mulli r9, r6, 12
+-	addi r8, r1, 188
+-	lfsux f0, r9, r8
+-	slwi r8, r6, 4
+-	add r8, r8, r29
+-	addi r8, r8, -4
+-	lfs f1, 4(r9)
+-	lfs f2, 8(r9)
+-	mr	r9, r5
++	stfsu f3, 4(r7)
++	bdnz _ab8a815a3d735ad3_LBB30_51
++	addi r6, r6, 1
++	cmplwi	r6, 3
++	addi r4, r4, 12
++	bne	cr0, _ab8a815a3d735ad3_LBB30_50
++	li r4, 0
++	mr	r5, r29
++_ab8a815a3d735ad3_LBB30_54:
++	mulli r7, r4, 12
++	addi r6, r1, 188
++	lfsux f0, r7, r6
++	slwi r6, r4, 4
++	add r6, r6, r29
++	addi r6, r6, -4
++	lfs f1, 4(r7)
++	lfs f2, 8(r7)
++	mr	r7, r3
+ 	mtctr r28
+-_ab8a815a3d735ad3_LBB30_56:
+-	lfsu f3, 4(r9)
+-	lfs f4, 16(r9)
+-	lfs f5, 32(r9)
++_ab8a815a3d735ad3_LBB30_55:
++	lfsu f3, 4(r7)
++	lfs f4, 16(r7)
++	lfs f5, 32(r7)
+ 	fmuls f4, f1, f4
+ 	fmadds f3, f0, f3, f4
+ 	fmadds f3, f2, f5, f3
+-	stfsu f3, 4(r8)
+-	bdnz _ab8a815a3d735ad3_LBB30_56
+-	addi r6, r6, 1
+-	cmplwi	r6, 3
+-	addi r7, r7, 16
+-	bne	cr0, _ab8a815a3d735ad3_LBB30_55
+-	lfs f2, 56(r3)
+-	li r7, 0
+-	lfs f3, 40(r3)
+-	li r5, 1
+-	lfs f0, 52(r3)
+-	lfs f4, 36(r3)
++	stfsu f3, 4(r6)
++	bdnz _ab8a815a3d735ad3_LBB30_55
++	addi r4, r4, 1
++	cmplwi	r4, 3
++	addi r5, r5, 16
++	bne	cr0, _ab8a815a3d735ad3_LBB30_54
++	lfs f1, 80(r23)
++	lfs f2, 96(r23)
++	lfs f3, 112(r23)
++	bl import.coreinit.hook_NoteStarView
++	cmplwi	r3, 0
++	beq	cr0, _ab8a815a3d735ad3_LBB30_59
++	li r3, 0
++	stw r3, 72(r1)
++	stw r3, 88(r1)
++	stw r3, 104(r1)
++_ab8a815a3d735ad3_LBB30_59:
++	lfs f2, 56(r23)
++	li r5, 0
++	lfs f3, 40(r23)
++	li r3, 1
++	lfs f0, 52(r23)
++	lfs f4, 36(r23)
+ 	fmuls f3, f2, f3
+-	lfs f1, 60(r3)
+-	lfs f5, 44(r3)
++	lfs f1, 60(r23)
++	lfs f5, 44(r23)
+ 	fmadds f3, f4, f0, f3
+ 	fmadds f3, f5, f1, f3
+-_ab8a815a3d735ad3_LBB30_59:
+-	slwi r6, r7, 2
+-	mr	r7, r27
+-	lfsux f4, r7, r6
+-	add r8, r24, r6
+-	mr	r9, r25
+-	lfs f5, 4(r7)
+-	lfs f6, 8(r7)
+-	mtctr r28
+ _ab8a815a3d735ad3_LBB30_60:
+-	lfsu f7, 4(r9)
+-	lfs f8, 16(r9)
+-	lfs f9, 32(r9)
++	slwi r4, r5, 2
++	mr	r5, r27
++	lfsux f4, r5, r4
++	add r6, r24, r4
++	mr	r7, r25
++	lfs f5, 4(r5)
++	lfs f6, 8(r5)
++	mtctr r28
++_ab8a815a3d735ad3_LBB30_61:
++	lfsu f7, 4(r7)
++	lfs f8, 16(r7)
++	lfs f9, 32(r7)
+ 	fmuls f8, f5, f8
+ 	fmadds f7, f4, f7, f8
+ 	fmadds f7, f6, f9, f7
+-	stfsu f7, 4(r8)
+-	bdnz _ab8a815a3d735ad3_LBB30_60
+-	lfs f4, 12(r7)
+-	clrlwi	r5, r5, 31
+-	lfsx f5, r26, r6
+-	cmplwi	r5, 0
+-	li r7, 4
+-	li r5, 0
++	stfsu f7, 4(r6)
++	bdnz _ab8a815a3d735ad3_LBB30_61
++	lfs f4, 12(r5)
++	clrlwi	r3, r3, 31
++	lfsx f5, r26, r4
++	cmplwi	r3, 0
++	li r5, 4
++	li r3, 0
+ 	fadds f4, f4, f5
+-	stfsx f4, r26, r6
+-	bne	cr0, _ab8a815a3d735ad3_LBB30_59
++	stfsx f4, r26, r4
++	bne	cr0, _ab8a815a3d735ad3_LBB30_60
++	mtctr r28
+ 	fmuls f2, f2, f2
++	lwz r3, 56(r1)
+ 	fmadds f0, f0, f0, f2
+ 	fneg f3, f3
+ 	fmadds f0, f1, f1, f0
+ 	fdivs f0, f3, f0
+-	mr	r5, r23
+-	mr	r6, r21
+-	mtctr r28
+-_ab8a815a3d735ad3_LBB30_63:
+-	lfsu f1, 4(r4)
+-	lfsu f2, 4(r5)
+-	lfs f3, 64(r4)
++	mr	r4, r21
++_ab8a815a3d735ad3_LBB30_64:
++	lfsu f1, 4(r18)
++	lfsu f2, 4(r3)
++	lfs f3, 64(r18)
+ 	fsubs f3, f2, f3
+ 	fmadds f1, f0, f3, f1
+-	stfsu f1, 4(r6)
++	stfsu f1, 4(r4)
+ 	fneg f1, f2
+-	stfs f1, 16(r6)
+-	bdnz _ab8a815a3d735ad3_LBB30_63
+-	lwz r3, 0(r3)
++	stfs f1, 16(r4)
++	bdnz _ab8a815a3d735ad3_LBB30_64
++	lwz r3, 0(r23)
+ 	addi r4, r1, 124
+ 	li r5, 16
+ 	li r6, 1
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
++	lwz r3, 52(r1)
+ 	addi r22, r22, 1
+-	addi r17, r17, 152
+-	cmplw	r22, r19
+ 	addi r16, r16, 152
+ 	addi r15, r15, 152
++	cmplw	r22, r3
+ 	addi r14, r14, 152
+-	bne	cr0, _ab8a815a3d735ad3_LBB30_50
+-_ab8a815a3d735ad3_LBB30_65:
++	addi r31, r31, 152
++	bne	cr0, _ab8a815a3d735ad3_LBB30_49
++_ab8a815a3d735ad3_LBB30_66:
+ 	lfd f31, 328(r1)
+ 	lfd f30, 320(r1)
+ 	lfd f29, 312(r1)
+diff --git a/resources/BreathOfTheWild_BetterVR/src/updateParticles.cpp b/resources/BreathOfTheWild_BetterVR/src/updateParticles.cpp
+index 31fe505..199e615 100644
+--- a/resources/BreathOfTheWild_BetterVR/src/updateParticles.cpp
++++ b/resources/BreathOfTheWild_BetterVR/src/updateParticles.cpp
+@@ -76,6 +76,10 @@ extern "C" ATTR_KEEP void hook_captureStarCamera(uint32 buf, uint32 src) {
+     }
+ }
+ 
++// the host's answer for a star view's translation (the three terms, in the recorded view's axes): 1 while a Divine
++// Beast's background is drawn, 0 anywhere else. It also keeps the translation's length for the [bgcam] summary.
++extern "C" uint32 _IMPORT_COREINIT_hook_NoteStarView(float tx, float ty, float tz);
++
+ static void recalcStarCamera(const StarBlockEntry* entry, const float* eyeView, const float* eyeProj) {
+     const float* m = entry->m;
+     const float* v = entry->v;
+@@ -93,6 +97,15 @@ static void recalcStarCamera(const StarBlockEntry* entry, const float* eyeView,
+         }
+     }
+ 
++    // the Beast's background pass draws the stars from a camera thousands of units from the centre the game put the
++    // dome on, so the dome's far side lies past the far plane and the sky has a round hole. The stars are directions:
++    // drawn without the translation they are at infinity, as in the open world, where the dome is camera-centred.
++    if (_IMPORT_COREINIT_hook_NoteStarView(v[3], v[7], v[11]) != 0) {
++        vn[3] = 0.0f;
++        vn[7] = 0.0f;
++        vn[11] = 0.0f;
++    }
++
+     float len3 = m[12] * m[12] + m[13] * m[13] + m[14] * m[14];
+     float depthScale = -(m[8] * m[12] + m[9] * m[13] + m[10] * m[14]) / len3;
+ 
+diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
+index 6f2273b..b96c294 100644
+--- a/src/game/botw/camera/stereo_view.cpp
++++ b/src/game/botw/camera/stereo_view.cpp
+@@ -203,6 +203,9 @@ struct BackgroundPoseSpread {
+     // the length |at - pos| of the game's own background camera, on the frames the game refreshed it: the look-at's
+     // direction is taken from that vector, so its length sets how coarsely a float32 position quantises the yaw
+     BackgroundSpread cameraAtDistance;
++    // the length of the translation of the star view the pack rewrites, as the game recorded it: how far the star dome's
++    // centre is from the camera that draws it. Open-world values are not collected (no Beast background, no summary).
++    BackgroundSpread starViewTranslation;
+     // the breathing check: the frames since the last summary whose recorded base yaw moved by more than
+     // kBackgroundBaseStepDegrees, the largest such move, and the two yaw inputs' largest changes on those frames.
+     // The game camera's yaw and the applied head yaw are the base's two terms, so the pair says which one moved
+@@ -1521,7 +1524,7 @@ static void LogBackgroundSummary(bool left, bool wrote, uint32_t blockIndex) {
+     // kBackgroundBaseStepDegrees, the largest of those moves, and the largest game camera and applied head yaw changes
+     // on those frames. atPos is the smallest and largest |at - pos| of the game's own background camera in the window.
+     // It stays on the five-second line; no per-frame log is added.
+-    Log::print<INFO>("[bgcam] summary: block {}, left {}/{} right {}/{} (written/prepared), bgPitch {:.1f} headPitch {:.1f} bgViewPitch {:.1f} bgRoll {:.1f} headRoll {:.1f} poseLag mean {:.2f} max {:.2f} frames ({:.1f}/{:.1f} ms) shadowRows {}/{} blocks, {} rows, {} matched (left {} right {}), {} snap, {} own, cascades {} spread: gameBasePos {:.3f}/{:.3f}/{:.3f} backdropBaseYaw {:.2f} bgViewYaw {:.2f} bgViewPitch {:.2f} headYaw {:.2f} headPitch {:.2f} headPos {:.3f}/{:.3f}/{:.3f} baseSteps {} max {:.2f} gameOwnYaw {:.2f} appliedHeadYaw {:.2f} atPos min {:.4f} max {:.4f}{}",
++    Log::print<INFO>("[bgcam] summary: block {}, left {}/{} right {}/{} (written/prepared), bgPitch {:.1f} headPitch {:.1f} bgViewPitch {:.1f} bgRoll {:.1f} headRoll {:.1f} poseLag mean {:.2f} max {:.2f} frames ({:.1f}/{:.1f} ms) shadowRows {}/{} blocks, {} rows, {} matched (left {} right {}), {} snap, {} own, cascades {} spread: gameBasePos {:.3f}/{:.3f}/{:.3f} backdropBaseYaw {:.2f} bgViewYaw {:.2f} bgViewPitch {:.2f} headYaw {:.2f} headPitch {:.2f} headPos {:.3f}/{:.3f}/{:.3f} baseSteps {} max {:.2f} gameOwnYaw {:.2f} appliedHeadYaw {:.2f} atPos min {:.4f} max {:.4f} starViewTranslation min {:.1f} max {:.1f}{}",
+         s_backgroundLastBlockIndex.load(std::memory_order_relaxed),
+         s_backgroundLeftWrites.load(std::memory_order_relaxed), s_backgroundLeftPrepares.load(std::memory_order_relaxed),
+         s_backgroundRightWrites.load(std::memory_order_relaxed), s_backgroundRightPrepares.load(std::memory_order_relaxed),
+@@ -1536,7 +1539,8 @@ static void LogBackgroundSummary(bool left, bool wrote, uint32_t blockIndex) {
+         spread.headYaw.Value(), spread.headPitch.Value(),
+         spread.headPosX.Value(), spread.headPosY.Value(), spread.headPosZ.Value(),
+         spread.baseStepCount, spread.baseStepMax, spread.baseStepGameOwnYawMax, spread.baseStepAppliedHeadYawMax,
+-        spread.cameraAtDistance.Min(), spread.cameraAtDistance.Max(), debug);
++        spread.cameraAtDistance.Min(), spread.cameraAtDistance.Max(),
++        spread.starViewTranslation.Min(), spread.starViewTranslation.Max(), debug);
+     s_backgroundLeftPrepares.store(0, std::memory_order_relaxed);
+     s_backgroundLeftWrites.store(0, std::memory_order_relaxed);
+     s_backgroundRightPrepares.store(0, std::memory_order_relaxed);
+@@ -1939,6 +1943,24 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+     hCPU->gpr[3] = 0;
+ }
+ 
++// the pack's star camera (updateParticles.cpp, recalcStarCamera) calls this with the translation terms of the star view
++// it is about to rewrite, before it does. r3 is 1 while a Divine Beast's background is drawn (the stars then go without
++// the translation) and 0 otherwise; in a Beast the translation's length goes to the summary's window.
++static void hook_NoteStarView(PPCInterpreter_t* hCPU) {
++    hCPU->instructionPointer = hCPU->sprNew.LR;
++
++    hCPU->gpr[3] = 0;
++    if (!s_backgroundCameraActive.load(std::memory_order_relaxed)) {
++        return;
++    }
++    const float length = glm::length(glm::vec3((float)hCPU->fpr[1].fp0, (float)hCPU->fpr[2].fp0, (float)hCPU->fpr[3].fp0));
++    {
++        std::scoped_lock lock(s_backgroundRecordMutex);
++        s_backgroundPoseSpread.starViewTranslation.Add(length);
++    }
++    hCPU->gpr[3] = 1;
++}
++
+ // the replay's per-view recalc, redirected to the background pass's block: the host finds the block whose slot 0 is
+ // the background camera's view (a view this hook wrote is proof enough, because it only ever writes the block it
+ // found), swaps the eye's shared matrices for the background view and that eye's projection, and recalcBackgroundGpuView
+@@ -2437,6 +2459,7 @@ void StereoView::RegisterHooks() {
+     CemuHost::RegisterHook("hook_GetRenderCamera", &hook_GetRenderCamera);
+     CemuHost::RegisterHook("hook_ModifyProjectionUsingCamera", &hook_ModifyProjectionUsingCamera);
+     CemuHost::RegisterHook("hook_ProbeBackgroundShadowContext", &hook_ProbeBackgroundShadowContext);
++    CemuHost::RegisterHook("hook_NoteStarView", &hook_NoteStarView);
+     CemuHost::RegisterHook("hook_PrepareBackgroundGpuView", &hook_PrepareBackgroundGpuView);
+     CemuHost::RegisterHook("hook_PrepareBackdropShadowRows", &hook_PrepareBackdropShadowRows);
+     CemuHost::RegisterHook("hook_RestoreBackgroundGpuView", &hook_RestoreBackgroundGpuView);
