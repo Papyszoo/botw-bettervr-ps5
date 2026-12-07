@@ -1,0 +1,3153 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Mon, 7 Dec 2026 18:39:18 +0100
+Subject: [PATCH] PS5: five-second diagnostic lines count what the pack rewrote
+ per eye, in the open world and in a Beast; built, untested on console
+
+---
+ .../patch_compiled.asm                        | 1936 +++++++++--------
+ .../BreathOfTheWild_BetterVR/src/shared.h     |   15 +
+ .../src/updateLightUniforms.cpp               |   44 +-
+ .../src/updateParticles.cpp                   |   27 +-
+ .../src/updateUniforms.cpp                    |    6 +
+ src/game/botw/camera/stereo_view.cpp          |  264 ++-
+ src/rendering/renderer.h                      |    7 +-
+ src/rendering/tracking.cpp                    |    5 +
+ src/rendering/tracking.h                      |    2 +
+ 9 files changed, 1431 insertions(+), 875 deletions(-)
+
+diff --git a/resources/BreathOfTheWild_BetterVR/patch_compiled.asm b/resources/BreathOfTheWild_BetterVR/patch_compiled.asm
+index 8d1e44c..5ee5125 100644
+--- a/resources/BreathOfTheWild_BetterVR/patch_compiled.asm
++++ b/resources/BreathOfTheWild_BetterVR/patch_compiled.asm
+@@ -2584,7 +2584,7 @@ _ab8a815a3d735ad3_LBB24_50:
+ _ab8a815a3d735ad3_LBB24_52:
+ 	lis r3, _ab8a815a3d735ad3_ZL21s_spotLightBlockCount@ha
+ 	lwz r3, _ab8a815a3d735ad3_ZL21s_spotLightBlockCount@l(r3)
+-	addi r27, r1, 80
++	addi r24, r1, 80
+ 	cmplwi	r3, 0
+ 	beq	cr0, _ab8a815a3d735ad3_LBB24_117
+ 	cmplwi	r4, 1
+@@ -2654,7 +2654,7 @@ _ab8a815a3d735ad3_LBB24_65:
+ 	li r12, 128
+ 	li r21, 16
+ 	li r28, 160
+-	li r25, 48
++	li r26, 48
+ 	addi r0, r1, 164
+ 	addi r14, r22, s_spotLightBlocks@l
+ 	stw r3, 40(r1)
+@@ -2664,8 +2664,8 @@ _ab8a815a3d735ad3_LBB24_65:
+ _ab8a815a3d735ad3_LBB24_67:
+ 	addi r3, r29, 0
+ _ab8a815a3d735ad3_LBB24_68:
+-	addi r26, r1, 244
+-	addi r24, r1, 92
++	addi r27, r1, 244
++	addi r25, r1, 92
+ 	addi r23, r1, 240
+ 	stw r0, 60(r1)
+ 	addi r0, r1, 152
+@@ -2680,9 +2680,9 @@ _ab8a815a3d735ad3_LBB24_68:
+ 	b _ab8a815a3d735ad3_LBB24_71
+ _ab8a815a3d735ad3_LBB24_70:
+ 	addi r3, r21, 0
+-	addi r17, r25, 0
++	addi r17, r26, 0
+ _ab8a815a3d735ad3_LBB24_71:
+-	li r25, 3
++	li r26, 3
+ 	stw r0, 56(r1)
+ 	stw r3, 72(r1)
+ _ab8a815a3d735ad3_LBB24_72:
+@@ -2699,7 +2699,7 @@ _ab8a815a3d735ad3_LBB24_74:
+ 	slwi r7, r5, 4
+ 	mr	r6, r15
+ 	lfsux f0, r6, r7
+-	add r7, r4, r26
++	add r7, r4, r27
+ 	addi r8, r7, -4
+ 	mr	r7, r4
+ 	lfs f1, 4(r6)
+@@ -2885,7 +2885,7 @@ _ab8a815a3d735ad3_LBB24_103:
+ 	stfs f2, 176(r1)
+ 	lfs f0, 96(r19)
+ 	lfs f2, 100(r19)
+-	mtctr r25
++	mtctr r26
+ 	lwz r4, 56(r1)
+ _ab8a815a3d735ad3_LBB24_104:
+ 	lfsu f3, 16(r3)
+@@ -2918,7 +2918,7 @@ _ab8a815a3d735ad3_LBB24_104:
+ 	lfsx f0, r31, r3
+ 	lwz r3, 76(r1)
+ 	lfsx f1, r31, r3
+-	mtctr r25
++	mtctr r26
+ 	lwz r3, 40(r1)
+ 	lwz r4, 44(r1)
+ _ab8a815a3d735ad3_LBB24_107:
+@@ -2935,17 +2935,17 @@ _ab8a815a3d735ad3_LBB24_107:
+ 	lfs f1, 148(r1)
+ 	li r4, 0
+ 	lfs f2, 152(r1)
+-	mr	r5, r27
++	mr	r5, r24
+ _ab8a815a3d735ad3_LBB24_109:
+ 	slwi r6, r4, 4
+ 	mr	r7, r3
+ 	lfsux f4, r7, r6
+-	add r8, r6, r27
++	add r8, r6, r24
+ 	addi r8, r8, -4
+ 	mr	r9, r18
+ 	lfs f5, 4(r7)
+ 	lfs f3, 8(r7)
+-	mtctr r25
++	mtctr r26
+ _ab8a815a3d735ad3_LBB24_110:
+ 	lfsu f6, 16(r9)
+ 	lfs f7, 4(r9)
+@@ -2963,7 +2963,7 @@ _ab8a815a3d735ad3_LBB24_110:
+ 	cmplwi	r4, 4
+ 	fadds f3, f3, f5
+ 	addi r5, r5, 16
+-	stfsx f3, r24, r6
++	stfsx f3, r25, r6
+ 	bne	cr0, _ab8a815a3d735ad3_LBB24_109
+ 	lwz r3, 4(r19)
+ 	cmplwi	r30, 16
+@@ -2998,534 +2998,615 @@ _ab8a815a3d735ad3_LBB24_116:
+ 	bne	cr0, _ab8a815a3d735ad3_LBB24_72
+ _ab8a815a3d735ad3_LBB24_117:
+ 	lis r3, _ab8a815a3d735ad3_ZL17s_lightBlockCount@ha
+-	lwz r30, _ab8a815a3d735ad3_ZL17s_lightBlockCount@l(r3)
+-	cmplwi cr2, r30, 0
+-	bne	cr2, _ab8a815a3d735ad3_LBB24_119
++	lwz r29, _ab8a815a3d735ad3_ZL17s_lightBlockCount@l(r3)
++	li r3, 48
++	cmplwi	r29, 48
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_119
++	ori r28, r3, 0
++	b _ab8a815a3d735ad3_LBB24_120
++_ab8a815a3d735ad3_LBB24_119:
++	addi r28, r29, 0
++_ab8a815a3d735ad3_LBB24_120:
+ 	lis r3, _ab8a815a3d735ad3_ZL19s_capsuleBlockCount@ha
++	lwz r30, _ab8a815a3d735ad3_ZL19s_capsuleBlockCount@l(r3)
++	cmplwi cr2, r29, 0
++	bne	cr2, _ab8a815a3d735ad3_LBB24_122
+ 	lwz r3, _ab8a815a3d735ad3_ZL19s_capsuleBlockCount@l(r3)
+ 	cmplwi	r3, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB24_208
+-_ab8a815a3d735ad3_LBB24_119:
++	beq	cr0, _ab8a815a3d735ad3_LBB24_211
++_ab8a815a3d735ad3_LBB24_122:
+ 	lis r3, sModelRenderContextPtr@ha
+ 	lwz r3, sModelRenderContextPtr@l(r3)
++	lis r4, _ab8a815a3d735ad3_LCPI24_0@ha
++	lfs f22, _ab8a815a3d735ad3_LCPI24_0@l(r4)
++	li r27, 0
+ 	cmplwi	r3, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB24_208
++	beq	cr0, _ab8a815a3d735ad3_LBB24_213
+ 	lwz r3, 520(r3)
+ 	cmplwi	r3, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB24_208
++	beq	cr0, _ab8a815a3d735ad3_LBB24_213
+ 	lis r4, gameGetRenderCamera@ha
+ 	lwz r4, gameGetRenderCamera@l(r4)
+ 	mtctr r4
+ 	bctrl
+ 	cmplwi	r3, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB24_208
+-	cmplwi	r30, 48
+-	li r5, 48
++	beq	cr0, _ab8a815a3d735ad3_LBB24_212
++	stw r28, 20(r1)
+ 	addi r3, r3, -4
++	stw r30, 16(r1)
+ 	addi r4, r1, 176
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_124
+-	ori r30, r5, 0
+-	b _ab8a815a3d735ad3_LBB24_124
+-_ab8a815a3d735ad3_LBB24_124:
+ 	li r5, 12
+ 	mtctr r5
+-_ab8a815a3d735ad3_LBB24_125:
++_ab8a815a3d735ad3_LBB24_126:
+ 	lwzu r5, 4(r3)
+ 	stwu r5, 4(r4)
+-	bdnz _ab8a815a3d735ad3_LBB24_125
++	bdnz _ab8a815a3d735ad3_LBB24_126
+ 	lis r3, _ab8a815a3d735ad3_LCPI24_0@ha
+-	lfs f30, _ab8a815a3d735ad3_LCPI24_0@l(r3)
+-	li r3, 116
+-	li r4, 4
+-	fcmpu cr0, f31, f30
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_127
+-	b _ab8a815a3d735ad3_LBB24_128
+-_ab8a815a3d735ad3_LBB24_127:
+-	addi r3, r4, 0
++	lfs f22, _ab8a815a3d735ad3_LCPI24_0@l(r3)
++	li r4, 116
++	li r5, 4
++	li r26, 0
++	fcmpu cr0, f31, f22
++	fmr f30, f22
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_128
++	b _ab8a815a3d735ad3_LBB24_129
+ _ab8a815a3d735ad3_LBB24_128:
+-	stw r3, 76(r1)
+-	beq	cr2, _ab8a815a3d735ad3_LBB24_165
+-	lis r3, s_lightBlocks@ha
+-	lis r4, gVRSharedMemory@ha
+-	addi r3, r3, s_lightBlocks@l
+-	addi r28, r4, gVRSharedMemory@l
+-	addi r17, r3, -24
+-	addi r26, r3, -32
++	addi r4, r5, 0
++_ab8a815a3d735ad3_LBB24_129:
++	stw r4, 76(r1)
++	beq	cr2, _ab8a815a3d735ad3_LBB24_166
++	lfs f0, 180(r1)
++	lis r4, s_lightBlocks@ha
++	lfs f16, _ab8a815a3d735ad3_LCPI24_0@l(r3)
++	lis r3, gVRSharedMemory@ha
++	stfs f0, 44(r1)
++	addi r28, r3, gVRSharedMemory@l
++	lfs f0, 184(r1)
+ 	addi r3, r28, 8
+ 	stw r3, 72(r1)
+ 	addi r3, r28, 120
+-	lfs f0, 180(r1)
+-	li r5, _ab8a815a3d735ad3_LCPI24_2@l
++	stfs f0, 40(r1)
++	addi r4, r4, s_lightBlocks@l
++	lfs f0, 188(r1)
++	addi r16, r4, -24
+ 	stw r3, 68(r1)
+ 	addi r3, r28, 12
++	stfs f0, 36(r1)
++	addi r25, r4, -32
++	lfs f0, 192(r1)
++	addi r14, r28, 132
+ 	stw r3, 64(r1)
+ 	addi r3, r28, 124
+ 	stw r3, 60(r1)
+ 	addi r3, r28, 16
+-	stw r3, 56(r1)
+-	addi r3, r28, 128
+-	stfs f0, 36(r1)
+-	addi r15, r28, 136
+-	lfs f0, 184(r1)
+-	addi r14, r28, 28
+-	lfs f27, 188(r1)
+-	addi r31, r28, 140
+-	lfs f26, 192(r1)
+-	addi r29, r28, 32
+-	lfs f25, 196(r1)
+-	addi r24, r28, 144
++	stfs f0, 32(r1)
++	addi r31, r28, 24
++	lfs f0, 196(r1)
++	addi r23, r28, 136
+ 	lfs f24, 200(r1)
+-	addi r23, r28, 36
++	addi r30, r28, 28
+ 	lfs f23, 204(r1)
+-	addi r22, r28, 148
+-	lfs f22, 208(r1)
+-	addi r21, r28, 40
+-	lfs f21, 212(r1)
+-	addi r20, r28, 152
+-	lfs f20, 216(r1)
+-	addi r19, r28, 44
+-	lfs f19, 220(r1)
+-	addi r18, r28, 156
+-	lfs f18, 224(r1)
++	addi r27, r28, 140
++	lfs f21, 208(r1)
++	addi r21, r28, 32
++	lfs f20, 212(r1)
++	addi r20, r28, 144
++	lfs f19, 216(r1)
++	addi r19, r28, 36
++	lfs f18, 220(r1)
++	addi r18, r28, 148
++	lfs f17, 224(r1)
++	fmr f30, f16
++	stw r3, 56(r1)
++	addi r3, r28, 128
++	lwz r17, 20(r1)
+ 	stw r3, 52(r1)
+ 	addi r3, r28, 20
+ 	stw r3, 48(r1)
+-	addi r3, r28, 132
+-	stw r3, 44(r1)
+-	addi r3, r28, 24
+-	stw r3, 40(r1)
+-	addis r3, r5, _ab8a815a3d735ad3_LCPI24_2@ha
+-	stfs f0, 32(r1)
+-	stw r3, 28(r1)
+-_ab8a815a3d735ad3_LBB24_130:
+-	lwzu r3, 32(r26)
+-	mr	r25, r17
+-	addi r17, r17, 32
++	li r3, _ab8a815a3d735ad3_LCPI24_2@l
++	addis r3, r3, _ab8a815a3d735ad3_LCPI24_2@ha
++	stfs f0, 28(r1)
++	stw r3, 24(r1)
++_ab8a815a3d735ad3_LBB24_131:
++	lwzu r3, 32(r25)
++	mr	r22, r16
++	addi r16, r16, 32
+ 	cmplwi	r3, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB24_164
++	beq	cr0, _ab8a815a3d735ad3_LBB24_165
+ 	lwz r3, 4(r3)
+ 	cmplwi	r3, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB24_164
++	beq	cr0, _ab8a815a3d735ad3_LBB24_165
+ 	lwz r5, 76(r1)
+-	fcmpu cr0, f31, f30
++	fcmpu cr0, f31, f16
+ 	lwz r6, 68(r1)
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_135
++	ori r7, r20, 0
++	ori r8, r18, 0
++	b _ab8a815a3d735ad3_LBB24_136
++_ab8a815a3d735ad3_LBB24_135:
++	addi r7, r21, 0
++	addi r8, r19, 0
++_ab8a815a3d735ad3_LBB24_136:
+ 	lfsx f0, r28, r5
+ 	lwz r5, 72(r1)
+-	lfs f15, 36(r25)
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_134
++	lfs f28, 36(r22)
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_138
+ 	ori r5, r6, 0
+-	b _ab8a815a3d735ad3_LBB24_134
+-_ab8a815a3d735ad3_LBB24_134:
++	b _ab8a815a3d735ad3_LBB24_138
++_ab8a815a3d735ad3_LBB24_138:
+ 	lwz r6, 60(r1)
+ 	lfs f1, 0(r5)
+ 	lwz r5, 64(r1)
+-	lfs f17, 32(r25)
+-	fmuls f1, f15, f1
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_136
++	lfs f15, 32(r22)
++	fmuls f1, f28, f1
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_140
+ 	ori r5, r6, 0
+-	b _ab8a815a3d735ad3_LBB24_136
+-_ab8a815a3d735ad3_LBB24_136:
++	b _ab8a815a3d735ad3_LBB24_140
++_ab8a815a3d735ad3_LBB24_140:
+ 	lwz r6, 52(r1)
+ 	lfs f2, 0(r5)
+-	fmadds f0, f0, f17, f1
++	fmadds f0, f0, f15, f1
+ 	lwz r5, 56(r1)
+-	lfs f16, 40(r25)
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_138
++	lfs f14, 40(r22)
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_142
+ 	ori r5, r6, 0
+-	b _ab8a815a3d735ad3_LBB24_138
+-_ab8a815a3d735ad3_LBB24_138:
+-	lwz r6, 44(r1)
+-	lfs f3, 0(r5)
+-	fmadds f0, f2, f16, f0
+-	lwz r5, 48(r1)
+-	fadds f14, f0, f3
+-	stfs f14, 80(r1)
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_140
+-	ori r5, r6, 0
+-	ori r6, r18, 0
+-	b _ab8a815a3d735ad3_LBB24_141
+-_ab8a815a3d735ad3_LBB24_140:
+-	addi r6, r19, 0
+-_ab8a815a3d735ad3_LBB24_141:
+-	lfs f0, 0(r5)
+-	lwz r5, 40(r1)
+-	lwz r4, 4(r26)
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_143
+-	ori r5, r15, 0
++	ori r6, r27, 0
+ 	b _ab8a815a3d735ad3_LBB24_143
++_ab8a815a3d735ad3_LBB24_142:
++	addi r6, r30, 0
+ _ab8a815a3d735ad3_LBB24_143:
+-	lfs f1, 0(r5)
++	lwz r4, 4(r25)
++	lfs f3, 0(r5)
++	fmadds f0, f2, f14, f0
++	lwz r5, 48(r1)
++	add r15, r4, r3
++	fadds f27, f0, f3
++	stfs f27, 80(r1)
+ 	bc 12, lt, _ab8a815a3d735ad3_LBB24_145
+-	ori r5, r31, 0
+-	b _ab8a815a3d735ad3_LBB24_146
++	ori r5, r14, 0
++	b _ab8a815a3d735ad3_LBB24_145
+ _ab8a815a3d735ad3_LBB24_145:
+-	addi r5, r14, 0
+-_ab8a815a3d735ad3_LBB24_146:
+-	add r16, r4, r3
+-	lfs f2, 0(r5)
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_148
+-	ori r5, r24, 0
+-	b _ab8a815a3d735ad3_LBB24_149
++	addi r3, r15, 80
++	lfs f0, 0(r5)
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_147
++	ori r5, r23, 0
++	b _ab8a815a3d735ad3_LBB24_148
++_ab8a815a3d735ad3_LBB24_147:
++	addi r5, r31, 0
+ _ab8a815a3d735ad3_LBB24_148:
+-	addi r5, r29, 0
+-_ab8a815a3d735ad3_LBB24_149:
+-	addi r3, r16, 80
+-	lfs f3, 0(r5)
+-	fmuls f1, f15, f1
+-	fmadds f0, f0, f17, f1
+-	fmadds f0, f2, f16, f0
+-	fadds f29, f0, f3
+-	stfs f29, 84(r1)
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_151
+-	ori r5, r22, 0
+-	b _ab8a815a3d735ad3_LBB24_152
+-_ab8a815a3d735ad3_LBB24_151:
+-	addi r5, r23, 0
+-_ab8a815a3d735ad3_LBB24_152:
+ 	addi r4, r1, 80
+-	lfs f0, 0(r5)
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_154
+-	ori r5, r20, 0
+-	b _ab8a815a3d735ad3_LBB24_155
+-_ab8a815a3d735ad3_LBB24_154:
+-	addi r5, r21, 0
+-_ab8a815a3d735ad3_LBB24_155:
++	lfs f1, 0(r5)
++	addi r5, r28, 40
++	lfs f2, 0(r6)
++	addi r6, r28, 152
++	lfs f3, 0(r7)
++	fmuls f1, f28, f1
++	fmadds f0, f0, f15, f1
++	fmadds f0, f2, f14, f0
++	fadds f26, f0, f3
++	stfs f26, 84(r1)
++	addi r7, r28, 44
++	lfs f0, 0(r8)
++	addi r8, r28, 156
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_150
++	ori r5, r6, 0
++	ori r6, r8, 0
++	b _ab8a815a3d735ad3_LBB24_151
++_ab8a815a3d735ad3_LBB24_150:
++	addi r6, r7, 0
++_ab8a815a3d735ad3_LBB24_151:
+ 	lfs f1, 0(r5)
+ 	addi r5, r28, 48
+ 	lfs f2, 0(r6)
+ 	addi r6, r28, 160
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_157
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_153
+ 	ori r5, r6, 0
+-	b _ab8a815a3d735ad3_LBB24_157
+-_ab8a815a3d735ad3_LBB24_157:
+-	fmuls f1, f15, f1
++	b _ab8a815a3d735ad3_LBB24_153
++_ab8a815a3d735ad3_LBB24_153:
++	fmuls f1, f28, f1
+ 	lfs f3, 0(r5)
+-	fmadds f0, f0, f17, f1
+-	fmadds f0, f2, f16, f0
++	fmadds f0, f0, f15, f1
++	fmadds f0, f2, f14, f0
+ 	li r5, 3
+-	fadds f28, f0, f3
++	fadds f25, f0, f3
+ 	li r6, 1
+-	stfs f28, 88(r1)
++	stfs f25, 88(r1)
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+-	fcmpu cr0, f28, f30
++	fcmpu cr0, f25, f16
+ 	beq	cr0, _ab8a815a3d735ad3_LBB24_164
+-	fmuls f0, f15, f20
+-	fmadds f0, f21, f17, f0
+-	fmadds f0, f19, f16, f0
+-	fadds f1, f18, f0
+-	fcmpu cr0, f1, f30
++	fmuls f0, f19, f28
++	fmadds f0, f20, f15, f0
++	fmadds f0, f18, f14, f0
++	fadds f0, f17, f0
++	fcmpu cr0, f0, f16
+ 	beq	cr0, _ab8a815a3d735ad3_LBB24_164
+-	fmuls f0, f15, f24
+-	fmadds f0, f25, f17, f0
+-	fmadds f0, f23, f16, f0
+-	fadds f0, f22, f0
+-	fdivs f2, f0, f1
+-	lfs f0, 48(r25)
+-	fsubs f3, f0, f2
+-	fcmpu cr0, f3, f30
+-	bge cr0, _ab8a815a3d735ad3_LBB24_161
++	lfs f2, 28(r1)
++	fmuls f1, f24, f28
++	fmadds f1, f2, f15, f1
++	lfs f2, 48(r22)
++	fmadds f1, f23, f14, f1
++	fadds f1, f21, f1
++	fdivs f1, f1, f0
++	fsubs f29, f2, f1
++	fcmpu cr0, f29, f16
++	bge cr0, _ab8a815a3d735ad3_LBB24_157
++	fneg f29, f29
++_ab8a815a3d735ad3_LBB24_157:
++	fadds f3, f1, f2
++	fcmpu cr0, f3, f16
++	bge cr0, _ab8a815a3d735ad3_LBB24_159
+ 	fneg f3, f3
+-_ab8a815a3d735ad3_LBB24_161:
+-	fadds f4, f2, f0
+-	fcmpu cr0, f4, f30
+-	bge cr0, _ab8a815a3d735ad3_LBB24_163
+-	fneg f4, f4
+-_ab8a815a3d735ad3_LBB24_163:
+-	fcmpu cr7, f3, f4
+-	lfs f7, 32(r1)
++_ab8a815a3d735ad3_LBB24_159:
++	fcmpu cr7, f29, f3
+ 	.int 0x7C600026 ; mfcr r3
+ 	.int 0x7C800026 ; mfcr r4
+-	fmuls f9, f28, f28
+-	lfs f8, 36(r1)
+ 	clrlwi	r3, r3, 31
+ 	rlwinm r4, r4, 30, 31, 31
+ 	xori r3, r3, 1
+ 	xori r4, r4, 1
+ 	and r3, r4, r3
+-	lwz r4, 28(r1)
+-	fmuls f7, f15, f7
+-	fmadds f7, f8, f17, f7
+-	lfs f8, 52(r25)
++	cmplwi	r3, 0
++	bne	cr0, _ab8a815a3d735ad3_LBB24_161
++	fmr f29, f3
++_ab8a815a3d735ad3_LBB24_161:
++	fcmpu cr0, f29, f30
++	bgt	cr0, _ab8a815a3d735ad3_LBB24_163
++	fmr f29, f30
++_ab8a815a3d735ad3_LBB24_163:
++	lfs f5, 40(r1)
++	fmuls f7, f25, f25
++	lfs f6, 44(r1)
+ 	slwi r3, r3, 2
+-	fmadds f7, f27, f16, f7
+-	lfs f3, 44(r25)
+-	fadds f7, f26, f7
+-	lfsx f4, r4, r3
+-	fdivs f5, f14, f28
+-	addi r3, r16, 96
+-	addi r4, r1, 244
++	fmuls f5, f5, f28
++	lwz r4, 24(r1)
++	fmadds f5, f6, f15, f5
++	lfs f6, 36(r1)
++	fdivs f4, f26, f25
+ 	li r5, 3
+ 	li r6, 1
+-	fdivs f6, f29, f28
+-	fdivs f7, f7, f1
+-	fmuls f1, f1, f1
+-	fmuls f8, f9, f8
+-	fdivs f1, f8, f1
+-	stfs f1, 252(r1)
+-	fsubs f2, f6, f2
+-	fsubs f5, f5, f7
+-	fadds f1, f5, f3
+-	fmadds f0, f4, f2, f0
+-	stfs f1, 244(r1)
+-	stfs f0, 248(r1)
++	fmadds f5, f6, f14, f5
++	lfs f6, 32(r1)
++	fsubs f1, f4, f1
++	fdivs f3, f27, f25
++	fadds f5, f6, f5
++	lfs f6, 52(r22)
++	fdivs f5, f5, f0
++	fmuls f0, f0, f0
++	fmuls f6, f7, f6
++	fdivs f0, f6, f0
++	lfsx f6, r4, r3
++	addi r3, r15, 96
++	lfs f7, 44(r22)
++	addi r4, r1, 244
++	stfs f0, 252(r1)
++	fmadds f1, f6, f1, f2
++	stfs f1, 248(r1)
++	fsubs f1, f3, f5
++	fadds f0, f1, f7
++	stfs f0, 244(r1)
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
++	fmr f30, f29
+ _ab8a815a3d735ad3_LBB24_164:
+-	addi r30, r30, -1
+-	cmplwi	r30, 0
+-	bc 12, gt, _ab8a815a3d735ad3_LBB24_130
++	addi r26, r26, 1
+ _ab8a815a3d735ad3_LBB24_165:
++	addi r17, r17, -1
++	cmplwi	r17, 0
++	bc 12, gt, _ab8a815a3d735ad3_LBB24_131
++_ab8a815a3d735ad3_LBB24_166:
+ 	lis r3, _ab8a815a3d735ad3_ZL19s_capsuleBlockCount@ha
+ 	lwz r3, _ab8a815a3d735ad3_ZL19s_capsuleBlockCount@l(r3)
+ 	cmplwi	r3, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB24_208
++	beq	cr0, _ab8a815a3d735ad3_LBB24_214
+ 	lfs f0, 180(r1)
+ 	cmplwi	r3, 16
+ 	li r4, 16
+ 	lis r5, s_capsuleBlocks@ha
++	stfs f0, 52(r1)
+ 	lis r8, gVRSharedMemory@ha
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_168
+-	ori r28, r4, 0
+-	b _ab8a815a3d735ad3_LBB24_169
+-_ab8a815a3d735ad3_LBB24_168:
+-	addi r28, r3, 0
++	lfs f0, 184(r1)
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_169
++	ori r22, r4, 0
++	b _ab8a815a3d735ad3_LBB24_170
+ _ab8a815a3d735ad3_LBB24_169:
++	addi r22, r3, 0
++_ab8a815a3d735ad3_LBB24_170:
+ 	addi r3, r5, s_capsuleBlocks@l
+-	addi r26, r8, gVRSharedMemory@l
+-	stfs f0, 44(r1)
+-	addi r24, r3, -12
+-	lfs f0, 184(r1)
+-	addi r25, r3, -28
+-	addi r3, r26, 8
+-	stw r3, 72(r1)
+-	addi r3, r26, 120
+-	stw r3, 68(r1)
+-	addi r3, r26, 12
++	addi r21, r8, gVRSharedMemory@l
++	addi r19, r3, -12
++	stfs f0, 48(r1)
++	addi r20, r3, -28
++	lfs f0, 188(r1)
++	addi r3, r21, 120
+ 	lis r6, _ab8a815a3d735ad3_LCPI24_0@ha
++	stw r3, 72(r1)
++	addi r3, r21, 12
++	stfs f0, 44(r1)
+ 	lis r7, _ab8a815a3d735ad3_LCPI24_3@ha
+-	stw r3, 64(r1)
+-	addi r3, r26, 124
++	lfs f0, 192(r1)
++	li r27, 0
++	lfs f16, _ab8a815a3d735ad3_LCPI24_0@l(r6)
++	addi r23, r21, 8
+ 	stfs f0, 40(r1)
+-	li r9, _ab8a815a3d735ad3_LCPI24_2@l
+-	lfs f0, 188(r1)
+-	addi r16, r26, 132
+-	lfs f27, 192(r1)
+-	addi r15, r26, 24
+-	lfs f26, 196(r1)
+-	addi r14, r26, 136
+-	lfs f25, 200(r1)
+-	addi r31, r26, 28
+-	lfs f24, 204(r1)
+-	addi r23, r26, 140
+-	lfs f23, 208(r1)
+-	addi r22, r26, 32
+-	lfs f22, 212(r1)
+-	addi r21, r26, 144
+-	lfs f21, 216(r1)
+-	addi r20, r26, 36
+-	lfs f20, 220(r1)
+-	addi r19, r26, 148
+-	lfs f19, 224(r1)
+-	addi r18, r26, 40
+-	lfs f18, _ab8a815a3d735ad3_LCPI24_0@l(r6)
+-	addi r17, r26, 152
+-	lfs f17, _ab8a815a3d735ad3_LCPI24_3@l(r7)
++	addi r28, r21, 20
++	lfs f0, 196(r1)
++	addi r18, r21, 132
++	stw r3, 68(r1)
++	addi r3, r21, 124
++	stfs f0, 36(r1)
++	addi r17, r21, 24
++	lfs f0, 200(r1)
++	addi r16, r21, 136
++	lfs f29, 204(r1)
++	addi r15, r21, 28
++	lfs f21, 208(r1)
++	addi r14, r21, 140
++	lfs f20, 212(r1)
++	addi r31, r21, 32
++	lfs f19, 216(r1)
++	fmr f22, f16
++	lfs f18, 220(r1)
++	lfs f17, 224(r1)
++	lfs f15, _ab8a815a3d735ad3_LCPI24_3@l(r7)
++	stw r3, 64(r1)
++	addi r3, r21, 16
+ 	stw r3, 60(r1)
+-	addi r3, r26, 16
++	addi r3, r21, 128
+ 	stw r3, 56(r1)
+-	addi r3, r26, 128
+-	stw r3, 52(r1)
+-	addi r3, r26, 20
+-	stw r3, 48(r1)
+-	addis r3, r9, _ab8a815a3d735ad3_LCPI24_2@ha
+-	stfs f0, 36(r1)
+-	stw r3, 32(r1)
+-_ab8a815a3d735ad3_LBB24_170:
+-	lwzu r3, 28(r25)
+-	mr	r29, r24
+-	addi r24, r24, 28
++	li r3, _ab8a815a3d735ad3_LCPI24_2@l
++	addis r3, r3, _ab8a815a3d735ad3_LCPI24_2@ha
++	stfs f0, 32(r1)
++	stw r3, 28(r1)
++_ab8a815a3d735ad3_LBB24_171:
++	lwzu r3, 28(r20)
++	mr	r30, r19
++	addi r19, r19, 28
+ 	cmplwi	r3, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB24_207
++	beq	cr0, _ab8a815a3d735ad3_LBB24_209
+ 	lwz r3, 4(r3)
+ 	cmplwi	r3, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB24_207
+-	mr	r30, r3
+-	lwzu r4, 64(r30)
+-	stwbrx r4, 0, r27
++	beq	cr0, _ab8a815a3d735ad3_LBB24_209
++	mr	r25, r3
++	lwzu r4, 64(r25)
++	stwbrx r4, 0, r24
+ 	lfs f0, 80(r1)
+-	lfs f1, 28(r29)
++	lfs f1, 28(r30)
+ 	fsubs f0, f0, f1
+-	fcmpu cr0, f0, f18
+-	bge cr0, _ab8a815a3d735ad3_LBB24_174
++	fcmpu cr0, f0, f16
++	bge cr0, _ab8a815a3d735ad3_LBB24_175
+ 	fneg f0, f0
+-_ab8a815a3d735ad3_LBB24_174:
+-	fcmpu cr0, f0, f17
+-	bgt	cr0, _ab8a815a3d735ad3_LBB24_207
++_ab8a815a3d735ad3_LBB24_175:
++	fcmpu cr0, f0, f15
++	bgt	cr0, _ab8a815a3d735ad3_LBB24_209
+ 	lwz r4, 76(r1)
+-	fcmpu cr0, f31, f18
+-	lwz r5, 68(r1)
+-	li r6, 1
+-	lfsx f0, r26, r4
++	fcmpu cr0, f31, f16
++	lwz r5, 64(r1)
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_178
++	ori r6, r14, 0
++	b _ab8a815a3d735ad3_LBB24_179
++_ab8a815a3d735ad3_LBB24_178:
++	addi r6, r15, 0
++_ab8a815a3d735ad3_LBB24_179:
++	addi r7, r21, 152
++	lfsx f0, r21, r4
+ 	lwz r4, 72(r1)
+-	lfs f14, 20(r29)
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_177
+-	ori r4, r5, 0
+-	b _ab8a815a3d735ad3_LBB24_177
+-_ab8a815a3d735ad3_LBB24_177:
+-	lwz r5, 60(r1)
++	lfs f27, 20(r30)
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_180
++	b _ab8a815a3d735ad3_LBB24_181
++_ab8a815a3d735ad3_LBB24_180:
++	addi r4, r23, 0
++_ab8a815a3d735ad3_LBB24_181:
++	lfs f14, 16(r30)
+ 	lfs f1, 0(r4)
+-	lwz r4, 64(r1)
+-	lfs f16, 16(r29)
+-	fmuls f1, f14, f1
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_179
++	lwz r4, 68(r1)
++	lfs f28, 24(r30)
++	fmuls f1, f27, f1
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_183
+ 	ori r4, r5, 0
+-	b _ab8a815a3d735ad3_LBB24_179
+-_ab8a815a3d735ad3_LBB24_179:
+-	lwz r5, 52(r1)
++	b _ab8a815a3d735ad3_LBB24_183
++_ab8a815a3d735ad3_LBB24_183:
++	lwz r5, 56(r1)
++	fmadds f0, f0, f14, f1
+ 	lfs f2, 0(r4)
+-	fmadds f0, f0, f16, f1
+-	lwz r4, 56(r1)
+-	lfs f15, 24(r29)
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_181
++	lwz r4, 60(r1)
++	fmadds f0, f2, f28, f0
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_185
+ 	ori r4, r5, 0
+-	ori r5, r17, 0
+-	b _ab8a815a3d735ad3_LBB24_182
+-_ab8a815a3d735ad3_LBB24_181:
+-	addi r5, r18, 0
+-_ab8a815a3d735ad3_LBB24_182:
+-	lfs f3, 0(r4)
+-	fmadds f0, f2, f15, f0
+-	lwz r4, 48(r1)
+-	fadds f30, f0, f3
+-	stfs f30, 80(r1)
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_184
+-	ori r4, r16, 0
+-	b _ab8a815a3d735ad3_LBB24_184
+-_ab8a815a3d735ad3_LBB24_184:
+-	lfs f0, 0(r4)
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_186
+-	ori r4, r14, 0
+-	b _ab8a815a3d735ad3_LBB24_187
++	ori r5, r16, 0
++	b _ab8a815a3d735ad3_LBB24_186
++_ab8a815a3d735ad3_LBB24_185:
++	addi r5, r17, 0
+ _ab8a815a3d735ad3_LBB24_186:
+-	addi r4, r15, 0
+-_ab8a815a3d735ad3_LBB24_187:
+-	lfs f1, 0(r4)
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_189
+-	ori r4, r23, 0
+-	b _ab8a815a3d735ad3_LBB24_190
++	lfs f3, 0(r4)
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_188
++	ori r4, r18, 0
++	b _ab8a815a3d735ad3_LBB24_189
++_ab8a815a3d735ad3_LBB24_188:
++	addi r4, r28, 0
+ _ab8a815a3d735ad3_LBB24_189:
+-	addi r4, r31, 0
++	fadds f26, f0, f3
++	stfs f26, 80(r1)
++	lfs f1, 0(r5)
++	addi r5, r21, 36
++	lfs f0, 0(r4)
++	addi r4, r21, 144
++	lfs f2, 0(r6)
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_190
++	b _ab8a815a3d735ad3_LBB24_191
+ _ab8a815a3d735ad3_LBB24_190:
+-	lfs f2, 0(r4)
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_192
+-	ori r4, r21, 0
++	addi r4, r31, 0
++_ab8a815a3d735ad3_LBB24_191:
++	fmuls f1, f27, f1
++	lfs f3, 0(r4)
++	fmadds f0, f0, f14, f1
++	fmadds f0, f2, f28, f0
++	addi r6, r21, 148
++	addi r4, r21, 40
++	fadds f25, f0, f3
++	stfs f25, 84(r1)
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_193
++	ori r5, r6, 0
++	ori r4, r7, 0
+ 	b _ab8a815a3d735ad3_LBB24_193
+-_ab8a815a3d735ad3_LBB24_192:
+-	addi r4, r22, 0
+ _ab8a815a3d735ad3_LBB24_193:
+-	lfs f3, 0(r4)
+-	fmuls f1, f14, f1
+-	fmadds f0, f0, f16, f1
+-	fmadds f0, f2, f15, f0
+-	fadds f29, f0, f3
+-	stfs f29, 84(r1)
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_195
+-	ori r4, r19, 0
+-	b _ab8a815a3d735ad3_LBB24_196
++	li r6, 1
++	lfs f0, 0(r5)
++	addi r5, r21, 44
++	lfs f1, 0(r4)
++	addi r4, r21, 156
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_194
++	b _ab8a815a3d735ad3_LBB24_195
++_ab8a815a3d735ad3_LBB24_194:
++	addi r4, r5, 0
+ _ab8a815a3d735ad3_LBB24_195:
+-	addi r4, r20, 0
+-_ab8a815a3d735ad3_LBB24_196:
+-	lfs f0, 0(r4)
+-	addi r4, r26, 44
+-	lfs f1, 0(r5)
+-	addi r5, r26, 156
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_198
+-	ori r4, r5, 0
+-	b _ab8a815a3d735ad3_LBB24_198
+-_ab8a815a3d735ad3_LBB24_198:
+-	addi r5, r26, 160
++	addi r5, r21, 160
+ 	lfs f2, 0(r4)
+-	addi r4, r26, 48
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_200
++	addi r4, r21, 48
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_197
+ 	ori r4, r5, 0
+-	b _ab8a815a3d735ad3_LBB24_200
+-_ab8a815a3d735ad3_LBB24_200:
+-	fmuls f1, f14, f1
++	b _ab8a815a3d735ad3_LBB24_197
++_ab8a815a3d735ad3_LBB24_197:
++	fmuls f1, f27, f1
+ 	lfs f3, 0(r4)
+-	fmadds f0, f0, f16, f1
+-	fmadds f0, f2, f15, f0
++	fmadds f0, f0, f14, f1
++	fmadds f0, f2, f28, f0
+ 	addi r4, r1, 80
+-	fadds f28, f0, f3
++	fadds f24, f0, f3
+ 	li r5, 3
+-	stfs f28, 88(r1)
++	stfs f24, 88(r1)
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+-	fcmpu cr0, f28, f18
+-	beq	cr0, _ab8a815a3d735ad3_LBB24_207
+-	fmuls f0, f14, f21
+-	fmadds f0, f22, f16, f0
+-	fmadds f0, f20, f15, f0
+-	fadds f1, f19, f0
+-	fcmpu cr0, f1, f18
+-	beq	cr0, _ab8a815a3d735ad3_LBB24_207
+-	fmuls f0, f14, f25
+-	fmadds f0, f26, f16, f0
+-	fmadds f0, f24, f15, f0
+-	fadds f0, f23, f0
+-	fdivs f2, f0, f1
+-	lfs f0, 32(r29)
+-	fsubs f3, f0, f2
+-	fcmpu cr0, f3, f18
+-	bge cr0, _ab8a815a3d735ad3_LBB24_204
++	fcmpu cr0, f24, f16
++	beq	cr0, _ab8a815a3d735ad3_LBB24_208
++	fmuls f0, f19, f27
++	fmadds f0, f20, f14, f0
++	fmadds f0, f18, f28, f0
++	fadds f0, f17, f0
++	fcmpu cr0, f0, f16
++	beq	cr0, _ab8a815a3d735ad3_LBB24_208
++	lfs f1, 32(r1)
++	lfs f2, 36(r1)
++	fmuls f1, f1, f27
++	fmadds f1, f2, f14, f1
++	fmadds f1, f29, f28, f1
++	fadds f1, f21, f1
++	fdivs f2, f1, f0
++	lfs f1, 32(r30)
++	fsubs f23, f1, f2
++	fcmpu cr0, f23, f16
++	bge cr0, _ab8a815a3d735ad3_LBB24_201
++	fneg f23, f23
++_ab8a815a3d735ad3_LBB24_201:
++	fadds f3, f2, f1
++	fcmpu cr0, f3, f16
++	bge cr0, _ab8a815a3d735ad3_LBB24_203
+ 	fneg f3, f3
+-_ab8a815a3d735ad3_LBB24_204:
+-	fadds f4, f2, f0
+-	fcmpu cr0, f4, f18
+-	bge cr0, _ab8a815a3d735ad3_LBB24_206
+-	fneg f4, f4
+-_ab8a815a3d735ad3_LBB24_206:
+-	lfs f7, 40(r1)
+-	fcmpu cr7, f3, f4
+-	lfs f8, 44(r1)
++_ab8a815a3d735ad3_LBB24_203:
++	fcmpu cr7, f23, f3
+ 	.int 0x7C600026 ; mfcr r3
+ 	.int 0x7C800026 ; mfcr r4
+-	fmuls f4, f28, f28
+ 	clrlwi	r3, r3, 31
+ 	rlwinm r4, r4, 30, 31, 31
+ 	xori r3, r3, 1
+ 	xori r4, r4, 1
+-	fmuls f7, f14, f7
+-	lfs f3, 36(r29)
+ 	and r3, r4, r3
+-	lwz r4, 32(r1)
+-	fmadds f7, f8, f16, f7
+-	lfs f8, 36(r1)
++	cmplwi	r3, 0
++	bne	cr0, _ab8a815a3d735ad3_LBB24_205
++	fmr f23, f3
++_ab8a815a3d735ad3_LBB24_205:
++	fcmpu cr0, f23, f22
++	bgt	cr0, _ab8a815a3d735ad3_LBB24_207
++	fmr f23, f22
++_ab8a815a3d735ad3_LBB24_207:
++	lfs f5, 48(r1)
++	fdivs f4, f25, f24
++	lfs f6, 52(r1)
+ 	slwi r3, r3, 2
+-	fmuls f3, f4, f3
+-	lfsx f4, r4, r3
+-	fmadds f7, f8, f15, f7
+-	lfs f8, 28(r29)
+-	fdivs f6, f29, f28
+-	addi r4, r1, 244
+-	mr	r3, r30
++	lwz r4, 28(r1)
+ 	li r5, 3
++	lfs f7, 36(r30)
+ 	li r6, 1
+-	fadds f7, f27, f7
+-	fdivs f5, f30, f28
+-	fdivs f7, f7, f1
+-	fsubs f2, f6, f2
+-	fmuls f1, f1, f1
+-	fsubs f5, f5, f7
+-	fmadds f0, f4, f2, f0
+-	fadds f5, f5, f8
+-	stfs f0, 248(r1)
+-	fdivs f0, f3, f1
+-	stfs f5, 244(r1)
++	fmuls f5, f5, f27
++	fmadds f5, f6, f14, f5
++	lfs f6, 44(r1)
++	fsubs f2, f4, f2
++	lfsx f4, r4, r3
++	fdivs f3, f26, f24
++	addi r4, r1, 244
++	mr	r3, r25
++	fmadds f5, f6, f28, f5
++	lfs f6, 40(r1)
++	fmuls f8, f24, f24
++	fmuls f7, f8, f7
++	fmadds f1, f4, f2, f1
++	fadds f5, f6, f5
++	lfs f6, 28(r30)
++	fdivs f5, f5, f0
++	stfs f1, 248(r1)
++	fmuls f0, f0, f0
++	fsubs f3, f3, f5
++	fadds f1, f3, f6
++	fdivs f0, f7, f0
++	stfs f1, 244(r1)
+ 	stfs f0, 252(r1)
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+-_ab8a815a3d735ad3_LBB24_207:
+-	addi r28, r28, -1
+-	cmplwi	r28, 0
+-	bc 12, gt, _ab8a815a3d735ad3_LBB24_170
++	fmr f22, f23
+ _ab8a815a3d735ad3_LBB24_208:
++	addi r27, r27, 1
++_ab8a815a3d735ad3_LBB24_209:
++	addi r22, r22, -1
++	cmplwi	r22, 0
++	bc 12, gt, _ab8a815a3d735ad3_LBB24_171
++	lwz r30, 16(r1)
++	b _ab8a815a3d735ad3_LBB24_215
++_ab8a815a3d735ad3_LBB24_211:
++	lis r3, _ab8a815a3d735ad3_LCPI24_0@ha
++	lfs f22, _ab8a815a3d735ad3_LCPI24_0@l(r3)
++	li r27, 0
++	b _ab8a815a3d735ad3_LBB24_213
++_ab8a815a3d735ad3_LBB24_212:
++	lis r3, _ab8a815a3d735ad3_LCPI24_0@ha
++	lfs f22, _ab8a815a3d735ad3_LCPI24_0@l(r3)
++_ab8a815a3d735ad3_LBB24_213:
++	fmr f30, f22
++	li r26, 0
++	b _ab8a815a3d735ad3_LBB24_216
++_ab8a815a3d735ad3_LBB24_214:
++	lwz r30, 16(r1)
++	li r27, 0
++_ab8a815a3d735ad3_LBB24_215:
++	lwz r28, 20(r1)
++_ab8a815a3d735ad3_LBB24_216:
++	lis r3, _ab8a815a3d735ad3_LCPI24_0@ha
++	lfs f28, _ab8a815a3d735ad3_LCPI24_0@l(r3)
++	mr	r5, r29
++	mr	r6, r28
++	mr	r7, r26
++	fcmpu cr7, f31, f28
++	.int 0x7C600026 ; mfcr r3
++	fmr f1, f28
++	rlwinm r3, r3, 29, 31, 31
++	xori r25, r3, 1
++	li r3, 2
++	mr	r4, r25
++	fmr f2, f30
++	bl import.coreinit.hook_NoteEffectFrame
++	cmplwi	r30, 0
++	beq	cr0, _ab8a815a3d735ad3_LBB24_221
++	cmplwi	r30, 16
++	li r3, 16
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_219
++	ori r6, r3, 0
++	b _ab8a815a3d735ad3_LBB24_220
++_ab8a815a3d735ad3_LBB24_219:
++	addi r6, r30, 0
++_ab8a815a3d735ad3_LBB24_220:
++	li r3, 3
++	mr	r4, r25
++	mr	r5, r30
++	mr	r7, r27
++	fmr f1, f28
++	fmr f2, f22
++	bl import.coreinit.hook_NoteEffectFrame
++_ab8a815a3d735ad3_LBB24_221:
+ 	lfd f31, 504(r1)
+ 	lfd f30, 496(r1)
+ 	lfd f29, 488(r1)
+@@ -3927,10 +4008,10 @@ _ab8a815a3d735ad3_Lfunc_begin28:
+ 	beqlr	cr0
+ 	lwz r4, 0(r3)
+ 	cmplwi	r4, 0
+-	beqlr	cr0
++	beq	cr0, _ab8a815a3d735ad3_LBB28_7
+ 	lwz r3, 4(r3)
+ 	cmplwi	r3, 320
+-	bnelr	cr0
++	bne	cr0, _ab8a815a3d735ad3_LBB28_7
+ 	lis r3, _ab8a815a3d735ad3_ZL10s_bufCount@ha
+ 	addi r5, r3, _ab8a815a3d735ad3_ZL10s_bufCount@l
+ 	li r6, 1
+@@ -3942,18 +4023,39 @@ _ab8a815a3d735ad3_Ltmp8:
+ 
+ 	cmplwi	r3, 107
+ 	bgtlr	cr0
+-	mulli r5, r3, 68
+-	lis r3, _ab8a815a3d735ad3_ZL6s_bufs@ha
+-	addi r3, r3, _ab8a815a3d735ad3_ZL6s_bufs@l
+-	stwux r4, r3, r5
+-	addi r4, r4, 64
+-	li r5, 16
+-	mtctr r5
++	lis r6, _ab8a815a3d735ad3_ZL6s_bufs@ha
++	mulli r3, r3, 72
++	addi r6, r6, _ab8a815a3d735ad3_ZL6s_bufs@l
++	addi r5, r4, 64
++	stwux r4, r6, r3
++	li r7, 16
++	mtctr r7
+ _ab8a815a3d735ad3_LBB28_5:
+-	lwz r5, 0(r4)
+-	addi r4, r4, 4
+-	stwu r5, 4(r3)
++	lwz r7, 0(r5)
++	addi r5, r5, 4
++	stwu r7, 4(r6)
+ 	bdnz _ab8a815a3d735ad3_LBB28_5
++	lfs f0, 28(r4)
++	lfs f1, 12(r4)
++	lfs f2, 44(r4)
++	fmuls f0, f0, f0
++	lis r4, _ab8a815a3d735ad3_ZL6s_bufs@ha
++	fmadds f0, f1, f1, f0
++	addi r4, r4, _ab8a815a3d735ad3_ZL6s_bufs@l
++	fmadds f0, f2, f2, f0
++	add r3, r4, r3
++	stfs f0, 68(r3)
++	blr
++_ab8a815a3d735ad3_LBB28_7:
++	lis r3, _ab8a815a3d735ad3_ZL13s_bufRejected@ha
++	addi r3, r3, _ab8a815a3d735ad3_ZL13s_bufRejected@l
++	li r4, 1
++_ab8a815a3d735ad3_Ltmp9:
++	lwarx r5, 0, r3
++	add r6, r5, r4
++	stwcx. r6, 0, r3
++	bne cr0, _ab8a815a3d735ad3_Ltmp9
++
+ 	blr
+ _ab8a815a3d735ad3_Lfunc_end28:
+ 
+@@ -3963,6 +4065,8 @@ _ab8a815a3d735ad3_Lfunc_begin29:
+ 	lis r3, _ab8a815a3d735ad3_ZL10s_bufCount@ha
+ 	li r4, 0
+ 	stw r4, _ab8a815a3d735ad3_ZL10s_bufCount@l(r3)
++	lis r3, _ab8a815a3d735ad3_ZL13s_bufRejected@ha
++	stw r4, _ab8a815a3d735ad3_ZL13s_bufRejected@l(r3)
+ 	lis r3, _ab8a815a3d735ad3_ZL11s_starCount@ha
+ 	stw r4, _ab8a815a3d735ad3_ZL11s_starCount@l(r3)
+ 	blr
+@@ -3975,319 +4079,406 @@ _ab8a815a3d735ad3_LCPI30_0:
+ hook_recalcParticleUniforms:
+ _ab8a815a3d735ad3_Lfunc_begin30:
+ 	mflr r0
+-	stwu r1, -336(r1)
+-	stw r0, 340(r1)
++	stwu r1, -352(r1)
++	stw r0, 356(r1)
+ 	lis r3, _ab8a815a3d735ad3_ZL10s_bufCount@ha
+-	stw r14, 224(r1)
+-	lis r4, gVRSharedMemory@ha
+-	stw r15, 228(r1)
+-	stw r16, 232(r1)
+-	stw r17, 236(r1)
+-	stw r18, 240(r1)
+-	stw r19, 244(r1)
+-	stw r20, 248(r1)
+-	stw r21, 252(r1)
+-	stw r22, 256(r1)
+-	stw r23, 260(r1)
+-	stw r24, 264(r1)
+-	stw r25, 268(r1)
+-	stw r26, 272(r1)
+-	stw r27, 276(r1)
+-	stw r28, 280(r1)
+-	stw r29, 284(r1)
+-	stw r30, 288(r1)
+-	stw r31, 292(r1)
+-	stfd f27, 296(r1)
+-	stfd f28, 304(r1)
+-	stfd f29, 312(r1)
+-	stfd f30, 320(r1)
+-	stfd f31, 328(r1)
++	stw r14, 216(r1)
++	lis r4, _ab8a815a3d735ad3_ZL13s_bufRejected@ha
++	stw r15, 220(r1)
++	stw r16, 224(r1)
++	stw r17, 228(r1)
++	stw r18, 232(r1)
++	stw r19, 236(r1)
++	stw r20, 240(r1)
++	stw r21, 244(r1)
++	stw r22, 248(r1)
++	stw r23, 252(r1)
++	stw r24, 256(r1)
++	stw r25, 260(r1)
++	stw r26, 264(r1)
++	stw r27, 268(r1)
++	stw r28, 272(r1)
++	stw r29, 276(r1)
++	stw r30, 280(r1)
++	stw r31, 284(r1)
++	stfd f24, 288(r1)
++	stfd f25, 296(r1)
++	stfd f26, 304(r1)
++	stfd f27, 312(r1)
++	stfd f28, 320(r1)
++	stfd f29, 328(r1)
++	stfd f30, 336(r1)
++	stfd f31, 344(r1)
++	fmr f31, f1
+ 	lwz r3, _ab8a815a3d735ad3_ZL10s_bufCount@l(r3)
+-	lwz r5, gVRSharedMemory@l(r4)
+-	cmplwi	r5, 1
+-	bne	cr0, _ab8a815a3d735ad3_LBB30_66
++	lwz r5, _ab8a815a3d735ad3_ZL13s_bufRejected@l(r4)
++	lis r4, gVRSharedMemory@ha
++	lwz r6, gVRSharedMemory@l(r4)
++	cmplwi	r3, 108
++	add r27, r5, r3
++	cmplwi cr1, r6, 1
++	li r6, 108
++	bc 12, lt, _ab8a815a3d735ad3_LBB30_2
++	ori r28, r6, 0
++	b _ab8a815a3d735ad3_LBB30_3
++_ab8a815a3d735ad3_LBB30_2:
++	addi r28, r3, 0
++_ab8a815a3d735ad3_LBB30_3:
++	bne	cr1, _ab8a815a3d735ad3_LBB30_10
+ 	lis r5, _ab8a815a3d735ad3_LCPI30_0@ha
+ 	lfs f0, _ab8a815a3d735ad3_LCPI30_0@l(r5)
+ 	li r5, 164
+ 	li r6, 52
+ 	addi r4, r4, gVRSharedMemory@l
+-	fcmpu cr0, f1, f0
+-	bc 12, lt, _ab8a815a3d735ad3_LBB30_2
+-	b _ab8a815a3d735ad3_LBB30_3
+-_ab8a815a3d735ad3_LBB30_2:
++	fcmpu cr0, f31, f0
++	bc 12, lt, _ab8a815a3d735ad3_LBB30_5
++	b _ab8a815a3d735ad3_LBB30_6
++_ab8a815a3d735ad3_LBB30_5:
+ 	addi r5, r6, 0
+-_ab8a815a3d735ad3_LBB30_3:
+-	fmr f31, f1
++_ab8a815a3d735ad3_LBB30_6:
+ 	lfsx f1, r4, r5
+ 	fcmpu cr1, f1, f0
+-	beq	cr1, _ab8a815a3d735ad3_LBB30_66
++	beq	cr1, _ab8a815a3d735ad3_LBB30_10
+ 	lis r5, gVRSharedMemory@ha
+ 	addi r5, r5, gVRSharedMemory@l
+ 	addi r6, r5, 72
+ 	addi r5, r5, 184
+ 	fcmpu cr1, f31, f0
+-	bc 12, 4*cr1+lt, _ab8a815a3d735ad3_LBB30_5
+-	b _ab8a815a3d735ad3_LBB30_6
+-_ab8a815a3d735ad3_LBB30_5:
++	bc 12, 4*cr1+lt, _ab8a815a3d735ad3_LBB30_8
++	b _ab8a815a3d735ad3_LBB30_9
++_ab8a815a3d735ad3_LBB30_8:
+ 	addi r5, r6, 0
+-_ab8a815a3d735ad3_LBB30_6:
++_ab8a815a3d735ad3_LBB30_9:
+ 	lfs f1, 0(r5)
+ 	fcmpu cr1, f1, f0
+-	beq	cr1, _ab8a815a3d735ad3_LBB30_66
++	bne	cr1, _ab8a815a3d735ad3_LBB30_12
++_ab8a815a3d735ad3_LBB30_10:
++	lis r3, _ab8a815a3d735ad3_LCPI30_0@ha
++	lfs f1, _ab8a815a3d735ad3_LCPI30_0@l(r3)
++	mr	r5, r27
++	mr	r6, r28
++	li r7, 0
++	fcmpu cr7, f31, f1
++	.int 0x7C600026 ; mfcr r3
++	fmr f2, f1
++	rlwinm r3, r3, 29, 31, 31
++	xori r4, r3, 1
++	li r3, 0
++	bl import.coreinit.hook_NoteEffectFrame
++_ab8a815a3d735ad3_LBB30_11:
++	lfd f31, 344(r1)
++	lfd f30, 336(r1)
++	lfd f29, 328(r1)
++	lfd f28, 320(r1)
++	lfd f27, 312(r1)
++	lfd f26, 304(r1)
++	lfd f25, 296(r1)
++	lfd f24, 288(r1)
++	lwz r31, 284(r1)
++	lwz r30, 280(r1)
++	lwz r29, 276(r1)
++	lwz r28, 272(r1)
++	lwz r27, 268(r1)
++	lwz r26, 264(r1)
++	lwz r25, 260(r1)
++	lwz r24, 256(r1)
++	lwz r23, 252(r1)
++	lwz r22, 248(r1)
++	lwz r21, 244(r1)
++	lwz r20, 240(r1)
++	lwz r19, 236(r1)
++	lwz r18, 232(r1)
++	lwz r17, 228(r1)
++	lwz r16, 224(r1)
++	lwz r15, 220(r1)
++	lwz r14, 216(r1)
++	lwz r0, 356(r1)
++	addi r1, r1, 352
++	mtlr r0
++	blr
++_ab8a815a3d735ad3_LBB30_12:
++	cmplwi cr1, r3, 0
++	lis r3, _ab8a815a3d735ad3_LCPI30_0@ha
++	lfs f28, _ab8a815a3d735ad3_LCPI30_0@l(r3)
+ 	addi r5, r4, 116
+ 	addi r6, r4, 4
+-	bc 12, lt, _ab8a815a3d735ad3_LBB30_9
+-	ori r30, r5, 0
+-	b _ab8a815a3d735ad3_LBB30_10
+-_ab8a815a3d735ad3_LBB30_9:
+-	addi r30, r6, 0
+-_ab8a815a3d735ad3_LBB30_10:
+-	addi r5, r4, 164
++	addi r7, r4, 164
+ 	addi r4, r4, 52
+-	cmplwi cr1, r3, 0
+-	addi r29, r1, 60
+-	bc 12, lt, _ab8a815a3d735ad3_LBB30_12
+-	ori r27, r5, 0
+-	b _ab8a815a3d735ad3_LBB30_13
+-_ab8a815a3d735ad3_LBB30_12:
+-	addi r27, r4, 0
+-_ab8a815a3d735ad3_LBB30_13:
+-	beq	cr1, _ab8a815a3d735ad3_LBB30_45
+-	addi r4, r1, 124
+-	addi r7, r1, 120
+-	addi r8, r1, 44
+-	stw r4, 56(r1)
+-	cmplwi cr1, r3, 108
+-	li r4, 108
+-	li r5, 116
+-	li r6, 4
+-	stw r7, 52(r1)
+-	addi r7, r1, 152
+-	stw r8, 36(r1)
+-	lis r8, gVRSharedMemory@ha
+-	stw r7, 48(r1)
+-	addi r7, r27, -4
+-	lis r9, _ab8a815a3d735ad3_LCPI30_0@ha
+-	bc 12, 4*cr1+lt, _ab8a815a3d735ad3_LBB30_16
+-	ori r19, r4, 0
+-	b _ab8a815a3d735ad3_LBB30_17
+-_ab8a815a3d735ad3_LBB30_16:
+-	addi r19, r3, 0
+-_ab8a815a3d735ad3_LBB30_17:
+-	bc 12, lt, _ab8a815a3d735ad3_LBB30_19
+-	ori r3, r5, 0
+-	b _ab8a815a3d735ad3_LBB30_20
+-_ab8a815a3d735ad3_LBB30_19:
+-	addi r3, r6, 0
+-_ab8a815a3d735ad3_LBB30_20:
+-	addi r16, r8, gVRSharedMemory@l
+-	stw r7, 44(r1)
+-	addi r7, r1, 108
+-	stw r3, 32(r1)
+-	addi r3, r16, 20
+-	lfs f30, _ab8a815a3d735ad3_LCPI30_0@l(r9)
+-	li r22, 0
+-	stw r7, 40(r1)
+-	lis r7, _ab8a815a3d735ad3_ZL6s_bufs@ha
+-	stw r3, 28(r1)
+-	addi r3, r16, 132
+-	addi r26, r7, _ab8a815a3d735ad3_ZL6s_bufs@l
+-	stw r3, 24(r1)
+-	addi r3, r16, 36
+-	li r10, 8
+-	addi r15, r26, 36
++	addi r30, r1, 52
++	bc 12, lt, _ab8a815a3d735ad3_LBB30_14
++	ori r29, r5, 0
++	ori r24, r7, 0
++	b _ab8a815a3d735ad3_LBB30_15
++_ab8a815a3d735ad3_LBB30_14:
++	addi r29, r6, 0
++	addi r24, r4, 0
++_ab8a815a3d735ad3_LBB30_15:
++	beq	cr1, _ab8a815a3d735ad3_LBB30_50
++	addi r6, r1, 112
++	stw r6, 44(r1)
++	addi r6, r1, 144
++	stw r6, 40(r1)
++	addi r6, r24, -4
++	lfs f27, _ab8a815a3d735ad3_LCPI30_0@l(r3)
++	lis r3, gVRSharedMemory@ha
++	stw r6, 36(r1)
++	addi r6, r1, 100
++	addi r31, r3, gVRSharedMemory@l
++	addi r4, r1, 116
++	stw r6, 32(r1)
++	lis r6, _ab8a815a3d735ad3_ZL6s_bufs@ha
++	addi r3, r31, 20
++	stw r4, 48(r1)
++	li r4, 116
++	li r5, 4
++	addi r23, r6, _ab8a815a3d735ad3_ZL6s_bufs@l
+ 	stw r3, 20(r1)
+-	addi r3, r16, 148
+-	addi r20, r16, 8
+-	addi r25, r16, 120
+-	addi r24, r16, 24
+-	addi r23, r16, 136
+-	addi r21, r16, 40
+-	addi r18, r16, 152
+-	addi r14, r16, 12
+-	addi r31, r16, 124
+-	addi r28, r16, 28
++	addi r3, r31, 132
++	li r19, 0
++	addi r7, r1, 36
++	li r8, 8
++	bc 12, lt, _ab8a815a3d735ad3_LBB30_17
++	b _ab8a815a3d735ad3_LBB30_18
++_ab8a815a3d735ad3_LBB30_17:
++	addi r4, r5, 0
++_ab8a815a3d735ad3_LBB30_18:
++	addi r16, r23, 36
+ 	stw r3, 16(r1)
+-_ab8a815a3d735ad3_LBB30_21:
+-	mulli r3, r22, 68
+-	mr	r17, r26
+-	lwzux r3, r17, r3
++	addi r3, r31, 36
++	addi r22, r31, 148
++	addi r21, r31, 8
++	addi r20, r31, 120
++	addi r18, r31, 24
++	addi r15, r31, 136
++	addi r26, r31, 40
++	addi r17, r31, 152
++	fmr f0, f27
++	fmr f1, f27
++	li r25, 0
++	stw r7, 28(r1)
++	stw r4, 24(r1)
++	stw r3, 12(r1)
++_ab8a815a3d735ad3_LBB30_19:
++	mulli r4, r19, 72
++	mr	r14, r23
++	lwzux r3, r14, r4
+ 	cmplwi	r3, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB30_44
+-	mtctr r10
+-	lwz r5, 44(r1)
+-	addi r4, r17, 32
+-	lwz r6, 52(r1)
++	beq	cr0, _ab8a815a3d735ad3_LBB30_25
++	add r4, r23, r4
++	lfs f30, 68(r4)
++	cmplwi	r25, 0
++	beq	cr0, _ab8a815a3d735ad3_LBB30_26
++	fcmpu cr0, f30, f1
++	fmr f29, f30
++	blt	cr0, _ab8a815a3d735ad3_LBB30_23
++	fmr f29, f1
+ _ab8a815a3d735ad3_LBB30_23:
+-	lwzu r7, 4(r5)
+-	stwu r7, 4(r6)
+-	bdnz _ab8a815a3d735ad3_LBB30_23
+-	mtctr r10
+-	lwz r5, 48(r1)
++	fcmpu cr0, f30, f0
++	bgt	cr0, _ab8a815a3d735ad3_LBB30_27
++	fmr f30, f0
++	b _ab8a815a3d735ad3_LBB30_27
+ _ab8a815a3d735ad3_LBB30_25:
+-	lwzu r6, 4(r4)
+-	stwu r6, 4(r5)
+-	bdnz _ab8a815a3d735ad3_LBB30_25
+-	lwz r4, 32(r1)
+-	fcmpu cr0, f31, f30
+-	lwz r5, 24(r1)
+-	bc 12, lt, _ab8a815a3d735ad3_LBB30_28
+-	ori r6, r23, 0
+-	ori r7, r18, 0
+-	b _ab8a815a3d735ad3_LBB30_29
++	fmr f29, f1
++	fmr f30, f0
++	b _ab8a815a3d735ad3_LBB30_49
++_ab8a815a3d735ad3_LBB30_26:
++	fmr f29, f30
++_ab8a815a3d735ad3_LBB30_27:
++	mtctr r8
++	lwz r5, 36(r1)
++	addi r4, r14, 32
++	lwz r6, 44(r1)
+ _ab8a815a3d735ad3_LBB30_28:
+-	addi r6, r24, 0
+-	addi r7, r21, 0
+-_ab8a815a3d735ad3_LBB30_29:
+-	lfsx f0, r16, r4
+-	lwz r4, 28(r1)
+-	lfs f4, 0(r6)
+-	addi r6, r16, 156
+-	bc 12, lt, _ab8a815a3d735ad3_LBB30_31
+-	ori r4, r5, 0
+-	b _ab8a815a3d735ad3_LBB30_31
+-_ab8a815a3d735ad3_LBB30_31:
+-	lwz r5, 16(r1)
+-	lfs f1, 0(r4)
+-	lwz r4, 20(r1)
+-	lfs f5, 0(r7)
+-	addi r7, r16, 16
++	lwzu r7, 4(r5)
++	stwu r7, 4(r6)
++	bdnz _ab8a815a3d735ad3_LBB30_28
++	mtctr r8
++	lwz r5, 40(r1)
++_ab8a815a3d735ad3_LBB30_30:
++	lwzu r6, 4(r4)
++	stwu r6, 4(r5)
++	bdnz _ab8a815a3d735ad3_LBB30_30
++	lwz r6, 20(r1)
++	fcmpu cr0, f31, f27
++	lwz r7, 16(r1)
+ 	bc 12, lt, _ab8a815a3d735ad3_LBB30_33
+-	ori r4, r5, 0
+-	ori r5, r25, 0
++	ori r8, r20, 0
++	ori r9, r15, 0
+ 	b _ab8a815a3d735ad3_LBB30_34
+ _ab8a815a3d735ad3_LBB30_33:
+-	addi r5, r20, 0
++	addi r8, r21, 0
++	addi r9, r18, 0
+ _ab8a815a3d735ad3_LBB30_34:
+-	lfs f2, 0(r4)
+-	addi r4, r16, 140
+-	lfs f3, 0(r5)
+-	addi r5, r16, 44
++	addi r5, r31, 124
++	lwz r4, 24(r1)
+ 	bc 12, lt, _ab8a815a3d735ad3_LBB30_36
+-	ori r5, r6, 0
+-	ori r6, r31, 0
+-	b _ab8a815a3d735ad3_LBB30_37
++	ori r6, r7, 0
++	b _ab8a815a3d735ad3_LBB30_36
+ _ab8a815a3d735ad3_LBB30_36:
+-	addi r4, r28, 0
+-	addi r6, r14, 0
+-_ab8a815a3d735ad3_LBB30_37:
+-	lfs f7, 0(r4)
+-	addi r4, r16, 32
+-	lfs f8, 0(r5)
+-	addi r5, r16, 144
+-	bc 12, lt, _ab8a815a3d735ad3_LBB30_39
+-	ori r4, r5, 0
+-	b _ab8a815a3d735ad3_LBB30_39
+-_ab8a815a3d735ad3_LBB30_39:
+-	addi r5, r16, 48
+-	lfs f10, 0(r4)
+-	addi r4, r16, 160
+-	lfs f6, 0(r6)
+-	addi r6, r16, 128
++	lwz r7, 12(r1)
++	lfsx f0, r31, r4
++	addi r4, r31, 12
++	bc 12, lt, _ab8a815a3d735ad3_LBB30_38
++	ori r7, r22, 0
++	b _ab8a815a3d735ad3_LBB30_38
++_ab8a815a3d735ad3_LBB30_38:
++	lfs f1, 0(r6)
++	addi r6, r31, 28
++	lfs f2, 0(r7)
++	addi r7, r31, 140
++	lfs f3, 0(r8)
++	addi r8, r31, 44
++	lfs f4, 0(r9)
++	addi r9, r31, 156
+ 	bc 12, lt, _ab8a815a3d735ad3_LBB30_40
++	ori r4, r5, 0
++	ori r5, r7, 0
++	ori r6, r9, 0
++	ori r7, r17, 0
+ 	b _ab8a815a3d735ad3_LBB30_41
+ _ab8a815a3d735ad3_LBB30_40:
+-	addi r4, r5, 0
+-	addi r6, r7, 0
++	addi r5, r6, 0
++	addi r6, r8, 0
++	addi r7, r26, 0
+ _ab8a815a3d735ad3_LBB30_41:
++	lfs f5, 0(r7)
++	addi r7, r31, 16
++	lfs f6, 0(r4)
++	addi r4, r31, 128
++	lfs f7, 0(r5)
++	addi r5, r31, 32
++	lfs f8, 0(r6)
++	addi r6, r31, 144
++	bc 12, lt, _ab8a815a3d735ad3_LBB30_43
++	ori r5, r6, 0
++	b _ab8a815a3d735ad3_LBB30_44
++_ab8a815a3d735ad3_LBB30_43:
++	addi r4, r7, 0
++_ab8a815a3d735ad3_LBB30_44:
++	lfs f9, 0(r4)
++	addi r4, r31, 48
++	lfs f10, 0(r5)
++	addi r5, r31, 160
++	bc 12, lt, _ab8a815a3d735ad3_LBB30_46
++	ori r4, r5, 0
++	b _ab8a815a3d735ad3_LBB30_46
++_ab8a815a3d735ad3_LBB30_46:
+ 	lfs f11, 0(r4)
+ 	li r4, 4
+-	lfs f9, 0(r6)
+ 	mtctr r4
+-	lwz r4, 40(r1)
+-	lwz r5, 36(r1)
+-_ab8a815a3d735ad3_LBB30_42:
++	lwz r4, 32(r1)
++	lwz r5, 28(r1)
++_ab8a815a3d735ad3_LBB30_47:
+ 	lfsu f12, 16(r4)
+ 	lfs f13, 4(r4)
+-	lfs f29, 8(r4)
+-	fmuls f28, f13, f1
+-	fmadds f28, f12, f0, f28
+-	fmadds f28, f29, f2, f28
+-	fmuls f27, f13, f4
+-	stfsu f28, 16(r5)
+-	fmuls f28, f13, f7
++	lfs f26, 8(r4)
++	fmuls f25, f13, f1
++	fmadds f25, f12, f0, f25
++	fmadds f25, f26, f2, f25
++	fmuls f24, f13, f4
++	stfsu f25, 16(r5)
++	fmuls f25, f13, f7
+ 	fmuls f13, f13, f10
+-	fmadds f27, f12, f3, f27
+-	fmadds f28, f12, f6, f28
++	fmadds f24, f12, f3, f24
++	fmadds f25, f12, f6, f25
+ 	fmadds f12, f12, f9, f13
+ 	lfs f13, 12(r4)
+-	fmadds f12, f29, f11, f12
+-	fmadds f27, f29, f5, f27
+-	fmadds f28, f29, f8, f28
++	fmadds f12, f26, f11, f12
++	fmadds f24, f26, f5, f24
++	fmadds f25, f26, f8, f25
+ 	fadds f12, f13, f12
+-	stfs f27, 4(r5)
+-	stfs f28, 8(r5)
++	stfs f24, 4(r5)
++	stfs f25, 8(r5)
+ 	stfs f12, 12(r5)
+-	bdnz _ab8a815a3d735ad3_LBB30_42
+-	mr	r4, r30
++	bdnz _ab8a815a3d735ad3_LBB30_47
++	mr	r4, r29
+ 	li r5, 12
+ 	li r6, 1
++	addi r25, r25, 1
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+-	lwz r3, 0(r17)
++	lwz r3, 0(r14)
+ 	li r5, 8
+-	lwz r4, 56(r1)
++	lwz r4, 48(r1)
+ 	li r6, 1
+ 	addi r3, r3, 64
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+-	lwz r3, 0(r17)
+-	mr	r4, r29
++	lwz r3, 0(r14)
++	mr	r4, r30
+ 	li r5, 16
+ 	li r6, 1
+ 	addi r3, r3, 128
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+-	li r10, 8
+-_ab8a815a3d735ad3_LBB30_44:
+-	addi r22, r22, 1
+-	cmplw	r22, r19
+-	addi r15, r15, 68
+-	bne	cr0, _ab8a815a3d735ad3_LBB30_21
+-_ab8a815a3d735ad3_LBB30_45:
++	fmr f0, f30
++	fmr f1, f29
++	li r8, 8
++_ab8a815a3d735ad3_LBB30_49:
++	addi r19, r19, 1
++	cmplw	r19, r28
++	addi r16, r16, 72
++	bne	cr0, _ab8a815a3d735ad3_LBB30_19
++	b _ab8a815a3d735ad3_LBB30_51
++_ab8a815a3d735ad3_LBB30_50:
++	li r25, 0
++	fmr f29, f28
++	fmr f30, f28
++_ab8a815a3d735ad3_LBB30_51:
++	fcmpu cr7, f31, f28
++	.int 0x7C600026 ; mfcr r3
++	mr	r5, r27
++	rlwinm r3, r3, 29, 31, 31
++	xori r4, r3, 1
++	li r3, 0
++	mr	r6, r28
++	mr	r7, r25
++	fmr f1, f29
++	fmr f2, f30
++	bl import.coreinit.hook_NoteEffectFrame
+ 	lis r3, _ab8a815a3d735ad3_ZL11s_starCount@ha
+ 	lwz r3, _ab8a815a3d735ad3_ZL11s_starCount@l(r3)
+ 	cmplwi	r3, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB30_66
+-	addi r4, r1, 88
+-	stw r4, 56(r1)
++	beq	cr0, _ab8a815a3d735ad3_LBB30_11
++	addi r4, r1, 80
++	stw r4, 48(r1)
+ 	lis r4, _ab8a815a3d735ad3_ZL7s_stars@ha
+ 	cmplwi	r3, 4
+-	li r28, 4
++	li r27, 4
+ 	addi r17, r4, _ab8a815a3d735ad3_ZL7s_stars@l
+-	addi r26, r1, 136
+-	addi r25, r1, 56
+-	addi r24, r1, 120
+-	addi r21, r1, 152
+-	addi r20, r1, 188
++	addi r26, r1, 128
++	addi r25, r1, 48
++	addi r23, r1, 112
++	addi r21, r1, 144
++	addi r20, r1, 180
+ 	li r19, 3
+-	bc 12, lt, _ab8a815a3d735ad3_LBB30_48
+-	ori r3, r28, 0
+-	b _ab8a815a3d735ad3_LBB30_48
+-_ab8a815a3d735ad3_LBB30_48:
++	bc 12, lt, _ab8a815a3d735ad3_LBB30_54
++	ori r3, r27, 0
++	b _ab8a815a3d735ad3_LBB30_54
++_ab8a815a3d735ad3_LBB30_54:
+ 	addi r16, r17, 124
+ 	addi r15, r17, 100
+ 	addi r14, r17, 84
+ 	addi r31, r17, 68
+-	li r22, 0
+-	stw r3, 52(r1)
+-_ab8a815a3d735ad3_LBB30_49:
+-	mulli r3, r22, 152
+-	add r23, r17, r3
+-	mr	r4, r20
+-	addi r18, r23, 32
+-	addi r3, r23, 64
+-	addi r5, r23, 104
+-	li r6, 0
+-_ab8a815a3d735ad3_LBB30_50:
+-	slwi r7, r6, 4
+-	mr	r8, r30
++	li r28, 0
++	stw r3, 44(r1)
++_ab8a815a3d735ad3_LBB30_55:
++	mulli r3, r28, 152
++	add r22, r17, r3
++	addi r18, r22, 32
++	addi r3, r22, 64
++	addi r4, r22, 104
++	li r5, 0
++	mr	r6, r20
++_ab8a815a3d735ad3_LBB30_56:
++	slwi r7, r5, 4
++	mr	r8, r29
+ 	lfsux f0, r8, r7
+-	mulli r7, r6, 12
++	mulli r7, r5, 12
+ 	add r7, r7, r20
+ 	addi r7, r7, -4
+ 	lfs f1, 4(r8)
+ 	lfs f2, 8(r8)
+-	mr	r8, r5
++	mr	r8, r4
+ 	mtctr r19
+-_ab8a815a3d735ad3_LBB30_51:
++_ab8a815a3d735ad3_LBB30_57:
+ 	lfsu f3, 12(r8)
+ 	lfs f4, 4(r8)
+ 	lfs f5, 8(r8)
+@@ -4295,25 +4486,25 @@ _ab8a815a3d735ad3_LBB30_51:
+ 	fmadds f3, f0, f3, f4
+ 	fmadds f3, f2, f5, f3
+ 	stfsu f3, 4(r7)
+-	bdnz _ab8a815a3d735ad3_LBB30_51
+-	addi r6, r6, 1
+-	cmplwi	r6, 3
+-	addi r4, r4, 12
+-	bne	cr0, _ab8a815a3d735ad3_LBB30_50
++	bdnz _ab8a815a3d735ad3_LBB30_57
++	addi r5, r5, 1
++	cmplwi	r5, 3
++	addi r6, r6, 12
++	bne	cr0, _ab8a815a3d735ad3_LBB30_56
+ 	li r4, 0
+-	mr	r5, r29
+-_ab8a815a3d735ad3_LBB30_54:
++	mr	r5, r30
++_ab8a815a3d735ad3_LBB30_60:
+ 	mulli r7, r4, 12
+-	addi r6, r1, 188
++	addi r6, r1, 180
+ 	lfsux f0, r7, r6
+ 	slwi r6, r4, 4
+-	add r6, r6, r29
++	add r6, r6, r30
+ 	addi r6, r6, -4
+ 	lfs f1, 4(r7)
+ 	lfs f2, 8(r7)
+ 	mr	r7, r3
+-	mtctr r28
+-_ab8a815a3d735ad3_LBB30_55:
++	mtctr r27
++_ab8a815a3d735ad3_LBB30_61:
+ 	lfsu f3, 4(r7)
+ 	lfs f4, 16(r7)
+ 	lfs f5, 32(r7)
+@@ -4321,43 +4512,43 @@ _ab8a815a3d735ad3_LBB30_55:
+ 	fmadds f3, f0, f3, f4
+ 	fmadds f3, f2, f5, f3
+ 	stfsu f3, 4(r6)
+-	bdnz _ab8a815a3d735ad3_LBB30_55
++	bdnz _ab8a815a3d735ad3_LBB30_61
+ 	addi r4, r4, 1
+ 	cmplwi	r4, 3
+ 	addi r5, r5, 16
+-	bne	cr0, _ab8a815a3d735ad3_LBB30_54
+-	lfs f1, 80(r23)
+-	lfs f2, 96(r23)
+-	lfs f3, 112(r23)
++	bne	cr0, _ab8a815a3d735ad3_LBB30_60
++	lfs f1, 80(r22)
++	lfs f2, 96(r22)
++	lfs f3, 112(r22)
+ 	bl import.coreinit.hook_NoteStarView
+ 	cmplwi	r3, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB30_59
++	beq	cr0, _ab8a815a3d735ad3_LBB30_65
+ 	li r3, 0
+-	stw r3, 72(r1)
+-	stw r3, 88(r1)
+-	stw r3, 104(r1)
+-_ab8a815a3d735ad3_LBB30_59:
+-	lfs f2, 56(r23)
++	stw r3, 64(r1)
++	stw r3, 80(r1)
++	stw r3, 96(r1)
++_ab8a815a3d735ad3_LBB30_65:
++	lfs f2, 56(r22)
+ 	li r5, 0
+-	lfs f3, 40(r23)
++	lfs f3, 40(r22)
+ 	li r3, 1
+-	lfs f0, 52(r23)
+-	lfs f4, 36(r23)
++	lfs f0, 52(r22)
++	lfs f4, 36(r22)
+ 	fmuls f3, f2, f3
+-	lfs f1, 60(r23)
+-	lfs f5, 44(r23)
++	lfs f1, 60(r22)
++	lfs f5, 44(r22)
+ 	fmadds f3, f4, f0, f3
+ 	fmadds f3, f5, f1, f3
+-_ab8a815a3d735ad3_LBB30_60:
++_ab8a815a3d735ad3_LBB30_66:
+ 	slwi r4, r5, 2
+-	mr	r5, r27
++	mr	r5, r24
+ 	lfsux f4, r5, r4
+-	add r6, r24, r4
++	add r6, r23, r4
+ 	mr	r7, r25
+ 	lfs f5, 4(r5)
+ 	lfs f6, 8(r5)
+-	mtctr r28
+-_ab8a815a3d735ad3_LBB30_61:
++	mtctr r27
++_ab8a815a3d735ad3_LBB30_67:
+ 	lfsu f7, 4(r7)
+ 	lfs f8, 16(r7)
+ 	lfs f9, 32(r7)
+@@ -4365,7 +4556,7 @@ _ab8a815a3d735ad3_LBB30_61:
+ 	fmadds f7, f4, f7, f8
+ 	fmadds f7, f6, f9, f7
+ 	stfsu f7, 4(r6)
+-	bdnz _ab8a815a3d735ad3_LBB30_61
++	bdnz _ab8a815a3d735ad3_LBB30_67
+ 	lfs f4, 12(r5)
+ 	clrlwi	r3, r3, 31
+ 	lfsx f5, r26, r4
+@@ -4374,16 +4565,16 @@ _ab8a815a3d735ad3_LBB30_61:
+ 	li r3, 0
+ 	fadds f4, f4, f5
+ 	stfsx f4, r26, r4
+-	bne	cr0, _ab8a815a3d735ad3_LBB30_60
+-	mtctr r28
++	bne	cr0, _ab8a815a3d735ad3_LBB30_66
++	mtctr r27
+ 	fmuls f2, f2, f2
+-	lwz r3, 56(r1)
++	lwz r3, 48(r1)
+ 	fmadds f0, f0, f0, f2
+ 	fneg f3, f3
+ 	fmadds f0, f1, f1, f0
+ 	fdivs f0, f3, f0
+ 	mr	r4, r21
+-_ab8a815a3d735ad3_LBB30_64:
++_ab8a815a3d735ad3_LBB30_70:
+ 	lfsu f1, 4(r18)
+ 	lfsu f2, 4(r3)
+ 	lfs f3, 64(r18)
+@@ -4392,48 +4583,21 @@ _ab8a815a3d735ad3_LBB30_64:
+ 	stfsu f1, 4(r4)
+ 	fneg f1, f2
+ 	stfs f1, 16(r4)
+-	bdnz _ab8a815a3d735ad3_LBB30_64
+-	lwz r3, 0(r23)
+-	addi r4, r1, 124
++	bdnz _ab8a815a3d735ad3_LBB30_70
++	lwz r3, 0(r22)
++	addi r4, r1, 116
+ 	li r5, 16
+ 	li r6, 1
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+-	lwz r3, 52(r1)
+-	addi r22, r22, 1
++	lwz r3, 44(r1)
++	addi r28, r28, 1
+ 	addi r16, r16, 152
+ 	addi r15, r15, 152
+-	cmplw	r22, r3
++	cmplw	r28, r3
+ 	addi r14, r14, 152
+ 	addi r31, r31, 152
+-	bne	cr0, _ab8a815a3d735ad3_LBB30_49
+-_ab8a815a3d735ad3_LBB30_66:
+-	lfd f31, 328(r1)
+-	lfd f30, 320(r1)
+-	lfd f29, 312(r1)
+-	lfd f28, 304(r1)
+-	lfd f27, 296(r1)
+-	lwz r31, 292(r1)
+-	lwz r30, 288(r1)
+-	lwz r29, 284(r1)
+-	lwz r28, 280(r1)
+-	lwz r27, 276(r1)
+-	lwz r26, 272(r1)
+-	lwz r25, 268(r1)
+-	lwz r24, 264(r1)
+-	lwz r23, 260(r1)
+-	lwz r22, 256(r1)
+-	lwz r21, 252(r1)
+-	lwz r20, 248(r1)
+-	lwz r19, 244(r1)
+-	lwz r18, 240(r1)
+-	lwz r17, 236(r1)
+-	lwz r16, 232(r1)
+-	lwz r15, 228(r1)
+-	lwz r14, 224(r1)
+-	lwz r0, 340(r1)
+-	addi r1, r1, 336
+-	mtlr r0
+-	blr
++	bne	cr0, _ab8a815a3d735ad3_LBB30_55
++	b _ab8a815a3d735ad3_LBB30_11
+ _ab8a815a3d735ad3_Lfunc_end30:
+ 
+ 	.align 4
+@@ -4460,11 +4624,11 @@ _ab8a815a3d735ad3_Lfunc_begin31:
+ 	lis r5, _ab8a815a3d735ad3_ZL11s_reflCount@ha
+ 	addi r6, r5, _ab8a815a3d735ad3_ZL11s_reflCount@l
+ 	li r7, 1
+-_ab8a815a3d735ad3_Ltmp9:
++_ab8a815a3d735ad3_Ltmp10:
+ 	lwarx r5, 0, r6
+ 	add r8, r5, r7
+ 	stwcx. r8, 0, r6
+-	bne cr0, _ab8a815a3d735ad3_Ltmp9
++	bne cr0, _ab8a815a3d735ad3_Ltmp10
+ 
+ 	cmplwi	r5, 7
+ 	bgtlr	cr0
+@@ -6039,11 +6203,11 @@ _ab8a815a3d735ad3_Lfunc_begin45:
+ 	lis r5, _ab8a815a3d735ad3_ZL16s_shadowMatCount@ha
+ 	addi r6, r5, _ab8a815a3d735ad3_ZL16s_shadowMatCount@l
+ 	li r7, 1
+-_ab8a815a3d735ad3_Ltmp10:
++_ab8a815a3d735ad3_Ltmp11:
+ 	lwarx r5, 0, r6
+ 	add r8, r5, r7
+ 	stwcx. r8, 0, r6
+-	bne cr0, _ab8a815a3d735ad3_Ltmp10
++	bne cr0, _ab8a815a3d735ad3_Ltmp11
+ 
+ 	cmplwi	r5, 23
+ 	bgt	cr0, _ab8a815a3d735ad3_LBB45_8
+@@ -6692,11 +6856,11 @@ _ab8a815a3d735ad3_Lfunc_begin54:
+ 	stw r31, 524(r1)
+ 	stfd f30, 528(r1)
+ 	stfd f31, 536(r1)
+-	bne	cr0, _ab8a815a3d735ad3_LBB54_62
++	bne	cr0, _ab8a815a3d735ad3_LBB54_67
+ 	lis r3, gVRSharedMemory@ha
+ 	lwz r3, gVRSharedMemory@l(r3)
+ 	cmplwi	r3, 1
+-	bne	cr0, _ab8a815a3d735ad3_LBB54_62
++	bne	cr0, _ab8a815a3d735ad3_LBB54_67
+ 	lis r3, _ab8a815a3d735ad3_LCPI54_0@ha
+ 	lfs f0, _ab8a815a3d735ad3_LCPI54_0@l(r3)
+ 	li r3, 164
+@@ -6704,16 +6868,16 @@ _ab8a815a3d735ad3_Lfunc_begin54:
+ 	fmr f31, f1
+ 	fcmpu cr0, f1, f0
+ 	bc 12, lt, _ab8a815a3d735ad3_LBB54_4
+-	ori r27, r3, 0
++	ori r26, r3, 0
+ 	b _ab8a815a3d735ad3_LBB54_5
+ _ab8a815a3d735ad3_LBB54_4:
+-	addi r27, r4, 0
++	addi r26, r4, 0
+ _ab8a815a3d735ad3_LBB54_5:
+ 	lis r3, gVRSharedMemory@ha
+ 	addi r3, r3, gVRSharedMemory@l
+-	lfsx f1, r3, r27
++	lfsx f1, r3, r26
+ 	fcmpu cr0, f1, f0
+-	beq	cr0, _ab8a815a3d735ad3_LBB54_62
++	beq	cr0, _ab8a815a3d735ad3_LBB54_67
+ 	fcmpu cr0, f31, f0
+ 	addi r4, r3, 116
+ 	addi r3, r3, 4
+@@ -6791,55 +6955,50 @@ _ab8a815a3d735ad3_LBB54_15:
+ 	bne	cr0, _ab8a815a3d735ad3_LBB54_14
+ 	lis r3, _ab8a815a3d735ad3_ZL17s_cloudLayerCount@ha
+ 	lbz r3, _ab8a815a3d735ad3_ZL17s_cloudLayerCount@l(r3)
++	li r30, 0
++	li r5, 0
+ 	cmplwi	r3, 1
+-	bne	cr0, _ab8a815a3d735ad3_LBB54_62
++	bne	cr0, _ab8a815a3d735ad3_LBB54_66
++	lis r6, _ab8a815a3d735ad3_LCPI54_0@ha
+ 	addi r3, r1, 84
+-	lis r4, gVRSharedMemory@ha
+-	lis r5, _ab8a815a3d735ad3_LCPI54_0@ha
++	lfs f30, _ab8a815a3d735ad3_LCPI54_0@l(r6)
++	lis r5, gVRSharedMemory@ha
+ 	stw r3, 20(r1)
+ 	lis r3, s_cloudLayers@ha
+-	addi r17, r4, gVRSharedMemory@l
+-	lfs f30, _ab8a815a3d735ad3_LCPI54_0@l(r5)
+-	addi r18, r3, s_cloudLayers@l
+-	addi r3, r17, 60
+-	stw r3, 16(r1)
+-	addi r3, r17, 172
+-	li r19, 0
+-	addi r24, r1, 148
+-	addi r23, r1, 152
+-	addi r22, r1, 216
+-	li r21, 4
+-	li r20, 16
+-	addi r16, r18, 120
+-	addi r15, r18, 136
+-	stw r3, 12(r1)
+-	addi r3, r17, 72
+-	addi r25, r17, 184
+-	stw r3, 8(r1)
+-_ab8a815a3d735ad3_LBB54_19:
+-	mulli r3, r19, 200
+-	add r14, r18, r3
+-	lwz r3, 4(r14)
++	addi r17, r3, s_cloudLayers@l
+ 	li r4, 1
++	addi r23, r1, 148
++	li r22, 3
++	addi r21, r1, 152
++	addi r20, r1, 216
++	li r19, 4
++	addi r16, r5, gVRSharedMemory@l
++	addi r15, r17, 120
++	addi r14, r17, 136
++	li r31, 0
++_ab8a815a3d735ad3_LBB54_19:
++	mulli r3, r31, 200
++	add r25, r17, r3
++	lwz r3, 4(r25)
+ 	cmplwi	r3, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB54_60
+-	lwz r3, 0(r14)
++	beq	cr0, _ab8a815a3d735ad3_LBB54_62
++	lwz r3, 0(r25)
+ 	cmplwi	r3, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB54_60
+-	addi r4, r14, 132
+-	addi r5, r14, 68
++	beq	cr0, _ab8a815a3d735ad3_LBB54_62
++	addi r4, r25, 132
++	addi r5, r25, 68
+ 	li r6, 0
+-	mr	r7, r23
++	mr	r7, r21
+ _ab8a815a3d735ad3_LBB54_22:
+ 	slwi r9, r6, 4
+-	add r8, r9, r23
+-	lfsux f0, r9, r22
++	add r8, r9, r21
++	lfsux f0, r9, r20
+ 	addi r8, r8, -4
+ 	lfs f1, 4(r9)
+ 	lfs f2, 8(r9)
+ 	lfs f3, 12(r9)
+ 	mr	r9, r5
+-	mtctr r21
++	mtctr r19
+ _ab8a815a3d735ad3_LBB54_23:
+ 	lfsu f4, 4(r9)
+ 	lfs f5, 16(r9)
+@@ -6855,55 +7014,61 @@ _ab8a815a3d735ad3_LBB54_23:
+ 	cmplwi	r6, 4
+ 	addi r7, r7, 16
+ 	bne	cr0, _ab8a815a3d735ad3_LBB54_22
+-	mtctr r20
++	li r5, 16
++	mtctr r5
+ 	lwz r5, 20(r1)
+ _ab8a815a3d735ad3_LBB54_26:
+ 	lwzu r6, 4(r4)
+ 	stwu r6, 4(r5)
+ 	bdnz _ab8a815a3d735ad3_LBB54_26
+-	lwzx r4, r17, r27
++	lwzx r4, r16, r26
++	addi r5, r16, 60
++	addi r6, r16, 172
+ 	fcmpu cr0, f31, f30
+-	lwz r5, 12(r1)
+-	addi r6, r17, 188
+ 	stw r4, 88(r1)
+-	lwz r4, 16(r1)
+ 	bc 12, lt, _ab8a815a3d735ad3_LBB54_29
+-	ori r4, r5, 0
+-	b _ab8a815a3d735ad3_LBB54_29
++	ori r4, r6, 0
++	b _ab8a815a3d735ad3_LBB54_30
+ _ab8a815a3d735ad3_LBB54_29:
+-	addi r5, r17, 76
++	addi r4, r5, 0
++_ab8a815a3d735ad3_LBB54_30:
++	addi r5, r16, 72
+ 	lwz r4, 0(r4)
++	addi r6, r16, 184
+ 	stw r4, 96(r1)
+-	lwz r4, 8(r1)
+-	bc 12, lt, _ab8a815a3d735ad3_LBB54_31
+-	ori r4, r25, 0
+-	b _ab8a815a3d735ad3_LBB54_31
+-_ab8a815a3d735ad3_LBB54_31:
++	bc 12, lt, _ab8a815a3d735ad3_LBB54_32
++	ori r4, r6, 0
++	b _ab8a815a3d735ad3_LBB54_33
++_ab8a815a3d735ad3_LBB54_32:
++	addi r4, r5, 0
++_ab8a815a3d735ad3_LBB54_33:
++	addi r5, r16, 76
+ 	lwz r4, 0(r4)
++	addi r6, r16, 188
+ 	stw r4, 108(r1)
+-	bc 12, lt, _ab8a815a3d735ad3_LBB54_33
++	bc 12, lt, _ab8a815a3d735ad3_LBB54_35
+ 	ori r4, r6, 0
+-	b _ab8a815a3d735ad3_LBB54_34
+-_ab8a815a3d735ad3_LBB54_33:
++	b _ab8a815a3d735ad3_LBB54_36
++_ab8a815a3d735ad3_LBB54_35:
+ 	addi r4, r5, 0
+-_ab8a815a3d735ad3_LBB54_34:
++_ab8a815a3d735ad3_LBB54_36:
+ 	lwz r5, 0(r4)
+ 	addi r4, r1, 24
+ 	mr	r6, r4
+ 	stw r5, 112(r1)
+ 	li r5, 0
+-_ab8a815a3d735ad3_LBB54_35:
++_ab8a815a3d735ad3_LBB54_37:
+ 	slwi r8, r5, 4
+-	addi r30, r1, 88
++	addi r29, r1, 88
+ 	add r7, r8, r4
+-	lfsux f0, r8, r30
++	lfsux f0, r8, r29
+ 	addi r7, r7, -4
+ 	lfs f1, 4(r8)
+ 	lfs f2, 8(r8)
+ 	lfs f3, 12(r8)
+-	mr	r8, r24
+-	mtctr r21
+-_ab8a815a3d735ad3_LBB54_36:
++	mr	r8, r23
++	mtctr r19
++_ab8a815a3d735ad3_LBB54_38:
+ 	lfsu f4, 4(r8)
+ 	lfs f5, 16(r8)
+ 	lfs f6, 32(r8)
+@@ -6913,146 +7078,176 @@ _ab8a815a3d735ad3_LBB54_36:
+ 	fmadds f4, f2, f6, f4
+ 	fmadds f4, f3, f7, f4
+ 	stfsu f4, 4(r7)
+-	bdnz _ab8a815a3d735ad3_LBB54_36
++	bdnz _ab8a815a3d735ad3_LBB54_38
+ 	addi r5, r5, 1
+ 	cmplwi	r5, 4
+ 	addi r6, r6, 16
+-	bne	cr0, _ab8a815a3d735ad3_LBB54_35
++	bne	cr0, _ab8a815a3d735ad3_LBB54_37
+ 	lwz r4, 0(r3)
+ 	lwz r5, 4(r3)
+ 	lwz r4, 0(r4)
+ 	lwz r7, 40(r3)
+ 	lhz r6, 4(r4)
+ 	lbz r4, 8(r4)
+-	add r29, r5, r6
++	add r28, r5, r6
+ 	lwz r5, 28(r7)
+ 	mtctr r5
+ 	bctrl
+ 	slwi r3, r3, 2
+ 	cmplwi	r3, 17
+-	bge cr0, _ab8a815a3d735ad3_LBB54_40
++	bge cr0, _ab8a815a3d735ad3_LBB54_42
+ 	addi r4, r1, 24
+-	mr	r3, r29
++	mr	r3, r28
+ 	li r5, 16
+ 	li r6, 1
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+-	b _ab8a815a3d735ad3_LBB54_45
+-_ab8a815a3d735ad3_LBB54_40:
+-	cmplwi	r3, 16
+-	li r31, 4
+-	bc 12, gt, _ab8a815a3d735ad3_LBB54_42
+-	ori r26, r20, 0
+-	b _ab8a815a3d735ad3_LBB54_43
++	b _ab8a815a3d735ad3_LBB54_47
+ _ab8a815a3d735ad3_LBB54_42:
+-	addi r26, r3, 0
+-_ab8a815a3d735ad3_LBB54_43:
+-	addi r28, r1, 24
++	cmplwi	r3, 16
++	li r4, 16
++	li r24, 4
++	bc 12, gt, _ab8a815a3d735ad3_LBB54_44
++	ori r18, r4, 0
++	b _ab8a815a3d735ad3_LBB54_45
+ _ab8a815a3d735ad3_LBB54_44:
+-	mr	r3, r29
+-	mr	r4, r28
++	addi r18, r3, 0
++_ab8a815a3d735ad3_LBB54_45:
++	addi r27, r1, 24
++_ab8a815a3d735ad3_LBB54_46:
++	mr	r3, r28
++	mr	r4, r27
+ 	li r5, 4
+ 	li r6, 1
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+-	addi r31, r31, -1
+-	cmplwi	r31, 0
+-	addi r28, r28, 16
+-	add r29, r29, r26
+-	bc 12, gt, _ab8a815a3d735ad3_LBB54_44
+-_ab8a815a3d735ad3_LBB54_45:
+-	lwz r3, 0(r14)
++	addi r24, r24, -1
++	cmplwi	r24, 0
++	addi r27, r27, 16
++	add r28, r28, r18
++	bc 12, gt, _ab8a815a3d735ad3_LBB54_46
++_ab8a815a3d735ad3_LBB54_47:
++	lwz r3, 0(r25)
+ 	lwz r4, 0(r3)
+ 	lwz r5, 4(r3)
+ 	lwz r4, 0(r4)
+ 	lwz r7, 40(r3)
+ 	lhz r6, 16(r4)
+ 	lbz r4, 20(r4)
+-	add r29, r5, r6
++	add r28, r5, r6
+ 	lwz r5, 28(r7)
+ 	mtctr r5
+ 	bctrl
+ 	slwi r3, r3, 2
+ 	cmplwi	r3, 17
+-	bge cr0, _ab8a815a3d735ad3_LBB54_47
++	bge cr0, _ab8a815a3d735ad3_LBB54_49
+ 	addi r4, r1, 152
+-	mr	r3, r29
++	mr	r3, r28
+ 	li r5, 16
+ 	li r6, 1
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+-	b _ab8a815a3d735ad3_LBB54_52
+-_ab8a815a3d735ad3_LBB54_47:
+-	cmplwi	r3, 16
+-	li r31, 4
+-	bc 12, gt, _ab8a815a3d735ad3_LBB54_49
+-	ori r26, r20, 0
+-	b _ab8a815a3d735ad3_LBB54_50
++	b _ab8a815a3d735ad3_LBB54_54
+ _ab8a815a3d735ad3_LBB54_49:
+-	addi r26, r3, 0
+-_ab8a815a3d735ad3_LBB54_50:
+-	addi r28, r1, 152
++	cmplwi	r3, 16
++	li r4, 16
++	li r24, 4
++	bc 12, gt, _ab8a815a3d735ad3_LBB54_51
++	ori r18, r4, 0
++	b _ab8a815a3d735ad3_LBB54_52
+ _ab8a815a3d735ad3_LBB54_51:
+-	mr	r3, r29
+-	mr	r4, r28
++	addi r18, r3, 0
++_ab8a815a3d735ad3_LBB54_52:
++	addi r27, r1, 152
++_ab8a815a3d735ad3_LBB54_53:
++	mr	r3, r28
++	mr	r4, r27
+ 	li r5, 4
+ 	li r6, 1
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+-	addi r31, r31, -1
+-	cmplwi	r31, 0
+-	addi r28, r28, 16
+-	add r29, r29, r26
+-	bc 12, gt, _ab8a815a3d735ad3_LBB54_51
+-_ab8a815a3d735ad3_LBB54_52:
+-	lwz r3, 0(r14)
++	addi r24, r24, -1
++	cmplwi	r24, 0
++	addi r27, r27, 16
++	add r28, r28, r18
++	bc 12, gt, _ab8a815a3d735ad3_LBB54_53
++_ab8a815a3d735ad3_LBB54_54:
++	lwz r3, 0(r25)
+ 	lwz r4, 0(r3)
+ 	lwz r5, 4(r3)
+ 	lwz r4, 0(r4)
+ 	lwz r7, 40(r3)
+ 	lhz r6, 28(r4)
+ 	lbz r4, 32(r4)
+-	add r29, r5, r6
++	add r28, r5, r6
+ 	lwz r5, 28(r7)
+ 	mtctr r5
+ 	bctrl
+ 	slwi r3, r3, 2
+ 	cmplwi	r3, 17
+-	bge cr0, _ab8a815a3d735ad3_LBB54_54
++	bge cr0, _ab8a815a3d735ad3_LBB54_56
+ 	addi r4, r1, 88
+-	mr	r3, r29
++	mr	r3, r28
+ 	li r5, 16
+ 	li r6, 1
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+-	b _ab8a815a3d735ad3_LBB54_59
+-_ab8a815a3d735ad3_LBB54_54:
+-	cmplwi	r3, 16
+-	bc 12, gt, _ab8a815a3d735ad3_LBB54_56
+-	ori r28, r20, 0
+-	b _ab8a815a3d735ad3_LBB54_57
++	b _ab8a815a3d735ad3_LBB54_61
+ _ab8a815a3d735ad3_LBB54_56:
+-	addi r28, r3, 0
+-_ab8a815a3d735ad3_LBB54_57:
+-	li r26, 4
++	cmplwi	r3, 16
++	li r4, 16
++	bc 12, gt, _ab8a815a3d735ad3_LBB54_58
++	ori r27, r4, 0
++	b _ab8a815a3d735ad3_LBB54_59
+ _ab8a815a3d735ad3_LBB54_58:
+-	mr	r3, r29
+-	mr	r4, r30
++	addi r27, r3, 0
++_ab8a815a3d735ad3_LBB54_59:
++	li r25, 4
++_ab8a815a3d735ad3_LBB54_60:
++	mr	r3, r28
++	mr	r4, r29
+ 	li r5, 4
+ 	li r6, 1
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+-	addi r26, r26, -1
+-	cmplwi	r26, 0
+-	addi r30, r30, 16
+-	add r29, r29, r28
+-	bc 12, gt, _ab8a815a3d735ad3_LBB54_58
+-_ab8a815a3d735ad3_LBB54_59:
++	addi r25, r25, -1
++	cmplwi	r25, 0
++	addi r29, r29, 16
++	add r28, r28, r27
++	bc 12, gt, _ab8a815a3d735ad3_LBB54_60
++_ab8a815a3d735ad3_LBB54_61:
+ 	lis r3, _ab8a815a3d735ad3_ZL17s_cloudLayerCount@ha
+ 	lbz r4, _ab8a815a3d735ad3_ZL17s_cloudLayerCount@l(r3)
+-_ab8a815a3d735ad3_LBB54_60:
+-	cmplwi	r4, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB54_62
+-	cmplwi	r19, 2
+-	addi r19, r19, 1
+-	addi r16, r16, 200
++	addi r30, r30, 1
++_ab8a815a3d735ad3_LBB54_62:
++	clrlwi	r3, r4, 31
++	cmplwi	r3, 0
++	addi r31, r31, 1
++	bc 12, eq, _ab8a815a3d735ad3_LBB54_64
++	ori r5, r22, 0
++	b _ab8a815a3d735ad3_LBB54_65
++_ab8a815a3d735ad3_LBB54_64:
++	li	r5, 0
++_ab8a815a3d735ad3_LBB54_65:
+ 	addi r15, r15, 200
++	cmplw	r31, r5
++	addi r14, r14, 200
+ 	blt	cr0, _ab8a815a3d735ad3_LBB54_19
+-_ab8a815a3d735ad3_LBB54_62:
++_ab8a815a3d735ad3_LBB54_66:
++	lis r3, _ab8a815a3d735ad3_LCPI54_0@ha
++	lfs f0, _ab8a815a3d735ad3_LCPI54_0@l(r3)
++	lis r3, s_cloudMonoView@ha
++	addi r3, r3, s_cloudMonoView@l
++	lfs f2, 28(r3)
++	fcmpu cr7, f31, f0
++	lfs f1, 12(r3)
++	mr	r6, r30
++	lfs f3, 44(r3)
++	fmuls f0, f2, f2
++	fmadds f0, f1, f1, f0
++	.int 0x7C600026 ; mfcr r3
++	mr	r7, r30
++	fmadds f1, f3, f3, f0
++	rlwinm r3, r3, 29, 31, 31
++	xori r4, r3, 1
++	li r3, 1
++	fmr f2, f1
++	bl import.coreinit.hook_NoteEffectFrame
++_ab8a815a3d735ad3_LBB54_67:
+ 	lfd f31, 536(r1)
+ 	lfd f30, 528(r1)
+ 	lwz r31, 524(r1)
+@@ -7941,11 +8136,14 @@ _ab8a815a3d735ad3_ZL21s_spotLightBlockCount:
+ 	.int 0
+ 	.align 4
+ _ab8a815a3d735ad3_ZL6s_bufs:
+-	.int 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
++	.int 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+ 	.align 4
+ _ab8a815a3d735ad3_ZL10s_bufCount:
+ 	.int 0
+ 	.align 4
++_ab8a815a3d735ad3_ZL13s_bufRejected:
++	.int 0
++	.align 4
+ _ab8a815a3d735ad3_ZL7s_stars:
+ 	.int 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+ 	.align 4
+diff --git a/resources/BreathOfTheWild_BetterVR/src/shared.h b/resources/BreathOfTheWild_BetterVR/src/shared.h
+index 3c9e835..0d8799f 100644
+--- a/resources/BreathOfTheWild_BetterVR/src/shared.h
++++ b/resources/BreathOfTheWild_BetterVR/src/shared.h
+@@ -178,6 +178,21 @@ static inline void gpuWriteWordBE(uint32 dstVA, uint32 value) {
+     gpuWriteWordsBE(dstVA, &value, 1);
+ }
+ 
++// what a per-eye recalc rewrote this frame, for the host's five-second lines (stereo_view.cpp, hook_NoteEffectFrame).
++// The host adds the numbers to atomic counters and returns: nothing is read back and nothing changes in the picture.
++// seen is the blocks the game offered, captured the ones the pack kept, rewritten the ones written for this eye; low
++// and high are the smallest and largest value of the kind's measure over the rewritten blocks (0 and 0 for none).
++#define EFFECT_PARTICLE 0
++#define EFFECT_CLOUD 1
++#define EFFECT_POINT_LIGHT 2
++#define EFFECT_CAPSULE_LIGHT 3
++
++extern "C" void _IMPORT_COREINIT_hook_NoteEffectFrame(uint32 kind, uint32 eye, uint32 seen, uint32 captured, uint32 rewritten, float low, float high);
++
++static inline void noteEffectFrame(uint32 kind, float eyeOffset, uint32 seen, uint32 captured, uint32 rewritten, float low, float high) {
++    _IMPORT_COREINIT_hook_NoteEffectFrame(kind, (eyeOffset < 0.0f) ? 0 : 1, seen, captured, rewritten, low, high);
++}
++
+ static inline void resolveSlot(uint32 uniformBlock, uint32 slot, uint32* outDstVA, uint32* outWordsPerRow) {
+     uint32 ptrA = readU32((void*)uniformBlock, 0);
+     uint32 descTableBase = readU32((void*)ptrA, 0);
+diff --git a/resources/BreathOfTheWild_BetterVR/src/updateLightUniforms.cpp b/resources/BreathOfTheWild_BetterVR/src/updateLightUniforms.cpp
+index 2117879..717b089 100644
+--- a/resources/BreathOfTheWild_BetterVR/src/updateLightUniforms.cpp
++++ b/resources/BreathOfTheWild_BetterVR/src/updateLightUniforms.cpp
+@@ -479,11 +479,30 @@ static void RecalcGrudgeUniforms(float eyeOffset) {
+     }
+ }
+ 
+-extern "C" ATTR_KEEP void hook_recalcPointLightUniforms(float eyeOffset) {
++// what one eye's rewrite did, for the host's five-second line: the blocks offered, kept and rewritten, and the largest
++// distance between the game's staged light centre and the one the current camera gives (the smaller of the two
++// y-sign candidates below, so a staged centre made from another camera shows as a number)
++struct LightRewriteStats {
++    uint32 pointSeen;
++    uint32 pointCaptured;
++    uint32 pointRewritten;
++    float  pointMismatch;
++    uint32 capsuleSeen;
++    uint32 capsuleCaptured;
++    uint32 capsuleRewritten;
++    float  capsuleMismatch;
++};
++
++static void recalcPointLights(float eyeOffset, LightRewriteStats* stats) {
+     // these also fix the projection, so they have to run even at zero IPD
+     RecalcGrudgeUniforms(eyeOffset);
+     RecalcSpotLightUniforms(eyeOffset);
+     uint32 count = s_lightBlockCount;
++    uint32 capsuleSeen = s_capsuleBlockCount;
++    stats->pointSeen = count;
++    stats->pointCaptured = (count > MAX_LIGHT_BLOCKS) ? MAX_LIGHT_BLOCKS : count;
++    stats->capsuleSeen = capsuleSeen;
++    stats->capsuleCaptured = (capsuleSeen > MAX_CAPSULE_BLOCKS) ? MAX_CAPSULE_BLOCKS : capsuleSeen;
+     if (count == 0 && s_capsuleBlockCount == 0) return;
+     if (count > MAX_LIGHT_BLOCKS) count = MAX_LIGHT_BLOCKS;
+ 
+@@ -507,6 +526,7 @@ extern "C" ATTR_KEEP void hook_recalcPointLightUniforms(float eyeOffset) {
+ 
+         // row 5: view-space position
+         gpuWriteWordsLE(dst + 0x50, v, 3);
++        stats->pointRewritten++;
+ 
+         // row 6, applied as a difference on top of the original values
+         if (v[2] != 0.0f && m[2] != 0.0f) {
+@@ -516,6 +536,8 @@ extern "C" ATTR_KEEP void hook_recalcPointLightUniforms(float eyeOffset) {
+             if (dPos < 0.0f) dPos = -dPos;
+             if (dNeg < 0.0f) dNeg = -dNeg;
+             float sy = (dPos <= dNeg) ? 1.0f : -1.0f;
++            float mismatch = (dPos <= dNeg) ? dPos : dNeg;
++            if (mismatch > stats->pointMismatch) stats->pointMismatch = mismatch;
+             float row6[3];
+             row6[0] = e->mono60 + (v[0] / v[2] - m[0] / m[2]);
+             row6[1] = e->mono64 + sy * (v[1] / v[2] - rayMy);
+@@ -546,6 +568,7 @@ extern "C" ATTR_KEEP void hook_recalcPointLightUniforms(float eyeOffset) {
+ 
+         // +0x00, view space light position
+         gpuWriteWordsLE(liveBuf + 0x00, v1, 3);
++        stats->capsuleRewritten++;
+ 
+         // +0x40, same as row 6
+         if (v1[2] != 0.0f && m1[2] != 0.0f) {
+@@ -555,6 +578,8 @@ extern "C" ATTR_KEEP void hook_recalcPointLightUniforms(float eyeOffset) {
+             if (dPos < 0.0f) dPos = -dPos;
+             if (dNeg < 0.0f) dNeg = -dNeg;
+             float sy = (dPos <= dNeg) ? 1.0f : -1.0f;
++            float mismatch = (dPos <= dNeg) ? dPos : dNeg;
++            if (mismatch > stats->capsuleMismatch) stats->capsuleMismatch = mismatch;
+             float center[3];
+             center[0] = e->c1x + (v1[0] / v1[2] - m1[0] / m1[2]);
+             center[1] = e->c1y + sy * (v1[1] / v1[2] - rayMy);
+@@ -564,6 +589,23 @@ extern "C" ATTR_KEEP void hook_recalcPointLightUniforms(float eyeOffset) {
+     }
+ }
+ 
++extern "C" ATTR_KEEP void hook_recalcPointLightUniforms(float eyeOffset) {
++    LightRewriteStats stats;
++    stats.pointSeen = 0;
++    stats.pointCaptured = 0;
++    stats.pointRewritten = 0;
++    stats.pointMismatch = 0.0f;
++    stats.capsuleSeen = 0;
++    stats.capsuleCaptured = 0;
++    stats.capsuleRewritten = 0;
++    stats.capsuleMismatch = 0.0f;
++    recalcPointLights(eyeOffset, &stats);
++    noteEffectFrame(EFFECT_POINT_LIGHT, eyeOffset, stats.pointSeen, stats.pointCaptured, stats.pointRewritten, 0.0f, stats.pointMismatch);
++    if (stats.capsuleSeen != 0) {
++        noteEffectFrame(EFFECT_CAPSULE_LIGHT, eyeOffset, stats.capsuleSeen, stats.capsuleCaptured, stats.capsuleRewritten, 0.0f, stats.capsuleMismatch);
++    }
++}
++
+ extern "C" ATTR_KEEP void hook_resetPointLightUBOs(void) {
+     s_lightBlockCount = 0;
+     s_capsuleBlockCount = 0;
+diff --git a/resources/BreathOfTheWild_BetterVR/src/updateParticles.cpp b/resources/BreathOfTheWild_BetterVR/src/updateParticles.cpp
+index 199e615..701a72c 100644
+--- a/resources/BreathOfTheWild_BetterVR/src/updateParticles.cpp
++++ b/resources/BreathOfTheWild_BetterVR/src/updateParticles.cpp
+@@ -9,10 +9,13 @@
+ struct ParticleBufEntry {
+     uint32 va;
+     float  proj[16];
++    float  viewTranslationSq;  // the recorded view's translation (+0x0C/+0x1C/+0x2C) squared, for the host's Beast line
+ };
+ 
+ static ParticleBufEntry s_bufs[MAX_PARTICLE_BUFS];
+ static volatile uint32  s_bufCount = 0;
++// blocks the capture looked at and left (not a 320-byte block), so the host line can say how many it was offered
++static volatile uint32  s_bufRejected = 0;
+ 
+ // drawList records on multiple cores
+ static inline uint32 atomicFetchAdd(volatile uint32* p, uint32 v) {
+@@ -128,7 +131,10 @@ extern "C" ATTR_KEEP void hook_captureParticleBuf(uint32 handle) {
+     if (handle == 0) return;
+     uint32 va   = *(uint32*)(handle + 0);
+     uint32 size = *(uint32*)(handle + 4);
+-    if (va == 0 || size != PARTICLE_BLOCK_SIZE) return;
++    if (va == 0 || size != PARTICLE_BLOCK_SIZE) {
++        atomicFetchAdd(&s_bufRejected, 1);
++        return;
++    }
+ 
+     uint32 idx = atomicFetchAdd(&s_bufCount, 1);
+     if (idx >= MAX_PARTICLE_BUFS) return;
+@@ -137,10 +143,15 @@ extern "C" ATTR_KEEP void hook_captureParticleBuf(uint32 handle) {
+     e->va = va;
+     for (uint32 k = 0; k < 16; k++)
+         e->proj[k] = *(float*)(va + 0x40 + k * 4);
++    float tx = *(float*)(va + 0x0C);
++    float ty = *(float*)(va + 0x1C);
++    float tz = *(float*)(va + 0x2C);
++    e->viewTranslationSq = tx * tx + ty * ty + tz * tz;
+ }
+ 
+ extern "C" ATTR_KEEP void hook_resetParticleBufs(void) {
+     s_bufCount = 0;
++    s_bufRejected = 0;
+     s_starCount = 0;
+ }
+ 
+@@ -161,16 +172,27 @@ static bool getEyeCamera(float eyeOffset, const float** outView, const float** o
+ // the buffer is little endian by now
+ extern "C" ATTR_KEEP void hook_recalcParticleUniforms(float eyeOffset) {
+     uint32 count = s_bufCount;
++    uint32 seen = count + s_bufRejected;
+     if (count > MAX_PARTICLE_BUFS) count = MAX_PARTICLE_BUFS;
+ 
+     const float* eyeView = nullptr;
+     const float* eyeProj = nullptr;
+-    if (!getEyeCamera(eyeOffset, &eyeView, &eyeProj)) return;
++    if (!getEyeCamera(eyeOffset, &eyeView, &eyeProj)) {
++        noteEffectFrame(EFFECT_PARTICLE, eyeOffset, seen, count, 0, 0.0f, 0.0f);
++        return;
++    }
+ 
++    uint32 rewritten = 0;
++    float lowSq = 0.0f;
++    float highSq = 0.0f;
+     for (uint32 i = 0; i < count; i++) {
+         ParticleBufEntry* e = &s_bufs[i];
+         if (e->va == 0) continue;
+ 
++        if (rewritten == 0 || e->viewTranslationSq < lowSq) lowSq = e->viewTranslationSq;
++        if (rewritten == 0 || e->viewTranslationSq > highSq) highSq = e->viewTranslationSq;
++        rewritten++;
++
+         float proj[16];
+         for (uint32 k = 0; k < 8; k++)  proj[k] = eyeProj[k];  // per-eye FOV + frustum offset
+         for (uint32 k = 8; k < 16; k++) proj[k] = e->proj[k];  // block's own depth rows
+@@ -182,6 +204,7 @@ extern "C" ATTR_KEEP void hook_recalcParticleUniforms(float eyeOffset) {
+         gpuWriteWordsLE(e->va + 0x40, proj, 8);
+         gpuWriteWordsLE(e->va + 0x80, vp, 16);
+     }
++    noteEffectFrame(EFFECT_PARTICLE, eyeOffset, seen, count, rewritten, lowSq, highSq);
+ 
+     uint32 starCount = s_starCount;
+     if (starCount > MAX_STAR_BLOCKS) starCount = MAX_STAR_BLOCKS;
+diff --git a/resources/BreathOfTheWild_BetterVR/src/updateUniforms.cpp b/resources/BreathOfTheWild_BetterVR/src/updateUniforms.cpp
+index cd1cba0..da7a204 100644
+--- a/resources/BreathOfTheWild_BetterVR/src/updateUniforms.cpp
++++ b/resources/BreathOfTheWild_BetterVR/src/updateUniforms.cpp
+@@ -201,9 +201,11 @@ extern "C" ATTR_KEEP void hook_recalcCloudUniforms(float eyeOffset) {
+     float corr[16];
+     mtx44Mul(eyeView44, invMono44, corr);
+ 
++    uint32 rewritten = 0;
+     for (uint32 L = 0; L < s_cloudLayerCount; L++) {
+         CloudLayerCapture* c = &s_cloudLayers[L];
+         if (c->valid == 0 || c->uniformBlock == 0) continue;
++        rewritten++;
+ 
+         float viewM[16];
+         mtx44Mul(corr, c->viewM, viewM);
+@@ -222,6 +224,10 @@ extern "C" ATTR_KEEP void hook_recalcCloudUniforms(float eyeOffset) {
+         writeUniformSlot(c->uniformBlock, 1, viewM, 4);
+         writeUniformSlot(c->uniformBlock, 2, proj, 4);
+     }
++
++    // the mono view's translation, squared: the host takes the root, and only in a Divine Beast
++    float monoTranslationSq = s_cloudMonoView[3] * s_cloudMonoView[3] + s_cloudMonoView[7] * s_cloudMonoView[7] + s_cloudMonoView[11] * s_cloudMonoView[11];
++    noteEffectFrame(EFFECT_CLOUD, eyeOffset, s_cloudLayerCount, rewritten, rewritten, monoTranslationSq, monoTranslationSq);
+ }
+ 
+ // ViewFrustumCullingArray entries are 0x31C apart, [0] is the main camera and [3..6] the shadow cascades
+diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
+index d0ff768..524974f 100644
+--- a/src/game/botw/camera/stereo_view.cpp
++++ b/src/game/botw/camera/stereo_view.cpp
+@@ -426,6 +426,8 @@ static bool ReadUniformBlockView(uint32_t uniformBlock, float out[12]) {
+     return true;
+ }
+ 
++static void ResetBeastEffectWindows();
++
+ // the background camera has stopped being used (a map change or a Beast that ended): forget the record and the
+ // once-per-entry markers, so the next Beast entry logs its entry and view-block lines again. The caller holds the
+ // record lock.
+@@ -452,6 +454,7 @@ static void ClearBackgroundEntryState() {
+     s_backgroundPoseLagMsMax.store(0.0f, std::memory_order_relaxed);
+     s_backgroundPoseLagCount.store(0, std::memory_order_relaxed);
+     ResetBackgroundPoseSpread();
++    ResetBeastEffectWindows();
+     s_backdropShadowSourceLogged.store(false, std::memory_order_relaxed);
+     s_backdropShadowPrepared.store(0, std::memory_order_relaxed);
+     s_backdropShadowRetimed.store(0, std::memory_order_relaxed);
+@@ -862,6 +865,204 @@ static BackgroundPose BuildBackgroundPose(const glm::fvec3& gameBasePos, float b
+     return pose;
+ }
+ 
++// BEGIN effect diagnostics (tools/tests/test-bettervr-effect-diag.sh compiles this block from the patch)
++// What the pack's per-eye recalc hooks (particles, clouds, point lights, capsule lights) report once per eye and frame
++// through hook_NoteEffectFrame: the blocks the game offered (seen), the ones the pack kept (captured) and the ones it
++// rewrote for the eye, how many of those were rewritten with a view from before the current XR latch (oldView), and the
++// smallest and largest of the kind's measure over them. The windows are atomics the five-second lines drain with
++// exchange: no lock, allocation or readback per frame, and the open world costs the hook's few relaxed adds.
++enum : uint32_t {
++    kEffectParticle = 0,
++    kEffectCloud = 1,
++    kEffectPointLight = 2,
++    kEffectCapsuleLight = 3,
++    kEffectKinds = 4,
++};
++
++static constexpr float kEffectEmptyLow = 1.0e30f;
++static constexpr float kEffectEmptyHigh = -1.0e30f;
++
++static void AtomicLower(std::atomic<float>& target, float value) {
++    float current = target.load(std::memory_order_relaxed);
++    while (value < current && !target.compare_exchange_weak(current, value, std::memory_order_relaxed)) {
++    }
++}
++
++static void AtomicRaise(std::atomic<float>& target, float value) {
++    float current = target.load(std::memory_order_relaxed);
++    while (value > current && !target.compare_exchange_weak(current, value, std::memory_order_relaxed)) {
++    }
++}
++
++// one window's drained numbers; low and high read 0 when no block was rewritten
++struct EffectSnapshot {
++    uint32_t calls = 0;
++    uint32_t seen = 0;
++    uint32_t captured = 0;
++    uint32_t rewritten = 0;
++    uint32_t oldView = 0;
++    float low = 0.0f;
++    float high = 0.0f;
++};
++
++struct EffectWindow {
++    std::atomic<uint32_t> calls{ 0 };
++    std::atomic<uint32_t> seen{ 0 };
++    std::atomic<uint32_t> captured{ 0 };
++    std::atomic<uint32_t> rewritten{ 0 };
++    std::atomic<uint32_t> oldView{ 0 };
++    std::atomic<float> low{ kEffectEmptyLow };
++    std::atomic<float> high{ kEffectEmptyHigh };
++
++    void Add(uint32_t seenBlocks, uint32_t capturedBlocks, uint32_t rewrittenBlocks, bool viewIsOld, float lowValue, float highValue) {
++        calls.fetch_add(1, std::memory_order_relaxed);
++        seen.fetch_add(seenBlocks, std::memory_order_relaxed);
++        captured.fetch_add(capturedBlocks, std::memory_order_relaxed);
++        rewritten.fetch_add(rewrittenBlocks, std::memory_order_relaxed);
++        if (rewrittenBlocks == 0) {
++            return;
++        }
++        if (viewIsOld) {
++            oldView.fetch_add(rewrittenBlocks, std::memory_order_relaxed);
++        }
++        AtomicLower(low, lowValue);
++        AtomicRaise(high, highValue);
++    }
++
++    EffectSnapshot Drain() {
++        EffectSnapshot out;
++        out.calls = calls.exchange(0, std::memory_order_relaxed);
++        out.seen = seen.exchange(0, std::memory_order_relaxed);
++        out.captured = captured.exchange(0, std::memory_order_relaxed);
++        out.rewritten = rewritten.exchange(0, std::memory_order_relaxed);
++        out.oldView = oldView.exchange(0, std::memory_order_relaxed);
++        const float lowValue = low.exchange(kEffectEmptyLow, std::memory_order_relaxed);
++        const float highValue = high.exchange(kEffectEmptyHigh, std::memory_order_relaxed);
++        if (highValue >= lowValue) {
++            out.low = lowValue;
++            out.high = highValue;
++        }
++        return out;
++    }
++};
++
++// the [effects] line's window, per kind and eye (0 left, 1 right), and the [bgcam] line's, for the particle and cloud
++// kinds only and only while a Divine Beast's background is drawn
++static EffectWindow s_effectWindows[kEffectKinds][2];
++static EffectWindow s_beastEffectWindows[2][2];
++// the fastest head yaw the latches saw in the window, degrees per second
++static std::atomic<float> s_headYawPeak{ 0.0f };
++
++// the head's yaw speed between two XR latches, from the yaw and the predicted display time each carries. Latches less
++// than a few milliseconds apart (a late frame shown on the time of the last one) say nothing about speed and are
++// folded into the next one; a gap of a quarter second or more (a pause, a loading screen) restarts the measure.
++// Only hook_GetRenderCamera, one thread at a time, calls it.
++struct HeadYawSpeedTracker {
++    static constexpr float kMinSeconds = 0.004f;
++    static constexpr float kMaxSeconds = 0.25f;
++
++    bool hasPrevious = false;
++    float previousYaw = 0.0f;
++    uint64_t previousSerial = 0;
++    int64_t previousTimeNs = 0;
++
++    // the speed since the previous latch, degrees per second; 0 when there is nothing to compare
++    float Update(float yawDegrees, uint64_t serial, int64_t displayTimeNs) {
++        if (hasPrevious && serial == previousSerial) {
++            return 0.0f;
++        }
++        float speed = 0.0f;
++        if (hasPrevious) {
++            const float seconds = (float)(displayTimeNs - previousTimeNs) * 1.0e-9f;
++            if (seconds < kMinSeconds && seconds > 0.0f) {
++                return 0.0f;
++            }
++            if (seconds >= kMinSeconds && seconds <= kMaxSeconds) {
++                speed = std::fabs(ShortestAngleDegrees(previousYaw, yawDegrees)) / seconds;
++            }
++        }
++        hasPrevious = true;
++        previousYaw = yawDegrees;
++        previousSerial = serial;
++        previousTimeNs = displayTimeNs;
++        return speed;
++    }
++};
++
++static HeadYawSpeedTracker s_headYawSpeed;
++
++static void NoteEffectFrame(uint32_t kind, uint32_t eye, uint32_t seen, uint32_t captured, uint32_t rewritten, float low, float high,
++    bool inBeast, bool viewIsOld) {
++    if (kind >= kEffectKinds || eye > 1) {
++        return;
++    }
++    if (kind != kEffectCloud) {
++        s_effectWindows[kind][eye].Add(seen, captured, rewritten, viewIsOld, low, high);
++    }
++    if (inBeast && kind <= kEffectCloud) {
++        s_beastEffectWindows[kind][eye].Add(seen, captured, rewritten, viewIsOld, low, high);
++    }
++}
++
++static void ResetBeastEffectWindows() {
++    for (auto& kind : s_beastEffectWindows) {
++        for (auto& eye : kind) {
++            eye.Drain();
++        }
++    }
++}
++
++// the [bgcam] line's tail: the length of the translation of the particle blocks' recorded views and of the cloud
++// layers' mono view (the pack sends them squared), and how many of each were rewritten, per eye. 0 and 0 with
++// rewritten 0 is a window without one.
++static std::string FormatBeastFogText(const EffectSnapshot (&particles)[2], const EffectSnapshot (&clouds)[2]) {
++    char text[512];
++    std::snprintf(text, sizeof(text),
++        " particleViewTranslation L min %.1f max %.1f rewritten %u R min %.1f max %.1f rewritten %u"
++        " cloudViewTranslation L min %.1f max %.1f rewritten %u R min %.1f max %.1f rewritten %u",
++        std::sqrt(particles[0].low), std::sqrt(particles[0].high), particles[0].rewritten,
++        std::sqrt(particles[1].low), std::sqrt(particles[1].high), particles[1].rewritten,
++        std::sqrt(clouds[0].low), std::sqrt(clouds[0].high), clouds[0].rewritten,
++        std::sqrt(clouds[1].low), std::sqrt(clouds[1].high), clouds[1].rewritten);
++    return text;
++}
++
++static void AppendEffectEye(std::string& out, const char* eye, const EffectSnapshot& snapshot, bool withMismatch) {
++    char text[192];
++    std::snprintf(text, sizeof(text), " %s calls %u seen %u captured %u rewritten %u oldView %u", eye, snapshot.calls, snapshot.seen,
++        snapshot.captured, snapshot.rewritten, snapshot.oldView);
++    out += text;
++    if (withMismatch) {
++        std::snprintf(text, sizeof(text), " mismatchMax %.4f", snapshot.high);
++        out += text;
++    }
++}
++
++// the [effects] line: per kind and eye the window's calls (frames the eye was rewritten), blocks seen, captured and
++// rewritten, the rewritten ones whose view was older than the current XR latch, and for the lights the largest
++// distance between the game's staged light centre and the one the current camera gives; then the head's peak yaw speed
++static std::string FormatEffectsLine(const EffectSnapshot (&snapshots)[kEffectKinds][2], float headYawPeak) {
++    char text[96];
++    std::snprintf(text, sizeof(text), "[effects] summary: headYawPeak %.1f deg/s", headYawPeak);
++    std::string out = text;
++    static constexpr struct {
++        uint32_t kind;
++        const char* name;
++        bool withMismatch;
++    } kShown[] = {
++        { kEffectParticle, " particles", false },
++        { kEffectPointLight, " pointLights", true },
++        { kEffectCapsuleLight, " capsuleLights", true },
++    };
++    for (const auto& shown : kShown) {
++        out += shown.name;
++        AppendEffectEye(out, "L", snapshots[shown.kind][0], shown.withMismatch);
++        AppendEffectEye(out, "R", snapshots[shown.kind][1], shown.withMismatch);
++    }
++    return out;
++}
++// END effect diagnostics
++
+ static void hook_GetRenderCamera(PPCInterpreter_t* hCPU) {
+     hCPU->instructionPointer = hCPU->sprNew.LR;
+     uint32_t cameraIn = hCPU->gpr[3];
+@@ -898,6 +1099,10 @@ static void hook_GetRenderCamera(PPCInterpreter_t* hCPU) {
+     if (views.has_value()) {
+         s_scenePoseSerial.store(views->frameSerial, std::memory_order_relaxed);
+         s_scenePoseTime.store((int64_t)views->predictedDisplayTime, std::memory_order_relaxed);
++        float headPitch = 0.0f;
++        float headYaw = 0.0f;
++        CameraPitchYawDegrees(views->MiddlePose(), headPitch, headYaw);
++        AtomicRaise(s_headYawPeak, s_headYawSpeed.Update(headYaw, views->frameSerial, (int64_t)views->predictedDisplayTime));
+     }
+ 
+     // Gameplay camera is set to the middle pose between the eyes
+@@ -1097,6 +1302,7 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+             s_backgroundPoseLagMsMax.store(0.0f, std::memory_order_relaxed);
+             s_backgroundPoseLagCount.store(0, std::memory_order_relaxed);
+             ResetBackgroundPoseSpread();
++            ResetBeastEffectWindows();
+             s_backgroundWorldRelation.adoptNext = true;
+         }
+         else {
+@@ -1524,11 +1730,16 @@ static void LogBackgroundSummary(bool left, bool wrote, uint32_t blockIndex) {
+         s_backgroundPoseSpread = BackgroundPoseSpread{};
+     }
+     const std::string debug = BackgroundDebugSummary();
++    // the particle blocks' recorded views and the cloud layers' mono view, as the pack rewrote them in the window: the
++    // translation's length per eye and how many were rewritten (the effect windows are atomics, drained here)
++    const EffectSnapshot fogParticles[2] = { s_beastEffectWindows[kEffectParticle][0].Drain(), s_beastEffectWindows[kEffectParticle][1].Drain() };
++    const EffectSnapshot fogClouds[2] = { s_beastEffectWindows[kEffectCloud][0].Drain(), s_beastEffectWindows[kEffectCloud][1].Drain() };
++    const std::string fog = FormatBeastFogText(fogParticles, fogClouds);
+     // the baseSteps block is the breathing check: the record frames in the window whose base yaw moved by more than
+     // kBackgroundBaseStepDegrees, the largest of those moves, and the largest game camera and applied head yaw changes
+     // on those frames. atPos is the smallest and largest |at - pos| of the game's own background camera in the window.
+     // It stays on the five-second line; no per-frame log is added.
+-    Log::print<INFO>("[bgcam] summary: block {}, left {}/{} right {}/{} (written/prepared), bgPitch {:.1f} headPitch {:.1f} bgViewPitch {:.1f} bgRoll {:.1f} headRoll {:.1f} poseLag mean {:.2f} max {:.2f} frames ({:.1f}/{:.1f} ms) shadowRows {}/{} blocks, {} rows, {} matched (left {} right {}), {} snap, {} own, cascades {} spread: gameBasePos {:.3f}/{:.3f}/{:.3f} backdropBaseYaw {:.2f} bgViewYaw {:.2f} bgViewPitch {:.2f} headYaw {:.2f} headPitch {:.2f} headPos {:.3f}/{:.3f}/{:.3f} baseSteps {} max {:.2f} gameOwnYaw {:.2f} appliedHeadYaw {:.2f} atPos min {:.4f} max {:.4f} starViewTranslation min {:.1f} max {:.1f}{}",
++    Log::print<INFO>("[bgcam] summary: block {}, left {}/{} right {}/{} (written/prepared), bgPitch {:.1f} headPitch {:.1f} bgViewPitch {:.1f} bgRoll {:.1f} headRoll {:.1f} poseLag mean {:.2f} max {:.2f} frames ({:.1f}/{:.1f} ms) shadowRows {}/{} blocks, {} rows, {} matched (left {} right {}), {} snap, {} own, cascades {} spread: gameBasePos {:.3f}/{:.3f}/{:.3f} backdropBaseYaw {:.2f} bgViewYaw {:.2f} bgViewPitch {:.2f} headYaw {:.2f} headPitch {:.2f} headPos {:.3f}/{:.3f}/{:.3f} baseSteps {} max {:.2f} gameOwnYaw {:.2f} appliedHeadYaw {:.2f} atPos min {:.4f} max {:.4f} starViewTranslation min {:.1f} max {:.1f}{}{}",
+         s_backgroundLastBlockIndex.load(std::memory_order_relaxed),
+         s_backgroundLeftWrites.load(std::memory_order_relaxed), s_backgroundLeftPrepares.load(std::memory_order_relaxed),
+         s_backgroundRightWrites.load(std::memory_order_relaxed), s_backgroundRightPrepares.load(std::memory_order_relaxed),
+@@ -1544,7 +1755,7 @@ static void LogBackgroundSummary(bool left, bool wrote, uint32_t blockIndex) {
+         spread.headPosX.Value(), spread.headPosY.Value(), spread.headPosZ.Value(),
+         spread.baseStepCount, spread.baseStepMax, spread.baseStepGameOwnYawMax, spread.baseStepAppliedHeadYawMax,
+         spread.cameraAtDistance.Min(), spread.cameraAtDistance.Max(),
+-        spread.starViewTranslation.Min(), spread.starViewTranslation.Max(), debug);
++        spread.starViewTranslation.Min(), spread.starViewTranslation.Max(), fog, debug);
+     s_backgroundLeftPrepares.store(0, std::memory_order_relaxed);
+     s_backgroundLeftWrites.store(0, std::memory_order_relaxed);
+     s_backgroundRightPrepares.store(0, std::memory_order_relaxed);
+@@ -1965,6 +2176,54 @@ static void hook_NoteStarView(PPCInterpreter_t* hCPU) {
+     hCPU->gpr[3] = 1;
+ }
+ 
++static std::atomic<uint64_t> s_effectsLastSummaryNs{ 0 };
++
++// the [effects] line, at most one per five seconds, in the open world as well as in a Beast. Called on the left eye's
++// point-light note, once per frame; the exchange on the time stamp lets one thread print it.
++static void LogEffectsSummary() {
++    const uint64_t now = GetTimeStamp();
++    uint64_t last = s_effectsLastSummaryNs.load(std::memory_order_relaxed);
++    if (last == 0) {
++        s_effectsLastSummaryNs.compare_exchange_strong(last, now, std::memory_order_relaxed);
++        return;
++    }
++    if (now - last < kBackgroundSummaryIntervalNs
++        || !s_effectsLastSummaryNs.compare_exchange_strong(last, now, std::memory_order_relaxed)) {
++        return;
++    }
++    EffectSnapshot snapshots[kEffectKinds][2];
++    for (uint32_t kind = 0; kind < kEffectKinds; kind++) {
++        for (uint32_t eye = 0; eye < 2; eye++) {
++            snapshots[kind][eye] = s_effectWindows[kind][eye].Drain();
++        }
++    }
++    const float headYawPeak = s_headYawPeak.exchange(0.0f, std::memory_order_relaxed);
++    // a window with no recalc at all (a menu, a loading screen) has nothing to say
++    if (snapshots[kEffectParticle][0].calls + snapshots[kEffectParticle][1].calls + snapshots[kEffectPointLight][0].calls + snapshots[kEffectPointLight][1].calls == 0) {
++        return;
++    }
++    Log::print<INFO>("{}", FormatEffectsLine(snapshots, headYawPeak));
++}
++
++// the pack's per-eye recalc hooks (updateParticles.cpp, updateUniforms.cpp, updateLightUniforms.cpp) call this once per
++// eye and frame with what they rewrote: r3 the kind, r4 the eye (0 left), r5 to r7 the blocks seen, kept and rewritten,
++// f1 and f2 the smallest and largest of the kind's measure over the rewritten ones. Nothing is answered and nothing
++// is written back: the hook only adds to the windows above.
++static void hook_NoteEffectFrame(PPCInterpreter_t* hCPU) {
++    hCPU->instructionPointer = hCPU->sprNew.LR;
++
++    const uint32_t kind = hCPU->gpr[3];
++    const uint32_t eye = hCPU->gpr[4];
++    const uint32_t rewritten = hCPU->gpr[7];
++    // a view built from a latch before the newest one: a StartFrame landed after the eye views were made
++    const bool viewIsOld = rewritten != 0 && s_scenePoseSerial.load(std::memory_order_relaxed) < Tracking::LatchSerial();
++    NoteEffectFrame(kind, eye, hCPU->gpr[5], hCPU->gpr[6], rewritten, (float)hCPU->fpr[1].fp0, (float)hCPU->fpr[2].fp0,
++        s_backgroundCameraActive.load(std::memory_order_relaxed), viewIsOld);
++    if (kind == kEffectPointLight && eye == 0) {
++        LogEffectsSummary();
++    }
++}
++
+ // the replay's per-view recalc, redirected to the background pass's block: the host finds the block whose slot 0 is
+ // the background camera's view (a view this hook wrote is proof enough, because it only ever writes the block it
+ // found), swaps the eye's shared matrices for the background view and that eye's projection, and recalcBackgroundGpuView
+@@ -2464,6 +2723,7 @@ void StereoView::RegisterHooks() {
+     CemuHost::RegisterHook("hook_ModifyProjectionUsingCamera", &hook_ModifyProjectionUsingCamera);
+     CemuHost::RegisterHook("hook_ProbeBackgroundShadowContext", &hook_ProbeBackgroundShadowContext);
+     CemuHost::RegisterHook("hook_NoteStarView", &hook_NoteStarView);
++    CemuHost::RegisterHook("hook_NoteEffectFrame", &hook_NoteEffectFrame);
+     CemuHost::RegisterHook("hook_PrepareBackgroundGpuView", &hook_PrepareBackgroundGpuView);
+     CemuHost::RegisterHook("hook_PrepareBackdropShadowRows", &hook_PrepareBackdropShadowRows);
+     CemuHost::RegisterHook("hook_RestoreBackgroundGpuView", &hook_RestoreBackgroundGpuView);
+diff --git a/src/rendering/renderer.h b/src/rendering/renderer.h
+index 7234365..fa51447 100644
+--- a/src/rendering/renderer.h
++++ b/src/rendering/renderer.h
+@@ -142,6 +142,10 @@ public:
+         return m_currViews;
+     }
+ 
++    // the serial of the latest XR latch, read without the latch lock and without latching: a view built from a smaller
++    // serial is one StartFrame behind
++    uint64_t FrameSerial() const { return m_frameSerial.load(std::memory_order_relaxed); }
++
+     // located together with this XR frame's views
+     std::optional<glm::fvec3> GetEyeGaze() const {
+         std::scoped_lock lock(m_frameLatchMutex);
+@@ -405,7 +409,8 @@ protected:
+     std::chrono::steady_clock::time_point m_lastShownSeenAt = {};
+     // guards the frame state, views and input sample that a frame latches on first use
+     mutable std::mutex m_frameLatchMutex;
+-    uint64_t m_frameSerial = 0;
++    // atomic so the effect diagnostics can read the current latch without taking m_frameLatchMutex; every write is under it
++    std::atomic<uint64_t> m_frameSerial{ 0 };
+     mutable std::optional<std::array<XrView, 2>> m_currViews;
+     std::optional<glm::fvec3> m_currEyeGaze;
+     std::array<RenderFrame, 2> m_renderFrames;
+diff --git a/src/rendering/tracking.cpp b/src/rendering/tracking.cpp
+index d465858..c6880d2 100644
+--- a/src/rendering/tracking.cpp
++++ b/src/rendering/tracking.cpp
+@@ -36,6 +36,11 @@ std::optional<Tracking::HeadViews> Tracking::Views() {
+     });
+ }
+ 
++uint64_t Tracking::LatchSerial() {
++    const RND_Renderer* renderer = GetRenderer();
++    return renderer != nullptr ? renderer->FrameSerial() : 0;
++}
++
+ std::optional<glm::fmat4> Tracking::HeadPose() {
+     return Views().transform([](const HeadViews& views) { return views.MiddlePose(); });
+ }
+diff --git a/src/rendering/tracking.h b/src/rendering/tracking.h
+index 6ee6708..ad44cb5 100644
+--- a/src/rendering/tracking.h
++++ b/src/rendering/tracking.h
+@@ -22,6 +22,8 @@ namespace Tracking {
+ 
+     // take the views once per hook, two calls can end up in different XR frames
+     std::optional<HeadViews> Views();
++    // the serial of the latest XR latch (HeadViews::frameSerial of a Views() taken now), without taking the latch lock
++    uint64_t LatchSerial();
+     std::optional<glm::fmat4> HeadPose();
+     // the direction the eyes look in, in the same space as the views, while the headset tracks them
+     std::optional<glm::fvec3> EyeGaze();

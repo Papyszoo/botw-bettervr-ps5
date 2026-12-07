@@ -2267,14 +2267,25 @@ extern "C" int BetterVR_PS5_PadTriggersAvailable()
 // startup calls the setter before any session exists.
 static std::atomic<bool> s_reprojectionOn{true}, s_reprojectionPosition{true};
 
+// A row that changes value says so once, with both rows' state: the 600-frame line below only names a row while it is
+// off at the print, so a toggle between two prints never showed.
+static void LogReprojectionRows()
+{
+	Log("Reprojection (Debug) row changed: Reprojection %s, Position %s",
+		s_reprojectionOn.load(std::memory_order_relaxed) ? "On" : "Off",
+		s_reprojectionPosition.load(std::memory_order_relaxed) ? "On" : "Off");
+}
+
 extern "C" void BetterVR_PS5_SetReprojection(bool on)
 {
-	s_reprojectionOn.store(on, std::memory_order_relaxed);
+	if (s_reprojectionOn.exchange(on, std::memory_order_relaxed) != on)
+		LogReprojectionRows();
 }
 
 extern "C" void BetterVR_PS5_SetReprojectionPosition(bool on)
 {
-	s_reprojectionPosition.store(on, std::memory_order_relaxed);
+	if (s_reprojectionPosition.exchange(on, std::memory_order_relaxed) != on)
+		LogReprojectionRows();
 }
 
 extern "C" void BetterVR_PS5_SetSenseTriggers(int on)
