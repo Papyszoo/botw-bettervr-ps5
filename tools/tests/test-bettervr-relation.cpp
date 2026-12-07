@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <limits>
 
 // pch.h's NormalizeDegrees, which the block uses
 inline float NormalizeDegrees(float degrees) {
@@ -239,6 +240,64 @@ int main() {
         Check(tracker.has && std::fabs(tracker.degrees - 12.0f) < 1.0e-4f, "first sample: adopted", tracker.degrees);
         tracker.Update(12.3f, 5'000'000'000 + 2'000'000'000);
         Check(std::fabs(tracker.degrees - 12.3f) < 1.0e-4f, "a sample after a 2 s gap is adopted", tracker.degrees);
+    }
+
+    // a non-finite sample is ignored: the output stays finite and, afterwards, matches the run without the glitch
+    {
+        const float kBad[] = { std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(), -std::numeric_limits<float>::infinity() };
+        const char* kNames[] = { "NaN", "+inf", "-inf" };
+        for (int kind = 0; kind < 3; ++kind) {
+            BackgroundRelationTracker clean, glitched;
+            uint64_t now = 1'000'000'000;
+            bool finite = true;
+            float worst = 0.0f;
+            for (int frame = 0; frame < 600; ++frame) {
+                const float measured = 20.0f + (frame % 7 < 3 ? 0.0f : kLattice);
+                clean.Update(measured, now);
+                glitched.Update(frame == 300 ? kBad[kind] : measured, now);
+                now += kFrameNs;
+                finite = finite && std::isfinite(glitched.degrees) && std::isfinite(glitched.velocity);
+                if (frame >= 300) {
+                    worst = std::max(worst, std::fabs(glitched.degrees - clean.degrees));
+                }
+            }
+            char label[128];
+            std::snprintf(label, sizeof(label), "a single %s sample mid-run: the output stays finite", kNames[kind]);
+            Check(finite, label, glitched.degrees);
+            std::snprintf(label, sizeof(label), "a single %s sample mid-run: the output matches the run without it afterwards", kNames[kind]);
+            Check(worst < 0.1f, label, worst);
+        }
+    }
+
+    // a NaN as the first sample after an entry is ignored and the next finite sample is adopted at once
+    {
+        BackgroundRelationTracker tracker;
+        uint64_t now = 1'000'000'000;
+        for (int frame = 0; frame < 120; ++frame) {
+            tracker.Update(30.0f, now);
+            now += kFrameNs;
+        }
+        tracker.adoptNext = true;
+        tracker.Update(std::numeric_limits<float>::quiet_NaN(), now);
+        now += kFrameNs;
+        Check(std::fabs(tracker.degrees - 30.0f) < 1.0e-4f && tracker.adoptNext, "NaN as the first sample after an entry: ignored, the entry still waits", tracker.degrees);
+        tracker.Update(40.0f, now);
+        Check(std::fabs(tracker.degrees - 40.0f) < 1.0e-4f && !tracker.adoptNext && tracker.velocity == 0.0f, "NaN as the first sample after an entry: the next finite sample is adopted", tracker.degrees);
+    }
+
+    // a NaN before any sample leaves nothing held, and a state that is somehow non-finite takes the next finite sample
+    {
+        BackgroundRelationTracker tracker;
+        tracker.Update(std::numeric_limits<float>::quiet_NaN(), 1'000'000'000);
+        Check(!tracker.has, "NaN as the very first sample: nothing is held", 0.0);
+        tracker.Update(12.0f, 1'000'000'000 + kFrameNs);
+        Check(tracker.has && std::fabs(tracker.degrees - 12.0f) < 1.0e-4f, "NaN as the very first sample: the next finite sample is adopted", tracker.degrees);
+        tracker.degrees = std::numeric_limits<float>::quiet_NaN();
+        tracker.Update(13.0f, 1'000'000'000 + 2 * kFrameNs);
+        Check(std::fabs(tracker.degrees - 13.0f) < 1.0e-4f && tracker.velocity == 0.0f, "a non-finite state: the next finite sample is adopted", tracker.degrees);
+        tracker.velocity = std::numeric_limits<float>::infinity();
+        tracker.Update(14.0f, 1'000'000'000 + 3 * kFrameNs);
+        Check(std::fabs(tracker.degrees - 14.0f) < 1.0e-4f && tracker.velocity == 0.0f, "a non-finite velocity: the next finite sample is adopted", tracker.degrees);
     }
 
     std::printf("%s: %d checks, %d failed\n", s_failures == 0 ? "ALL PASS" : "FAILED", s_checks, s_failures);

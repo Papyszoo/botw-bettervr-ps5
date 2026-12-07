@@ -6,11 +6,11 @@ Subject: [PATCH] PS5: the backdrop's relation to the scene is tracked, not
 
 The game's background camera is a float32 look-at far from the origin, so the relation measured from its yaw moves in steps of about 0.14 degrees and toggles between two levels while the Beast has not moved. The relation is now an alpha-beta tracker (position and velocity, gains per 1/60 s): the lattice's noise is averaged out, a steady drift is followed without a steady lag, a change over 0.6 degrees from the prediction is adopted at once, and a new Beast entry (or a sample after a gap of half a second) adopts the first sample. The five-second summary adds atPos min/max, the length |at - pos| of the game's own camera on the frames it refreshed it. No per-frame log is added.
 ---
- src/game/botw/camera/stereo_view.cpp | 101 +++++++++++++++++++++++----
- 1 file changed, 86 insertions(+), 15 deletions(-)
+ src/game/botw/camera/stereo_view.cpp | 105 +++++++++++++++++++++++----
+ 1 file changed, 90 insertions(+), 15 deletions(-)
 
 diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
-index 3def4b6..2b703be 100644
+index 3def4b6..ae72530 100644
 --- a/src/game/botw/camera/stereo_view.cpp
 +++ b/src/game/botw/camera/stereo_view.cpp
 @@ -167,6 +167,15 @@ struct BackgroundSpread {
@@ -53,7 +53,7 @@ index 3def4b6..2b703be 100644
  // one display list's prepared write, consumed by hook_RestoreBackgroundGpuView
  struct BackgroundGpuViewState {
      bool prepared = false;
-@@ -691,6 +696,66 @@ static float ShortestAngleDegrees(float fromDegrees, float toDegrees) {
+@@ -691,6 +696,70 @@ static float ShortestAngleDegrees(float fromDegrees, float toDegrees) {
      return delta;
  }
  
@@ -82,8 +82,12 @@ index 3def4b6..2b703be 100644
 +    bool adoptNext = false;
 +
 +    void Update(float measuredDegrees, uint64_t nowNs) {
++        // a non-finite measurement is ignored; a non-finite state takes the next finite measurement as a new entry
++        if (!std::isfinite(measuredDegrees)) {
++            return;
++        }
 +        const float dt = has ? (float)(nowNs - lastNs) * 1.0e-9f : 0.0f;
-+        if (!has || adoptNext || nowNs <= lastNs || dt > kRelationMaxGapSeconds) {
++        if (!has || adoptNext || !std::isfinite(degrees) || !std::isfinite(velocity) || nowNs <= lastNs || dt > kRelationMaxGapSeconds) {
 +            Adopt(measuredDegrees, nowNs);
 +            return;
 +        }
@@ -120,7 +124,7 @@ index 3def4b6..2b703be 100644
  // the debug menu's pose values. Pitch follows the head's pitch about the camera's right axis, so 1 keeps the pose the
  // record hook built (the game's base with the head's own pitch), 0 drops the head's pitch and 2 doubles it; yaw
  // follows the head's yaw about the world up axis the same way. Roll sets the camera's roll about its own forward to
-@@ -1013,6 +1078,7 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+@@ -1013,6 +1082,7 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
              s_backgroundPoseLagMsMax.store(0.0f, std::memory_order_relaxed);
              s_backgroundPoseLagCount.store(0, std::memory_order_relaxed);
              ResetBackgroundPoseSpread();
@@ -128,7 +132,7 @@ index 3def4b6..2b703be 100644
          }
          else {
              record.loggedViewProbe = s_backgroundRecord.loggedViewProbe;
-@@ -1033,9 +1099,13 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+@@ -1033,9 +1103,13 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
          // the stored game view stays the base; a refreshed camera is the game's own and replaces it. The pose rows
          // below always start from that game pose, never from a pose this hook wrote, so they cannot compound.
          BEMatrix34 gameView = camera.mtx;
@@ -143,7 +147,7 @@ index 3def4b6..2b703be 100644
          const BEMatrix34& poseView = poseDebug ? gameView : camera.mtx;
          const glm::mat4 gameWorld = glm::inverse(glm::mat4(poseView.getLEMatrix()));
          glm::fquat worldRot = glm::quat_cast(gameWorld);
-@@ -1077,15 +1147,14 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+@@ -1077,15 +1151,14 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
          // measured, so the head yaw taken off is the one that camera was derived with; a new Beast's relation then
          // replaces the last one. Measured in both head-pose choices, so switching back to Latest has it at once.
          if (sceneBase.has_value() && gameplayHeadYaw.has_value() && Camera::GetFramesSinceLastUpdate() == 0) {
@@ -162,7 +166,7 @@ index 3def4b6..2b703be 100644
              }
              else {
                  // an entry whose first frames are a held third-person cutscene, before any gameplay frame measured the
-@@ -1419,8 +1488,9 @@ static void LogBackgroundSummary(bool left, bool wrote, uint32_t blockIndex) {
+@@ -1419,8 +1492,9 @@ static void LogBackgroundSummary(bool left, bool wrote, uint32_t blockIndex) {
      const std::string debug = BackgroundDebugSummary();
      // the baseSteps block is the breathing check: the record frames in the window whose base yaw moved by more than
      // kBackgroundBaseStepDegrees, the largest of those moves, and the largest game camera and applied head yaw changes
@@ -174,7 +178,7 @@ index 3def4b6..2b703be 100644
          s_backgroundLastBlockIndex.load(std::memory_order_relaxed),
          s_backgroundLeftWrites.load(std::memory_order_relaxed), s_backgroundLeftPrepares.load(std::memory_order_relaxed),
          s_backgroundRightWrites.load(std::memory_order_relaxed), s_backgroundRightPrepares.load(std::memory_order_relaxed),
-@@ -1434,7 +1504,8 @@ static void LogBackgroundSummary(bool left, bool wrote, uint32_t blockIndex) {
+@@ -1434,7 +1508,8 @@ static void LogBackgroundSummary(bool left, bool wrote, uint32_t blockIndex) {
          spread.backdropBaseYaw.Value(), spread.viewYaw.Value(), spread.viewPitch.Value(),
          spread.headYaw.Value(), spread.headPitch.Value(),
          spread.headPosX.Value(), spread.headPosY.Value(), spread.headPosZ.Value(),
