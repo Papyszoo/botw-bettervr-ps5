@@ -1699,6 +1699,10 @@ namespace
 		return true;
 	}
 
+	// The menu's Capture Both Eyes (Debug) row: a burst of the 60 frames after the press (eye_capture.h). The frame
+	// path's whole cost while none runs is s_eyeCapture.Wanted(), one relaxed load.
+	eyecap::Burst s_eyeCapture;
+
 	// The eye buffers, the compositor's pipeline and its command buffer, then Hmd2
 	bool StartSession(XrSession_T* session)
 	{
@@ -1759,7 +1763,9 @@ namespace
 			if (reinterpret_cast<uintptr_t>(session->eyeMapped[i]) & 0xffu)
 				return Log("eye buffer %d is mapped at %p, not 256-byte aligned", i, session->eyeMapped[i]), false;
 			std::memset(session->eyeMapped[i], 0, (size_t)bytes);
-			Log("eye buffer %d: %ux%u RGBA8 at %p (memory type %u)", i, 2 * kEyeWidth, kEyeHeight, session->eyeMapped[i], type);
+			Log("eye buffer %d: %ux%u RGBA8 at %p (memory type %u, Vulkan flags 0x%x)", i, 2 * kEyeWidth, kEyeHeight, session->eyeMapped[i], type,
+				(unsigned)props.memoryTypes[type].propertyFlags);
+			s_eyeCapture.SetMemory(type, (uint32_t)props.memoryTypes[type].propertyFlags);
 		}
 
 		// a 1x1 image for the compositor's slots that have nothing this frame
@@ -2298,10 +2304,7 @@ extern "C" void BetterVR_PS5_SetReprojectionPosition(bool on)
 		LogReprojectionRows();
 }
 
-// The menu's Capture Both Eyes (Debug) row: a burst of the 60 frames after the press (eye_capture.h). The frame
-// path's whole cost while none runs is s_eyeCapture.Wanted(), one relaxed load.
-static eyecap::Burst s_eyeCapture;
-
+// The menu's Capture Both Eyes (Debug) row (s_eyeCapture, above StartSession).
 extern "C" bool BetterVR_PS5_CaptureBothEyes()
 {
 	char folder[256] = {};
@@ -3073,9 +3076,10 @@ namespace
 			eyecap::YawPitchDegrees(&renderHead.q.x, meta.renderYaw, meta.renderPitch);
 			eyecap::YawPitchDegrees(shown.quat, meta.shownYaw, meta.shownPitch);
 		}
-		// the menu is a mono picture: a burst pressed there starts at the first frame with a stereo pair, so the menu can be
-		// closed first, and does not spend its 60 frames on the menu
-		if (have && meta.mono && !s_eyeCapture.Started())
+		// the menu is a mono picture, and a compose that was pending at the press stored no metadata: a burst starts at the
+		// first frame with both a stereo pair and its metadata, so the menu can be closed first and its 60 frames are not
+		// spent on the menu
+		if (s_eyeCapture.WaitsForStereo(have, meta.mono))
 			return;
 		s_eyeCapture.Frame(have ? static_cast<const uint8_t*>(session->eyeMapped[capture.index]) : nullptr, kEyeWidth, kEyeHeight, have ? &meta : nullptr);
 	}

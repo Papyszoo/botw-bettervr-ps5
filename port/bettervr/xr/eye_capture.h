@@ -33,6 +33,7 @@ namespace eyecap
 {
 	constexpr int kFrames = 60;       // a burst: about 1 s of the headset's 60 submitted frames a second
 	constexpr uint32_t kScale = 4;    // each eye is sampled one pixel in kScale both ways: 1984x2048 -> 496x512
+	constexpr uint32_t kAbortUs = 4000; // a frame's capture work on the pump thread over this ends the burst (one slow frame at worst)
 
 	// What the runtime knows of one submitted frame. The angles are degrees: yaw about +y, positive turning left
 	// (atan2(-forward.x, -forward.z), the hands' log line's), pitch positive looking up.
@@ -228,6 +229,20 @@ namespace eyecap
 
 		bool Busy() const { return state_.load(std::memory_order_acquire) != kIdle; }
 
+		// The runtime's check before it offers a frame: a burst that has not started waits for a frame that has its metadata
+		// (a compose that was pending at the press stored none) and a stereo picture (the menu is mono).
+		bool WaitsForStereo(bool haveMeta, bool mono) const { return (!haveMeta || mono) && !Started(); }
+
+		// The eye buffer's memory as the runtime allocated it, for capture.txt and the log lines
+		void SetMemory(uint32_t type, uint32_t flags)
+		{
+			memoryType_.store(type, std::memory_order_relaxed);
+			memoryFlags_.store(flags, std::memory_order_relaxed);
+		}
+
+		// The microsecond clock the frame's cost is measured with; a host test sets its own
+		void SetClockForTest(uint64_t (*now)()) { clock_ = now; }
+
 		// One frame that has gone to Hmd2: the side-by-side buffer and what is known of it. A null buffer or meta is a
 		// frame that could not be taken: it counts as dropped and still uses one of the burst's frames.
 		void Frame(const uint8_t* rgba, uint32_t eyeWidth, uint32_t eyeHeight, const FrameMeta* meta)
@@ -235,13 +250,22 @@ namespace eyecap
 			const uint8_t state = state_.load(std::memory_order_acquire);
 			if (state != kArmed && state != kTaking)
 				return;
-			const auto started = std::chrono::steady_clock::now();
+			const uint64_t started = NowUs();
 			if (state == kArmed)
 			{
 				eyeWidth_ = eyeWidth, eyeHeight_ = eyeHeight;
 				outWidth_ = 2 * (eyeWidth / kScale), outHeight_ = eyeHeight / kScale;
 				frameBytes_ = (size_t)outWidth_ * outHeight_ * 3;
-				pixels_.reset(new uint8_t[frameBytes_ * kFrames]);
+				pixels_.reset(new (std::nothrow) uint8_t[frameBytes_ * kFrames]);
+				if (!pixels_)
+				{
+					char line[256];
+					std::snprintf(line, sizeof(line), "Capture Both Eyes (Debug): no memory for the burst (%zu bytes), nothing captured", frameBytes_ * kFrames);
+					if (log_)
+						log_(line);
+					state_.store(kIdle, std::memory_order_release);
+					return;
+				}
 				metas_.assign(kFrames, FrameMeta{});
 				taken_ = dropped_ = 0;
 				peakUs_ = 0;
@@ -256,10 +280,23 @@ namespace eyecap
 			}
 			else
 				dropped_++;
-			const auto spent = (uint32_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - started).count();
+			const uint32_t spent = (uint32_t)(NowUs() - started);
 			if (rgba && meta && taken_ > 0)
 				metas_[taken_ - 1].copyUs = spent;
 			peakUs_ = std::max(peakUs_, spent);
+			if (spent > kAbortUs)
+			{
+				// the read of the eye buffer is slow (uncached memory): the burst stops here, so the worst case is this one frame
+				char line[512];
+				std::snprintf(line, sizeof(line),
+					"Capture Both Eyes (Debug): aborted after %d frames, a frame's capture work took %.2f ms (limit %.1f ms), nothing written; %s",
+					taken_ + dropped_, spent / 1000.0, kAbortUs / 1000.0, MemoryText().c_str());
+				if (log_)
+					log_(line);
+				pixels_.reset();
+				state_.store(kIdle, std::memory_order_release);
+				return;
+			}
 			if (taken_ + dropped_ >= kFrames)
 			{
 				state_.store(kWriting, std::memory_order_release);
@@ -297,12 +334,29 @@ namespace eyecap
 			const long long writeMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
 			char line[768];
 			std::snprintf(line, sizeof(line),
-				"Capture Both Eyes (Debug): %d frames captured, %d dropped, peak extra %.2f ms per frame, written to %s (%d files, %d failed, %lld ms off the frame path)",
-				taken_, dropped_, peakUs_ / 1000.0, folder.c_str(), written, failed, writeMs);
+				"Capture Both Eyes (Debug): %d frames captured, %d dropped, peak extra %.2f ms per frame, written to %s (%d files, %d failed, %lld ms off the frame path); %s",
+				taken_, dropped_, peakUs_ / 1000.0, folder.c_str(), written, failed, writeMs, MemoryText().c_str());
 			if (log_)
 				log_(line);
 			pixels_.reset();
 			state_.store(kIdle, std::memory_order_release);
+		}
+
+		uint64_t NowUs() const
+		{
+			if (clock_)
+				return clock_();
+			return (uint64_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+		}
+
+		std::string MemoryText() const
+		{
+			const uint32_t type = memoryType_.load(std::memory_order_relaxed);
+			if (type == UINT32_MAX)
+				return "eye buffer memory type unknown";
+			char text[96];
+			std::snprintf(text, sizeof(text), "eye buffer memory type %u, Vulkan flags 0x%x", type, memoryFlags_.load(std::memory_order_relaxed));
+			return text;
 		}
 
 		static bool Save(const std::string& path, const uint8_t* data, size_t size)
@@ -325,14 +379,17 @@ namespace eyecap
 				"render* is the head pose the frame was submitted as rendered from, shown* the pose Hmd2 predicted for its display;\n"
 				"left/rightYaw and left/rightX/Y/Z are each eye's own view pose from the projection layer, leftImage/rightImage the\n"
 				"swapchain image each shows. poseFound 1: the render pose matched the located views, 0: the display pose was used.\n"
-				"copyUs is what taking that frame cost inside the submit.\n",
-				taken_, kScale, outWidth_, outHeight_, eyeWidth_, eyeHeight_);
+				"copyUs is what taking that frame cost inside the submit.\n"
+				"Memory: %s.\n",
+				taken_, kScale, outWidth_, outHeight_, eyeWidth_, eyeHeight_, MemoryText().c_str());
 			return text;
 		}
 
 		std::atomic<uint8_t> state_{kIdle};
 		std::string captures_;
 		LogFn log_ = nullptr;
+		uint64_t (*clock_)() = nullptr;
+		std::atomic<uint32_t> memoryType_{UINT32_MAX}, memoryFlags_{0};
 		uint32_t eyeWidth_ = 0, eyeHeight_ = 0, outWidth_ = 0, outHeight_ = 0;
 		size_t frameBytes_ = 0;
 		std::unique_ptr<uint8_t[]> pixels_;

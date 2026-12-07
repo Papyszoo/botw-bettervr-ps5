@@ -15,6 +15,8 @@ static void Check(bool ok, const char* name)
 	failures += !ok;
 }
 
+static uint64_t g_clock = 0, g_step = 0;
+static uint64_t StepClock() { return g_clock += g_step; }
 static std::string s_log;
 static void Log(const std::string& line) { s_log = line; }
 
@@ -124,6 +126,55 @@ int main(int argc, char** argv)
 		"the one log line names the captured, dropped, peak and written counts");
 	std::cout << s_log << '\n';
 	Check(burst.Request(folder, Log), "a new press is taken once the burst is written");
+
+	// a press while a compose is pending, or in the mono menu, does not start the burst: it waits for the first frame that
+	// has its metadata and a stereo picture (the runtime skips the frame while WaitsForStereo says so)
+	{
+		Burst waiting;
+		waiting.Request(folder, Log);
+		Check(waiting.WaitsForStereo(false, false), "an armed burst waits for a frame without metadata");
+		Check(waiting.WaitsForStereo(true, true), "an armed burst waits for a mono (menu) frame");
+		Check(!waiting.WaitsForStereo(true, false) && !waiting.Started(), "an armed burst takes the first stereo frame with metadata");
+		waiting.Frame(rgba.data(), eyeW, eyeH, &meta);
+		Check(waiting.Started(), "that frame starts the burst");
+		Check(!waiting.WaitsForStereo(false, false) && !waiting.WaitsForStereo(true, true), "a started burst waits for nothing (a bad frame counts as dropped)");
+	}
+
+	// no memory for the burst: one log line, back to idle, nothing wanted
+	{
+		Burst nomem;
+		s_log.clear();
+		nomem.Request(folder, Log);
+		nomem.Frame(nullptr, 1u << 28, 1u << 28, nullptr);
+		Check(s_log.find("no memory for the burst") != std::string::npos, "an allocation that fails logs one line");
+		Check(!nomem.Busy() && !nomem.Wanted() && !nomem.Started(), "and the burst is idle again");
+		Check(nomem.Request(folder, Log), "and a new press is taken");
+	}
+
+	// a frame whose capture work takes over kAbortUs ends the burst at once; the clock is set by the test
+	{
+		Burst slow;
+		slow.SetClockForTest(StepClock);
+		slow.SetMemory(3, 0x7);
+		std::vector<uint8_t> frame((size_t)burstRow * burstH * 4, 200);
+		s_log.clear();
+		slow.Request(folder, Log);
+		g_step = kAbortUs - 1000;
+		slow.Frame(frame.data(), burstW, burstH, &meta);
+		slow.Frame(frame.data(), burstW, burstH, &meta);
+		Check(slow.Started() && slow.Wanted() && s_log.empty(), "frames under the limit go on");
+		g_step = kAbortUs;
+		slow.Frame(frame.data(), burstW, burstH, &meta);
+		Check(slow.Started() && s_log.empty(), "a frame exactly at the limit goes on");
+		g_step = kAbortUs + 1000;
+		slow.Frame(frame.data(), burstW, burstH, &meta);
+		Check(!slow.Wanted() && !slow.Busy(), "a frame over the limit ends the burst and it is idle at once");
+		Check(s_log.find("aborted after 4 frames") != std::string::npos && s_log.find("took 5.00 ms") != std::string::npos
+				&& s_log.find("memory type 3, Vulkan flags 0x7") != std::string::npos,
+			"one log line names the frames, the ms and the memory type");
+		std::cout << s_log << '\n';
+		Check(slow.Request(folder, Log), "a new press is taken after an abort");
+	}
 
 	std::cout << (failures ? "FAILED: " : "ALL PASS: ") << failures << " failures\n";
 	return failures ? 1 : 0;
