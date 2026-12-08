@@ -80,6 +80,8 @@ angles and a whole burst, then `tools/eye-capture.py` over the folder), `tools/t
 `tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
 `python3 -B tools/lang.py check` pass.
 
+## 2026-12-08: the title screen keeps only BotW's Settings rows, and the Online page names only the community packs; built, untested on console
+
 ## 2026-12-08: a Picture Scaling row (Fast, Sharp) picks the above-1x compose, and Fast keeps the scaled blit up to 1.5x; built, untested on console
 
 The above-1x compose's path was behind `bettervr.json`'s hidden `"fastCompose"` key: 1 (the default) scaled each eye with one linear blit up

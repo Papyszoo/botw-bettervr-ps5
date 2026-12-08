@@ -210,7 +210,7 @@ namespace ps5shell
 				{"system", Tr("Sound"), Tr("The game's sound."), Icon::Speaker},
 				{"saves", Tr("Accounts and saves"), Tr("Each account has its own saves. Backups go to USB."), Icon::Save},
 				{"files", Tr("Game files"), Tr("Where the game is, and its update and DLC."), Icon::Folder},
-				{"online", Tr("Online"), Tr("Box art and the community graphic packs."), Icon::Globe},
+				{"online", Tr("Online"), Tr("The community graphic packs."), Icon::Globe},
 				{"ui-language", Tr("Language"), Tr("The language of the menus: the PS5's own, unless you choose another."), Icon::Globe},
 				{"diagnostics", Tr("Diagnostics"), Tr("The Setup check, logs, caches and this session's details."), Icon::Pulse},
 				{"about", TrC("app", "About"), std::string(Tr("Who made what.")) + " · " + Tr("Version") + " " + ps5update::Readable(PS5CEMU_VERSION), Icon::Info},
@@ -867,17 +867,15 @@ namespace ps5shell
 			if (IsWiiU())
 			{
 				turbo();
-				for (int player = 0; player < ps5pad::kMaxPlayers; player++)
-				{
-					const auto controls = m_status.coreReady ? ps5emu::GetPlayerControls(player) : ps5emu::PlayerControls{};
-					Row* row = action(Kind::Link, "player", TrF("Player {0}", player + 1), m_status.coreReady ? TypeName(controls.type) : "",
-						controls.connected ? Tr("Cross: this player's controller, motion and buttons.") : Tr("No DualSense for this player yet."),
-						Tr("What the game sees in this player's hands, and its motion, vibration, deadzones and buttons. Player 1 is the signed-in "
-						"user who started the app; the other signed-in users' DualSenses are players 2 to 4."));
-					row->index = player;
-					row->dimmed = m_status.coreReady && !controls.connected;
-					cemu(row);
-				}
+				const int player = 0;
+				const auto controls = m_status.coreReady ? ps5emu::GetPlayerControls(player) : ps5emu::PlayerControls{};
+				Row* row = action(Kind::Link, "player", TrF("Player {0}", player + 1), m_status.coreReady ? TypeName(controls.type) : "",
+					controls.connected ? Tr("Cross: this player's controller, motion and buttons.") : Tr("No DualSense for this player yet."),
+					Tr("What the game sees in this player's hands, and its motion, vibration, deadzones and buttons. Player 1 is the signed-in "
+					   "user who started the app; the other signed-in users' DualSenses are players 2 to 4."));
+				row->index = player;
+				row->dimmed = m_status.coreReady && !controls.connected;
+				cemu(row);
 			}
 			else if (!IsSwitch())
 			{
@@ -1260,34 +1258,6 @@ namespace ps5shell
 		}
 		else if (page == "online")
 		{
-			// downloading the cover now: the missing one, or the one that is wrong
-			bool missing = false;
-			for (const Game& game : m_games)
-				missing = missing || (!game.entry.game.gameId.empty() && game.boxArt.empty());
-			const size_t pending = ps5boxart::Pending();
-			const std::string status = pending ? Tr("Downloading…") :
-				ps5boxart::Answered() == 0 ? std::string(Tr("GameTDB did not answer: is the PS5 online?")) :
-				missing				   ? Tr("No box art yet") :
-										 std::string(Tr("Downloaded"));
-			// tr: Settings > Online: a row that opens the box art's settings (GameTDB on or off, downloading the cover again)
-			sub("boxart", Tr("Box art"), settings.boxArt || pending ? status : std::string(Tr("Off")), Tr("The game's cover, from GameTDB."),
-				Tr("Whether the cover is downloaded from GameTDB (art.gametdb.com), and downloaded again when it is missing or wrong."));
-			// (a Switch game's ID is the game GameTDB has by its name: port/eden/library.h)
-			toggle("boxart", Tr("Box art from GameTDB"), settings.boxArt, Tr("The game's cover, downloaded once."),
-				Tr("The first time the game shows up, its cover is downloaded from GameTDB (art.gametdb.com) by the ID on its box. Off: nothing "
-				"more is downloaded."));
-			// the Switch side's covers: GameTDB's box art, or each game's own icon, as the Switch's home menu has them
-			if (IsSwitch())
-				choice("nx-covers", Tr("Switch covers"), {Tr("Box art"), Tr("Game icons")}, hand.nxCovers, Tr("GameTDB's box art, or each game's own icon."),
-					Tr("Box art is GameTDB's, found by each game's name. Game icons are the games' own, read from their files, as the Switch's "
-					   "home menu shows them. A picture beside a game (Game.png or Game.jpg) is its cover either way."));
-			action(Kind::Action, "boxartmissing", Tr("Download the box art"), status, Tr("Tries again if the cover is missing."),
-				Tr("Asks GameTDB again for the game's cover, including when it had none before. The cover is downloaded in the background "
-				   "while you use the launcher."));
-			action(Kind::Hold, "boxartall", Tr("Download the box art again"), m_message.empty() ? Tr("Hold Cross") : m_message,
-				Tr("Replaces the cover with a fresh download."),
-				Tr("Downloads the game's cover again, replacing the one you have. Useful when the cover is wrong or looks broken."));
-			endSub();
 			// Artic Base's page (pages.cpp): a game played from a 3DS on the network
 			if (Is3ds())
 				action(Kind::Link, "artic", Tr("Artic Base"), settings.n3ds.articAddress, Tr("Play a game from your 3DS, and set up from it."),
@@ -1506,30 +1476,10 @@ namespace ps5shell
 				action(Kind::Hold, "clearcaches", Tr("Clear shader caches"), m_diagnosticsDone[2].empty() ? Tr("Hold Cross") : m_diagnosticsDone[2],
 					Tr("For a game that crashes on a bad cache."),
 					Tr("Deletes Azahar's shader caches. Games build them again as they run: the first minutes stutter."));
-			// the 3DS's and the Wii U's games unpacked from archives (app/game_archives.h): one cache for both
-			if (IsWiiU() || Is3ds())
-			{
-				if (m_now - m_unpackedAt > 3)
-				{
-					m_unpackedBytes = ps5archive::UnpackedBytes();
-					m_unpackedAt = m_now;
-				}
-				// tr: Settings > Diagnostics: the copies of games unpacked from their archives (.zip, .7z...), kept for their next start
-				action(Kind::Hold, "clearunpacked", Tr("Unpacked games"),
-					!m_unpackedDone.empty() ? m_unpackedDone :
-					m_unpackedBytes			? SizeWords(m_unpackedBytes) + "  ·  " + Tr("Hold Cross") :
-											  std::string(Tr("None to delete")),
-					Tr("Games from archives, kept unpacked for their next start."),
-					// tr: {0} is the folder they are kept in
-					TrF("Deletes the copies of games unpacked from their archives, kept in {0}. Each is unpacked again the next time it "
-						"starts; when room is needed, the copies used longest ago go by themselves.",
-						ps5archive::UnpackedRoot()));
-			}
 		}
 		// the rows of the pages that went into others (the owner's, 2026-10-27: fewer pages down the left), each
-		// after the rows of the page it is on: the sound on System, after the emulated console's; the Wii U's
-		// USB portals there too; and the remote touch screen on the 3DS's and the DS's Controls, the Wii U's
-		// System
+		// after the rows of the page it is on: the sound on System, after the emulated console's; and the remote
+		// touch screen on the 3DS's and the DS's Controls
 		if (page == "system")
 		{
 			own(slider("volume", IsWiiU() ? Tr("Wii U games' volume") : Is3ds() ? Tr("3DS games' volume") : IsSwitch() ? Tr("Switch games' volume") : Tr("DS games' volume"),
@@ -1539,50 +1489,11 @@ namespace ps5shell
 				toggle("gamepadspeaker", Tr("GamePad speaker"), settings.gamePadSpeaker, Tr("The Wii U GamePad's own sound, on the DualSense."),
 					Tr("The sounds games play on the Wii U GamePad's speaker, from player 1's DualSense speaker. Many games send their whole sound "
 					"there too, so it is off unless you want it. Applies to the next game."));
-			std::vector<std::string> musicNames;
-			const std::vector<std::string> musicValues = MusicValues(&musicNames);
-			const auto chosen = std::find(musicValues.begin(), musicValues.end(), settings.music);
-			// a file no longer there plays the launcher's own piece: the row says so too
-			const int music = chosen == musicValues.end() ? 0 : (int)(chosen - musicValues.begin());
-			// tr: Settings > System: a row that opens the launcher's music and menu sounds
-			sub("launchersound", Tr("Launcher sound"), musicNames[music], Tr("The menus' music and sounds."),
-				Tr("The music that plays in the menus, how loud it is, and the sounds of moving and choosing. Every side has the same."));
-			choice("music", Tr("Launcher music"), musicNames, music, Tr("Music that plays in the menus."),
-				TrF("The launcher's own music, one of yours, or none. To use your own, put MP3 or WAV files in {0}; they appear here. Every "
-					"side plays the same.",
-					ps5sound::MusicFolder()));
-			slider("musicvolume", Tr("Music volume"), settings.musicVolume, 100, Tr("How loud the menus' music is."),
-				Tr("How loud the launcher's music is. Left and Right change it by 10%."));
-			toggle("menusounds", Tr("Menu sounds"), settings.menuSounds, Tr("The sounds of moving and choosing."),
-				Tr("The launcher's sounds as you move, choose and go back."));
-			endSub();
-		}
-		if (page == "system" && IsWiiU())
-		{
-			int plugged = 0;
-			for (ps5usb::Device device : ps5usb::kDevices)
-				plugged += m_status.coreReady && ps5usb::Enabled(device);
-			// tr: Settings > System on the Wii U side: a row that opens Cemu's emulated portals (Skylanders, Disney Infinity, LEGO Dimensions)
-			sub("usb", Tr("USB devices"), plugged ? TrP(plugged, "{0} on", "{0} on") : std::string(Tr("Off")), Tr("Cemu's emulated portals."),
-				PanelText("usb"));
-			for (ps5usb::Device device : ps5usb::kDevices)
-			{
-				Row* row = toggle("usb", ps5usb::Name(device), m_status.coreReady && ps5usb::Enabled(device),
-					device == ps5usb::Device::Skylanders ? Tr("For the Skylanders games.") :
-					device == ps5usb::Device::Infinity	 ? Tr("For Disney Infinity 3.0.") :
-														   Tr("For LEGO Dimensions."),
-					TrF("Cemu's emulated portal, plugged in as a game starts. In the game, the menu's USB devices category puts figures on it: dumps "
-						"in {0}. A real portal plugged into the PS5 is not supported.",
-						ps5usb::Folder(device)));
-				row->index = (int)device;
-				cemu(row);
-			}
-			endSub();
 		}
 		// the remote touch screen is this program's: a Switch game runs in Eden's
-		if ((page == "system" && IsWiiU()) || (page == "controls" && (Is3ds() || IsDs())))
+		if (page == "controls" && (Is3ds() || IsDs()))
 		{
-			const char* screen = IsWiiU() ? Tr("The GamePad's screen") : Is3ds() ? Tr("The bottom screen") : Tr("The touch screen");
+			const char* screen = Is3ds() ? Tr("The bottom screen") : Tr("The touch screen");
 			const std::string about = TrF("{0} in any browser on the PS5's network, a phone's, a tablet's or a computer's, with nothing to install, and its "
 										  "touches sent back to the game. Scan the code shown here, or open the address. The DualSense stays the buttons, "
 										  "and the sound stays on the PS5.\nWhile a browser shows it, the PS5 copies that screen up to 30 times a second, so "
