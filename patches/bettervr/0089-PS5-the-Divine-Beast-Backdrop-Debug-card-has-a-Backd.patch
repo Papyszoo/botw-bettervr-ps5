@@ -1,0 +1,396 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Wed, 9 Dec 2026 00:03:18 +0100
+Subject: [PATCH] PS5: the Divine Beast Backdrop (Debug) card has a Backdrop
+ Staged Pose row (Off, Delta) that rewrites the backdrop block's values
+ holding the record pose, and the backdrop logs which values hold which view;
+ built, untested on console
+
+---
+ .../patch_RND_StereoReplay.asm                |  15 ++
+ src/game/botw/camera/stereo_view.cpp          | 253 +++++++++++++++++-
+ src/rendering/imgui_menus.cpp                 |  15 ++
+ src/utils/mod_settings.h                      |   5 +
+ 4 files changed, 277 insertions(+), 11 deletions(-)
+
+diff --git a/resources/BreathOfTheWild_BetterVR/patch_RND_StereoReplay.asm b/resources/BreathOfTheWild_BetterVR/patch_RND_StereoReplay.asm
+index 68c400a..4d754af 100644
+--- a/resources/BreathOfTheWild_BetterVR/patch_RND_StereoReplay.asm
++++ b/resources/BreathOfTheWild_BetterVR/patch_RND_StereoReplay.asm
+@@ -400,6 +400,21 @@ lwz r6, 0x208(r31)
+ stw r6, 0x28(r1)
+ stw r0, 0x208(r31)
+ 
++; the menu's Backdrop Staged Pose row, asked before the recalc so it sees the block as the game staged it: the host
++; logs which of the block's runs hold the record pose and, at Delta, returns those rewritten to this eye's view as a
++; row table for emit_backdropShadowRows; the recalc's own writes follow it (stereo_view.cpp, hook_PrepareBackdropStagedViews)
++lis r3, s_shadowMats@ha
++addi r3, r3, s_shadowMats@l              ; r3 = the staging area
++lis r4, s_envViewBlocks@ha
++addi r4, r4, s_envViewBlocks@l           ; r4 = the captured env blobs
++lwz r5, 0x24(r1)                         ; r5 = the frame's env capture count
++fmr f1, f31
++bl import.coreinit.hook_PrepareBackdropStagedViews
++cmpwi r3, 0
++beq bgNoStagedViewRows
++bl emit_backdropShadowRows
++bgNoStagedViewRows:
++
+ ; Staged View Fix Env+Prev and All: the background block gets slots 11-14 from its own cache, not the recorded ones
+ li r3, 1
+ bl hook_setBackgroundViewCall
+diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
+index 031b597..afd1b47 100644
+--- a/src/game/botw/camera/stereo_view.cpp
++++ b/src/game/botw/camera/stereo_view.cpp
+@@ -138,6 +138,14 @@ static std::atomic<float> s_backgroundPoseLagMsMax{ 0.0f };
+ static std::atomic<uint32_t> s_backgroundPoseLagCount{ 0 };
+ // the entry's one line saying where the background block's slot-17 rows came from this entry
+ static std::atomic<bool> s_backdropShadowSourceLogged{ false };
++// the menu's Backdrop Staged Pose row (runtime.cpp): 0 Off, 1 Delta. The staged-views line is logged once per entry and
++// again after the row changes; at Delta the window below counts the runs rewritten and prints at most once per five seconds
++static std::atomic<bool> s_stagedViewsLogged{ false };
++static std::atomic<int> s_stagedPoseSeen{ 0 };
++static std::atomic<uint32_t> s_stagedPoseCalls{ 0 };
++static std::atomic<uint32_t> s_stagedPoseRewritten{ 0 };
++static std::atomic<uint32_t> s_stagedPoseDropped{ 0 };
++static std::atomic<uint64_t> s_stagedPoseLastNs{ 0 };
+ // the five-second line's shadow-row window: how many backdrop blocks the hook saw, how many had slot-17 rows that
+ // are the game's shadow matrix and were retimed, how many rows were written and how many of those blocks were
+ // retimed in all four cascades, split by eye. A block retimed in all four cascades is the proof that block 22's
+@@ -456,6 +464,11 @@ static void ClearBackgroundEntryState() {
+     ResetBackgroundPoseSpread();
+     ResetBeastEffectWindows();
+     s_backdropShadowSourceLogged.store(false, std::memory_order_relaxed);
++    s_stagedViewsLogged.store(false, std::memory_order_relaxed);
++    s_stagedPoseCalls.store(0, std::memory_order_relaxed);
++    s_stagedPoseRewritten.store(0, std::memory_order_relaxed);
++    s_stagedPoseDropped.store(0, std::memory_order_relaxed);
++    s_stagedPoseLastNs.store(0, std::memory_order_relaxed);
+     s_backdropShadowPrepared.store(0, std::memory_order_relaxed);
+     s_backdropShadowRetimed.store(0, std::memory_order_relaxed);
+     s_backdropShadowRows.store(0, std::memory_order_relaxed);
+@@ -1879,6 +1892,20 @@ static bool IsAffineShadowMatrix(const glm::mat4& matrix) {
+         && std::fabs(values[11]) <= tolerance && std::fabs(values[15] - 1.0f) <= tolerance;
+ }
+ 
++// the staging area the pack's shadow list leaves free: five entries of the 24, so the live entries (indices 0 to
++// count-1) never overlap it. A table in it is a count, then {dst, four words} a row, written by
++// emit_backdropShadowRows (patch_RND_StereoReplay.asm); the hooks that fill it run one after the other
++constexpr uint32_t kShadowEntryBytes = 80;
++constexpr uint32_t kShadowEntries = 24;
++constexpr uint32_t kStagedEntries = 5;
++constexpr uint32_t kMaxStagedRows = (kStagedEntries * kShadowEntryBytes - sizeof(uint32_t)) / 20;
++constexpr uint32_t kStagingEntry = kShadowEntries - kStagedEntries;
++
++struct StagedRow {
++    BEType<uint32_t> dst;
++    BEType<float> words[4];
++};
++
+ // The background block's own shadow rows (DepthShadowProj, slot 17) are the block's copy of the game's shadow
+ // matrix: the rc1 console session's prepared windows never found a captured slot-17 entry in block 22's rows, and
+ // the per-view block is built from the main block's shadow data. The copy can be the main camera's matrix as-is or
+@@ -1898,12 +1925,6 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+     const uint32_t shadowMatsAddress = hCPU->gpr[3];
+     const bool left = hCPU->fpr[1].fp0 < 0.0f;
+ 
+-    // the staging area: five entries of the 24, so the live entries (indices 0 to count-1) never overlap it
+-    constexpr uint32_t kShadowEntryBytes = 80;
+-    constexpr uint32_t kShadowEntries = 24;
+-    constexpr uint32_t kStagedEntries = 5;
+-    constexpr uint32_t kMaxStagedRows = (kStagedEntries * kShadowEntryBytes - sizeof(uint32_t)) / 20;
+-    constexpr uint32_t kStagingEntry = kShadowEntries - kStagedEntries;
+     constexpr uint32_t kCascades = 4;
+     constexpr uint32_t kRowsPerCascade = 4;
+     const uint32_t tableAddress = shadowMatsAddress + kStagingEntry * kShadowEntryBytes;
+@@ -1944,11 +1965,6 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+         reason = "the shared block is outside the codecave";
+     }
+ 
+-    struct StagedRow {
+-        BEType<uint32_t> dst;
+-        BEType<float> words[4];
+-    };
+-
+     StagedRow rows[kMaxStagedRows] = {};
+     uint32_t rowCount = 0;
+     uint32_t matchedCascades = 0;
+@@ -2158,6 +2174,220 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+     hCPU->gpr[3] = 0;
+ }
+ 
++extern "C" int BetterVR_PS5_BackdropStagedPose();
++
++// The Backdrop Staged Pose row's probe and rewrite (Divine Beast Backdrop (Debug) card). Everything the game staged
++// from the background camera object, which the record hook wrote with the record pose, keeps that pose in block 22
++// unless something rewrites it: the replay's slots 0-7 and slot 17's shadow rows are the only ones that are. This looks at
++// the block's own slots for 3x4 runs equal to one of five view matrices, within BlockViewMatches' tolerance: V_rec
++// (the record pose), inv(V_rec), V_mainrec (the main camera's record view), inv(V_mainrec) and V_live (this eye's
++// replay view); and at the pack's captured env blobs (the same shape loop's blobs) for the same five. The first call
++// of an entry, and the first after the row changes, logs what it found. At Delta a run equal to V_rec is staged as
++// V_live and one equal to inv(V_rec) as inv(V_live); nothing else is written, so a run that is none of the five is
++// never touched. The env blobs are frame-wide and shared with the main pass, so they are only ever read.
++// Called from recalcBackgroundGpuView before its recalc, with r3 = the staging area, r4 = the pack's s_envViewBlocks,
++// r5 = the frame's env capture count and f1 = the eye offset; returns the staged rows' address in r3, or 0.
++static void hook_PrepareBackdropStagedViews(PPCInterpreter_t* hCPU) {
++    hCPU->instructionPointer = hCPU->sprNew.LR;
++
++    const uint32_t stagingAddress = hCPU->gpr[3];
++    const uint32_t envBlocksAddress = hCPU->gpr[4];
++    const uint32_t envCount = std::min<uint32_t>(hCPU->gpr[5], 8);
++    const bool left = hCPU->fpr[1].fp0 < 0.0f;
++    hCPU->gpr[3] = 0;
++
++    const BackgroundGpuViewState& state = s_backgroundGpuViewState;
++    if (!state.prepared) {
++        return;
++    }
++    const int mode = BetterVR_PS5_BackdropStagedPose();
++    const bool delta = mode == 1;
++    if (s_stagedPoseSeen.exchange(mode, std::memory_order_relaxed) != mode) {
++        s_stagedViewsLogged.store(false, std::memory_order_relaxed);
++        s_stagedPoseCalls.store(0, std::memory_order_relaxed);
++        s_stagedPoseRewritten.store(0, std::memory_order_relaxed);
++        s_stagedPoseDropped.store(0, std::memory_order_relaxed);
++        s_stagedPoseLastNs.store(0, std::memory_order_relaxed);
++    }
++    const bool probe = !s_stagedViewsLogged.load(std::memory_order_relaxed);
++    if (!delta && !probe) {
++        return;
++    }
++
++    constexpr uint32_t kSlots = 32;
++    constexpr uint32_t kRowsPerSlot = 8;
++    constexpr uint32_t kEnvSlot = 34;
++    constexpr uint32_t kEnvBlobBytes = 0x1000;
++    constexpr uint32_t kEnvEntryBytes = 60;
++    constexpr uint32_t kRunRows = 3;
++
++    const uint32_t backgroundBlock = state.blockEntry + 4;
++    const uint32_t tableAddress = stagingAddress + kStagingEntry * kShadowEntryBytes;
++    if (!IsCodecaveRange(state.sharedMemAddress, sizeof(VRSharedMemory))
++        || (delta && !IsCodecaveRange(tableAddress, kStagedEntries * kShadowEntryBytes))
++        || (envCount > 0 && !IsCodecaveRange(envBlocksAddress, 8 * kEnvEntryBytes))) {
++        return;
++    }
++    VRSharedMemory sharedMem = {};
++    Guest::Read(state.sharedMemAddress, &sharedMem);
++    const BEMatrix34& liveEye = left ? sharedMem.leftView : sharedMem.rightView;
++    if (liveEye.x_x.getLE() == 0.0f && liveEye.y_y.getLE() == 0.0f && liveEye.z_z.getLE() == 0.0f) {
++        return;
++    }
++
++    // the five views, as the 12 floats a run holds (three rows of x, y, z, translation). An inverse is taken in
++    // double from the 3x4 with the bottom row 0,0,0,1
++    enum { kRec, kRecInverse, kMainRec, kMainRecInverse, kLive, kKinds };
++    static const char* const kKindNames[kKinds] = { "V_rec", "inv(V_rec)", "V_mainrec", "inv(V_mainrec)", "V_live" };
++    const auto inverse12 = [](const float in[12], float out[12]) {
++        glm::dmat4 matrix(1.0);
++        for (int row = 0; row < 3; row++) {
++            for (int column = 0; column < 4; column++) matrix[column][row] = in[row * 4 + column];
++        }
++        const glm::dmat4 inverted = glm::inverse(matrix);
++        for (int row = 0; row < 3; row++) {
++            for (int column = 0; column < 4; column++) out[row * 4 + column] = (float)inverted[column][row];
++        }
++    };
++    float views[kKinds][12];
++    ViewToFloats(state.recordView, views[kRec]);
++    inverse12(views[kRec], views[kRecInverse]);
++    ViewToFloats(state.mainRecordViewLE, views[kMainRec]);
++    inverse12(views[kMainRec], views[kMainRecInverse]);
++    ViewToFloats(liveEye, views[kLive]);
++    // an unreadable main record view has no inverse worth comparing against
++    const bool haveMainRecord = views[kMainRec][0] != 0.0f || views[kMainRec][5] != 0.0f || views[kMainRec][10] != 0.0f;
++
++    // the kinds the 12 floats at address (rows `stride` bytes apart) equal, as a bit set
++    const auto kindsAt = [&](uint32_t address, uint32_t stride) {
++        float first = ReadGuestFloatLE(address);
++        uint32_t bits = 0;
++        bool candidate = false;
++        for (int kind = 0; kind < kKinds; kind++) {
++            if (std::fabs(first - views[kind][0]) <= 0.001f && !((kind == kMainRec || kind == kMainRecInverse) && !haveMainRecord)) candidate = true;
++        }
++        if (!candidate) return bits;
++        float run[12];
++        for (uint32_t row = 0; row < kRunRows; row++) {
++            for (uint32_t column = 0; column < 4; column++) run[row * 4 + column] = ReadGuestFloatLE(address + row * stride + column * 4);
++        }
++        for (int kind = 0; kind < kKinds; kind++) {
++            if ((kind == kMainRec || kind == kMainRecInverse) && !haveMainRecord) continue;
++            if (BlockViewMatches(run, views[kind])) bits |= 1u << kind;
++        }
++        return bits;
++    };
++    const auto kindsText = [&](uint32_t bits) {
++        std::string text;
++        for (int kind = 0; kind < kKinds; kind++) {
++            if (bits & (1u << kind)) text += (text.empty() ? "" : "/") + std::string(kKindNames[kind]);
++        }
++        return text;
++    };
++
++    struct Found {
++        uint32_t slot;
++        uint32_t row;
++        uint32_t address;
++        uint32_t stride;
++        uint32_t bits;
++        bool bottomRow;
++    };
++    std::vector<Found> found;
++    for (uint32_t slot = 0; slot < kSlots; slot++) {
++        uint32_t slotBase = 0;
++        uint32_t stride = 0;
++        if (!ReadUniformBlockSlotRows(backgroundBlock, slot, slotBase, stride) || slotBase == 0) continue;
++        for (uint32_t row = 0; row < kRowsPerSlot; row++) {
++            const uint32_t address = slotBase + row * stride;
++            if (!IsGuestRange(address, (kRunRows + 1) * stride)) break;
++            const uint32_t bits = kindsAt(address, stride);
++            if (bits == 0) continue;
++            bool duplicate = false;
++            for (const Found& other : found) duplicate = duplicate || other.address == address;
++            if (duplicate) continue;
++            // a 16-float run is the same three rows with a fourth that reads 0, 0, 0, 1
++            const bool bottomRow = ReadGuestFloatLE(address + 3 * stride) == 0.0f && ReadGuestFloatLE(address + 3 * stride + 4) == 0.0f
++                && ReadGuestFloatLE(address + 3 * stride + 8) == 0.0f && ReadGuestFloatLE(address + 3 * stride + 12) == 1.0f;
++            found.push_back({ slot, row, address, stride, bits, bottomRow });
++        }
++    }
++
++    uint32_t rowCount = 0;
++    uint32_t rewritten = 0;
++    uint32_t dropped = 0;
++    if (delta) {
++        // a run equal to V_rec becomes V_live, one equal to inv(V_rec) becomes inv(V_live); anything else is left
++        float liveInverse[12];
++        inverse12(views[kLive], liveInverse);
++        StagedRow rows[kMaxStagedRows] = {};
++        for (const Found& run : found) {
++            const bool isRec = (run.bits & (1u << kRec)) != 0;
++            const bool isRecInverse = (run.bits & (1u << kRecInverse)) != 0;
++            if (isRec == isRecInverse) continue;
++            if (rowCount + kRunRows > kMaxStagedRows) {
++                dropped++;
++                continue;
++            }
++            const float* source = isRec ? views[kLive] : liveInverse;
++            for (uint32_t row = 0; row < kRunRows; row++) {
++                StagedRow& out = rows[rowCount++];
++                out.dst = run.address + row * run.stride;
++                for (uint32_t column = 0; column < 4; column++) out.words[column] = source[row * 4 + column];
++            }
++            rewritten++;
++        }
++        if (rowCount > 0) {
++            Guest::Set(tableAddress, rowCount);
++            Guest::Write(tableAddress + sizeof(uint32_t), rows);
++            hCPU->gpr[3] = tableAddress;
++        }
++        s_stagedPoseCalls.fetch_add(1, std::memory_order_relaxed);
++        s_stagedPoseRewritten.fetch_add(rewritten, std::memory_order_relaxed);
++        s_stagedPoseDropped.fetch_add(dropped, std::memory_order_relaxed);
++    }
++
++    if (probe && !s_stagedViewsLogged.exchange(true, std::memory_order_relaxed)) {
++        std::string blockText;
++        for (const Found& run : found) {
++            blockText += fmt::format("{}slot {} row {}{} = {}", blockText.empty() ? "" : ", ", run.slot, run.row, run.bottomRow ? " (+0,0,0,1)" : "", kindsText(run.bits));
++        }
++        if (blockText.empty()) blockText = "none";
++        // the env blobs the pack captured this frame (updateEnvUniforms.cpp: only blobs whose view matches the main
++        // record view are kept), 12 contiguous floats at each 16 bytes of the blob
++        std::string envText;
++        for (uint32_t i = 0; i < envCount; i++) {
++            const uint32_t entry = envBlocksAddress + i * kEnvEntryBytes;
++            const uint32_t blockPtr = ReadGuestU32(entry);
++            uint32_t blobBase = 0;
++            uint32_t blobStride = 0;
++            if (blockPtr == 0 || !ReadUniformBlockSlotRows(blockPtr, kEnvSlot, blobBase, blobStride) || !IsGuestRange(blobBase, kEnvBlobBytes)) continue;
++            for (uint32_t offset = 0; offset + 48 <= kEnvBlobBytes; offset += 16) {
++                const uint32_t bits = kindsAt(blobBase + offset, 16);
++                if (bits == 0) continue;
++                envText += fmt::format("{}block {} +0x{:X} = {}", envText.empty() ? "" : ", ", i, offset, kindsText(bits));
++            }
++        }
++        if (envText.empty()) envText = "none";
++        Log::print<INFO>("[bgcam] staged views ({} eye, Backdrop Staged Pose {}): block {} slots: {}; env: {} captured block(s) this frame, runs: {}{}",
++            left ? "left" : "right", delta ? "Delta" : "Off", (state.blockEntry - state.shaderCtxField4) / 48, blockText, envCount, envText,
++            delta ? fmt::format("; {} run(s) rewritten, {} not staged for room", rewritten, dropped) : std::string());
++    }
++
++    if (delta) {
++        const uint64_t now = GetTimeStamp();
++        uint64_t last = s_stagedPoseLastNs.load(std::memory_order_relaxed);
++        if (last == 0) {
++            s_stagedPoseLastNs.compare_exchange_strong(last, now, std::memory_order_relaxed);
++        }
++        else if (now - last >= kBackgroundSummaryIntervalNs && s_stagedPoseLastNs.compare_exchange_strong(last, now, std::memory_order_relaxed)) {
++            Log::print<INFO>("[bgcam] staged pose Delta: {} run(s) rewritten, {} not staged for room, in {} call(s) in the last window",
++                s_stagedPoseRewritten.exchange(0, std::memory_order_relaxed), s_stagedPoseDropped.exchange(0, std::memory_order_relaxed),
++                s_stagedPoseCalls.exchange(0, std::memory_order_relaxed));
++        }
++    }
++}
++
+ // the pack's star camera (updateParticles.cpp, recalcStarCamera) calls this with the translation terms of the star view
+ // it is about to rewrite, before it does. r3 is 1 while a Divine Beast's background is drawn (the stars then go without
+ // the translation) and 0 otherwise; in a Beast the translation's length goes to the summary's window.
+@@ -2859,6 +3089,7 @@ void StereoView::RegisterHooks() {
+     CemuHost::RegisterHook("hook_NoteEffectFrame", &hook_NoteEffectFrame);
+     CemuHost::RegisterHook("hook_PrepareBackgroundGpuView", &hook_PrepareBackgroundGpuView);
+     CemuHost::RegisterHook("hook_PrepareBackdropShadowRows", &hook_PrepareBackdropShadowRows);
++    CemuHost::RegisterHook("hook_PrepareBackdropStagedViews", &hook_PrepareBackdropStagedViews);
+     CemuHost::RegisterHook("hook_RestoreBackgroundGpuView", &hook_RestoreBackgroundGpuView);
+     CemuHost::RegisterHook("hook_GetRenderProjection", &hook_GetRenderProjection);
+     CemuHost::RegisterHook("hook_CheckIfCameraCanSeePos", &hook_CheckIfCameraCanSeePos);
+diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
+index ffa4ee7..2aa74ef 100644
+--- a/src/rendering/imgui_menus.cpp
++++ b/src/rendering/imgui_menus.cpp
+@@ -1759,6 +1759,21 @@ void RND_Renderer::ImGuiOverlay::DrawSystemPage(bool* changed) {
+             DrawSetting(nullptr, "Head pose", "Latest rebuilds the backdrop's view from the scene's own latch at replay; Game camera keeps the pose the game's background camera carried, one update old.", [&]() {
+                 DrawDebugChoice("BackdropHeadPose", settings.backdropLatestHeadPose, "Latest", "Game camera", changed);
+             });
++#if defined(__PROSPERO__)
++            DrawSetting(nullptr, "Backdrop Staged Pose", "For the backdrop's lights and shadows that lag behind head shakes with Head pose Latest. Off is what earlier builds do. Delta gives the values the game staged from its background camera, in the backdrop's own block, this eye's view instead of the pose the camera had one update ago. Shake your head at the lake in a Beast with Head pose Latest, with Off and with Delta, and say whether the lag changed or any lighting turned wrong. Off in every run.", [&]() {
++                const char* labels[2] = { "Off", "Delta" };
++                bool reset = false;
++                const int pressed = DrawDebugChoices("BackdropStagedPose", settings.backdropStagedPose.load(), labels, 2, settings.backdropStagedPose.load() == settings.backdropStagedPose.defaultValue, &reset);
++                if (pressed >= 0) {
++                    settings.backdropStagedPose = pressed;
++                    *changed = true;
++                }
++                if (reset) {
++                    settings.backdropStagedPose.Reset();
++                    *changed = true;
++                }
++            });
++#endif
+             DrawSetting(nullptr, "Backdrop shadows", "Backdrop view reads block 22's own shadow rows, the game's copy of the main eye's matrix, and retimes them to the view the backdrop is drawn with, so the mountains' shadows stay on them; Main view leaves the block's rows as the game recorded them, the previous build.", [&]() {
+                 DrawDebugChoice("BackdropShadowFrame", settings.backdropShadowFrame, "Backdrop view", "Main view", changed);
+             });
+diff --git a/src/utils/mod_settings.h b/src/utils/mod_settings.h
+index 4269a5a..9743181 100644
+--- a/src/utils/mod_settings.h
++++ b/src/utils/mod_settings.h
+@@ -10,6 +10,7 @@ class ModSettingBase;
+ #if defined(__PROSPERO__)
+ // the Reprojection (Debug) card's row (port/bettervr/xr/runtime.cpp)
+ extern "C" void BetterVR_PS5_SetStagedViewFix(int mode);
++extern "C" void BetterVR_PS5_SetBackdropStagedPose(int mode);
+ #endif
+ 
+ inline std::vector<ModSettingBase*>& SettingRegistry() {
+@@ -764,6 +765,10 @@ struct ModSettings {
+     // row 6 is also corrected from the camera view the display list was recorded with; each value includes the ones before it;
+     // never saved, 0 in every run
+     SessionChoiceSetting stagedViewFix{ "StagedViewFix", 0, 4, &BetterVR_PS5_SetStagedViewFix };
++    // the Divine Beast Backdrop (Debug) card's row: 0 off (every earlier build), 1 delta: the block-22 values that hold the
++    // background camera's record pose are rewritten to the eye's replay view (stereo_view.cpp, hook_PrepareBackdropStagedViews);
++    // never saved, 0 in every run
++    SessionChoiceSetting backdropStagedPose{ "BackdropStagedPose", 0, 2, &BetterVR_PS5_SetBackdropStagedPose };
+ #endif
+ 
+     // Vibration (the Vibration page, rendering/imgui_menus.cpp): one on/off, strength and set of devices per

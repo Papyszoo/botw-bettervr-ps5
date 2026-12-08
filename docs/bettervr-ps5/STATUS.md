@@ -8,7 +8,7 @@ the console keyboard is 77, the tutorial shrine 78 and the cutscene height 79.
 
 ## v0.9 test build
 
-One install covers all twenty requests this build adds: the `BotW-VR-v...zip` from the green "BetterVR build"
+One install covers all twenty-one requests this build adds: the `BotW-VR-v...zip` from the green "BetterVR build"
 run on this head. Run them in this order so a setting is changed once; each request's steps, log lines and
 what to send are in its own section below.
 
@@ -68,7 +68,10 @@ what to send are in its own section below.
     at 1.5x (restart). Send the boot log and, from each run, the `[draws]` line that names the path and the
     `Compose to display` line.
 
-Built, untested on console. **Checks.** The patch check applies all 87 BetterVR patches from `07abe223` and
+21. **Test request 113 (backdrop staged pose).** In a Divine Beast at the lake, with Head pose Latest: Divine Beast Backdrop (Debug)
+    Backdrop Staged Pose Off, then Delta, shaking the head 15 s each. Say whether the backdrop's lights and shadows still lag the
+    geometry, and what lighting turns wrong, if any. Send the boot log: its `[bgcam] staged views:` lines.
+Built, untested on console. **Checks.** The patch check applies all 89 BetterVR patches from `07abe223` and
 all 76 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa patches 0006, 0008 and 0009
 and 0001-0006 to `75238ae4` in a temporary index. `tools/tests/test-bettervr-relation.sh` (the relation tracker,
 compiled from the patch and run), `tools/tests/test-bettervr-late-frame.cpp` (compiled and
@@ -79,6 +82,27 @@ run), `tools/tests/test-bettervr-eye-capture.sh` (the capture's PNG writer, samp
 angles and a whole burst, then `tools/eye-capture.py` over the folder), `tools/tests/test-prompt-diag.sh`,
 `tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
 `python3 -B tools/lang.py check` pass.
+
+## 2026-12-09: the Divine Beast Backdrop (Debug) card has a Backdrop Staged Pose row, and the backdrop logs the views the game staged; built, untested on console
+
+With Head pose Latest the backdrop's geometry follows the head but its lights and shadows lag. The replay rewrites the backdrop block's
+view slots (0-7) and its shadow rows (slot 17); whatever else the game staged from its background camera keeps the camera's
+record pose. The first time in each Divine Beast entry (and again after the row changes) the log says which of the block's runs, and which of the
+captured env blobs' runs, equal the record pose, its inverse, the main camera's record view, its inverse or the eye's replay view:
+`[bgcam] staged views (left eye, Backdrop Staged Pose Off): block 22 slots: slot 11 row 0 = V_rec, ...; env: ...`.
+
+The Backdrop Staged Pose row (Off, Delta; never saved, Off in every run; a change prints `Divine Beast Backdrop (Debug) row changed:
+Backdrop Staged Pose <value>`) rewrites, at Delta only, the runs in the block that equal the record pose to the eye's replay view, and
+the ones that equal its inverse to the inverse of the replay view. Nothing else is written: a run that matches none of the five, the
+shared env and light data, and the main pass are untouched. At Delta a line every five seconds counts the runs rewritten.
+
+**Test request 113 (backdrop staged pose, 13.60 console; new in this build).** In a Divine Beast at the lake with Head pose Latest:
+Backdrop Staged Pose Off, shake the head for 15 s; then Delta, shake the head for 15 s. Say whether the lights and shadows still lag
+the geometry at Delta, and whether any lighting turns wrong. Send the boot log: the `[bgcam] staged views:` lines (one per entry
+and one after each row change) and the `[bgcam] staged pose Delta:` lines.
+
+Built, untested on console. **Checks.** The BetterVR patch applies with `git am` in a clean clone, the pack's `patch_compiled.asm`
+regenerates from its source byte for byte, the three pack validators pass, and the host tests and `python3 -B tools/lang.py check` pass.
 
 ## 2026-12-08: the title screen keeps only BotW's Settings rows, and the Online page names only the community packs; built, untested on console
 
