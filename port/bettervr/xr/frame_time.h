@@ -264,6 +264,22 @@ namespace ps5ft
 			delta[i] = length > 0.0f ? q[i] * sign / length : (i == 3 ? 1.0f : 0.0f);
 	}
 
+	// A fresh pose Late Warp may use: every component of its quaternion and of its position (both go to Hmd2 with the picture)
+	// is a finite number
+	inline bool WarpPoseFinite(const float quat[4], const float pos[3])
+	{
+		return std::isfinite(quat[0]) && std::isfinite(quat[1]) && std::isfinite(quat[2]) && std::isfinite(quat[3]) && std::isfinite(pos[0])
+			&& std::isfinite(pos[1]) && std::isfinite(pos[2]);
+	}
+
+	// Whether Late Warp is tried for a frame: the row and Reprojection are on, the compose is stereo with both eyes' pictures,
+	// the render pose is known (found: in the ring, or kept from when a re-shown pair was published, which is turned from its
+	// own render pose), the pair is not a stale one drawn as the HUD quad's frame, not a mono picture, and the headset is up
+	inline bool WarpFrameWanted(bool rowOn, bool reprojectionOn, bool stereo, bool bothEyes, bool found, bool stalePair, bool monoViews, bool hmdUp)
+	{
+		return rowOn && reprojectionOn && stereo && bothEyes && found && !stalePair && !monoViews && hmdUp;
+	}
+
 	// the angle of a WarpDelta, in degrees
 	inline double WarpAngleDegrees(const float delta[4])
 	{

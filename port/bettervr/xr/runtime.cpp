@@ -3943,8 +3943,8 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInf
 	hmd2::Pose freshPose{};
 	uint64_t freshTimeUs = 0;
 	double warpDegrees = 0, warpHorizonMs = 0;
-	if (s_lateWarp.load(std::memory_order_relaxed) && s_reprojectionOn.load(std::memory_order_relaxed) && compose == ComposeMode::Stereo
-		&& (params.flags & 3u) == 3u && found && !kept && !stalePair && !monoViews && session->hmdUp)
+	if (ps5ft::WarpFrameWanted(s_lateWarp.load(std::memory_order_relaxed), s_reprojectionOn.load(std::memory_order_relaxed),
+			compose == ComposeMode::Stereo, (params.flags & 3u) == 3u, found, stalePair, monoViews, session->hmdUp))
 	{
 		float tl[2], tr[2], tu[2], td[2];
 		bool whole = true;
@@ -3957,7 +3957,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInf
 		freshTimeUs = hmd2::display_time_us();
 		if (whole && freshTimeUs != 0 && ps5ft::WarpFovMirrored(tl, tr, tu, td))
 			freshPose = hmd2::predicted_pose(freshTimeUs);
-		if (freshPose.tracked)
+		if (freshPose.tracked && ps5ft::WarpPoseFinite(freshPose.quat, freshPose.pos))
 		{
 			const float renderQ[4] = {renderHead.q.x, renderHead.q.y, renderHead.q.z, renderHead.q.w};
 			float delta[4];

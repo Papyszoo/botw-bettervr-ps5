@@ -63,7 +63,7 @@ vec2 warpUv(int eye, vec2 uv) {
 
 // One eye's pixel from its image, sampled at uv from 0 to 1 across the image's rect. A 4-tap box
 // covers a downscaled source's pixel footprint (the taps sit (r - 1) / 2 source texels out, which
-// is the centre tap at 1x and a 2x2 box at 2x); an upscale keeps one bilinear tap.
+// is the centre tap at 1x and a 2x2 box at 2x); an upscale keeps one bilinear tap, and so does a warped frame up to 1.25x, as the blit path's does.
 vec3 sampleEye(int eye, vec2 uv) {
 	const bool warped = (p.flags & 128u) != 0u;
 	const vec4 s = warped ? vec4(0.0, 0.0, 1.0, 1.0) : p.source[eye];
@@ -72,7 +72,8 @@ vec3 sampleEye(int eye, vec2 uv) {
 	const vec2 mapped = mix(s.xy, s.zw, uv);
 	const vec2 sourceSize = vec2(textureSize(eyeImage[eye], 0));
 	const vec2 ratio = sourceSize * (s.zw - s.xy) / vec2(p.eyeSize);
-	if (ratio.x <= 1.0 && ratio.y <= 1.0)
+	const float single = warped ? 1.25 : 1.0;
+	if (ratio.x <= single && ratio.y <= single)
 		return textureLod(eyeImage[eye], mapped, 0.0).rgb;
 	const vec2 texel = (s.zw - s.xy) / sourceSize;
 	const vec2 offset = (ratio - 1.0) * 0.5 * texel;

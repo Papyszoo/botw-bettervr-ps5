@@ -86,6 +86,9 @@ picture. A session-only **Late Warp** row, **Off** in every run, adds a late rot
 - A frame is turned only when it is a complete stereo picture with a known render pose (not a mono or flat picture, a stale pair or
   a frame without eye pictures), the eye images are the whole images, the two fields of view are mirrored and the tracker has a
   pose; any other frame goes as with Off. Reprojection Off also leaves Late Warp without effect.
+- A turned frame's pose must be finite (quaternion and position); a NaN or infinite one goes as with Off. A turned frame takes one bilinear
+  tap per pixel up to a 1.25x picture, as the scaled blit's does, and four taps above that; its GPU time is expected to be about the 1x copy
+  path's 4.4-4.6 ms (the four-tap dispatch measured 7.9-9.0 ms at 1.25x on 2026-12-03); UNPROVEN until a console log.
 - A turned frame goes through the compose shader, not the 1x copy or the scaled blit, which cost less GPU time (the `[draws]` line
   names the path: `full shader`); with Late Warp On the compose takes longer, which the compose-to-display line shows.
 - Hold Test with Late Warp On: the held picture is the last turned one, submitted again with its fresh pose and time.
