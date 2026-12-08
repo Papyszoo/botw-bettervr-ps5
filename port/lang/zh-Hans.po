@@ -729,7 +729,7 @@ msgstr "AMD FSR 1"
 
 #. the quick action that puts a gap between the two screens, and its state
 #. a row that opens the remote touch screen's page: the game's second screen in a phone's browser, and its code to scan
-#: port/app/ingame.cpp:219 port/app/ingame.cpp:291 port/app/ingame.cpp:291 port/app/ingame3ds.cpp:476 port/app/ingame3ds.cpp:690 port/app/remote_menu.h:29 port/eden/ingame.cpp:562 port/frontend/shell/pages.cpp:597 port/frontend/shell/settings.cpp:451 port/frontend/shell/settings.cpp:1469 port/frontend/shell/switch_extras.cpp:54 port/frontend/shell/vr_settings.cpp:283
+#: port/app/ingame.cpp:219 port/app/ingame.cpp:295 port/app/ingame.cpp:295 port/app/ingame3ds.cpp:476 port/app/ingame3ds.cpp:690 port/app/remote_menu.h:29 port/eden/ingame.cpp:562 port/frontend/shell/pages.cpp:603 port/frontend/shell/settings.cpp:451 port/frontend/shell/settings.cpp:1469 port/frontend/shell/switch_extras.cpp:54 port/frontend/shell/vr_settings.cpp:257
 #, menu
 msgid "On"
 msgstr "开"
@@ -737,7 +737,7 @@ msgstr "开"
 #. the quick action that puts a gap between the two screens, and its state
 #. anti-aliasing in the Switch's in-game menu: none, or Eden's two methods (FXAA and SMAA, their own names)
 #. a row that opens the remote touch screen's page: the game's second screen in a phone's browser, and its code to scan
-#: port/app/ingame.cpp:219 port/app/ingame.cpp:291 port/app/ingame.cpp:291 port/app/ingame.cpp:317 port/app/ingame3ds.cpp:476 port/app/ingame3ds.cpp:690 port/app/remote_menu.h:29 port/eden/ingame.cpp:81 port/eden/ingame.cpp:562 port/frontend/shell/pages.cpp:597 port/frontend/shell/pages.cpp:605 port/frontend/shell/settings.cpp:451 port/frontend/shell/settings.cpp:660 port/frontend/shell/settings.cpp:1469 port/frontend/shell/settings.cpp:1499 port/frontend/shell/settings.cpp:1507 port/frontend/shell/switch_extras.cpp:54 port/frontend/shell/switch_extras.cpp:74 port/frontend/shell/vr_settings.cpp:283 port/ps5/display.h:47
+#: port/app/ingame.cpp:219 port/app/ingame.cpp:295 port/app/ingame.cpp:295 port/app/ingame.cpp:321 port/app/ingame3ds.cpp:476 port/app/ingame3ds.cpp:690 port/app/remote_menu.h:29 port/eden/ingame.cpp:81 port/eden/ingame.cpp:562 port/frontend/shell/pages.cpp:603 port/frontend/shell/pages.cpp:611 port/frontend/shell/settings.cpp:451 port/frontend/shell/settings.cpp:660 port/frontend/shell/settings.cpp:1469 port/frontend/shell/settings.cpp:1499 port/frontend/shell/settings.cpp:1507 port/frontend/shell/switch_extras.cpp:54 port/frontend/shell/switch_extras.cpp:74 port/frontend/shell/vr_settings.cpp:257 port/ps5/display.h:47
 #, menu
 msgid "Off"
 msgstr "关"
@@ -755,7 +755,7 @@ msgid "GamePad"
 msgstr "GamePad"
 
 #. the quick actions: big tiles at the top of the in-game menu, a word each
-#: port/app/ingame.cpp:222 port/app/ingame.cpp:385 port/app/ingame3ds.cpp:688 port/frontend/shell/settings.cpp:192
+#: port/app/ingame.cpp:222 port/app/ingame.cpp:389 port/app/ingame3ds.cpp:688 port/frontend/shell/settings.cpp:192
 #, menu
 msgid "Screens"
 msgstr "屏幕"
@@ -907,270 +907,276 @@ msgstr "着色器提示"
 msgid "Cemu's notes in a corner while the game builds shaders. Off hides them; they are built either way."
 msgstr "游戏编译着色器时Cemu在角落显示的提示。关闭可将其隐藏；着色器照常编译。"
 
-#: port/app/ingame.cpp:261 port/app/ingame.cpp:291
+#: port/app/ingame.cpp:262 port/frontend/shell/pages.cpp:304
+#, menu
+msgid "TV only"
+msgstr "仅电视"
+
+#. a setting that the game takes only when it starts again: "On (next start)"
+#: port/app/ingame.cpp:265 port/app/ingame.cpp:295
 #, menu
 msgid "{0} (next start)"
 msgstr "{0}（下次启动）"
 
-#: port/app/ingame.cpp:262
+#: port/app/ingame.cpp:266
 #, menu
 msgid "This pack replaces textures: the game shows the change when it starts again."
 msgstr "此图形包会替换纹理：重新启动游戏后才会显示变化。"
 
-#: port/app/ingame.cpp:263
+#: port/app/ingame.cpp:267
 #, menu
 msgid "Cross turns it on or off; the game shows it at once."
 msgstr "按交叉键开启或关闭；游戏中立即显示。"
 
-#: port/app/ingame.cpp:271 port/frontend/shell/pages.cpp:281 port/frontend/shell/pages.cpp:370
+#: port/app/ingame.cpp:275 port/frontend/shell/pages.cpp:281 port/frontend/shell/pages.cpp:376
 #, menu
 msgid "Preset"
 msgstr "预设"
 
-#: port/app/ingame.cpp:273
+#: port/app/ingame.cpp:277
 #, menu
 msgid "Left and Right choose another; the game shows it at once."
 msgstr "按左右方向键选择其他项；游戏中立即显示。"
 
-#: port/app/ingame.cpp:277
+#: port/app/ingame.cpp:281
 #, menu
 msgid "None for this game"
 msgstr "此游戏无可用项"
 
-#: port/app/ingame.cpp:277
+#: port/app/ingame.cpp:281
 #, menu
 msgid "Reading the packs…"
 msgstr "正在读取图形包…"
 
-#: port/app/ingame.cpp:278
+#: port/app/ingame.cpp:282
 #, menu
 msgid "The community graphic packs have none for this game."
 msgstr "社区图形包中没有适用于此游戏的图形包。"
 
-#: port/app/ingame.cpp:280 port/app/ingame.cpp:386 port/frontend/shell/home.cpp:206 port/frontend/shell/hub.cpp:269 port/frontend/shell/pages.cpp:305 port/frontend/shell/shell.cpp:1910
+#: port/app/ingame.cpp:284 port/app/ingame.cpp:390 port/frontend/shell/home.cpp:206 port/frontend/shell/hub.cpp:269 port/frontend/shell/pages.cpp:311 port/frontend/shell/shell.cpp:1910
 #, menu
 msgid "Graphic packs"
 msgstr "图形包"
 
-#: port/app/ingame.cpp:280 port/app/ingame.cpp:324 port/app/ingame.cpp:386 port/app/ingame3ds.cpp:467 port/eden/ingame.cpp:535 port/eden/ingame.cpp:657
+#: port/app/ingame.cpp:284 port/app/ingame.cpp:328 port/app/ingame.cpp:390 port/app/ingame3ds.cpp:467 port/eden/ingame.cpp:535 port/eden/ingame.cpp:657
 #, menu
 msgid "None"
 msgstr "无"
 
-#: port/app/ingame.cpp:280 port/app/ingame.cpp:317
+#: port/app/ingame.cpp:284 port/app/ingame.cpp:321
 #, menu
 msgid "{0} on"
 msgid_plural "{0} on"
 msgstr[0] "已开启{0}个"
 
-#: port/app/ingame.cpp:281
+#: port/app/ingame.cpp:285
 #, menu
 msgid "The game's community graphic packs: resolution, frame rate and mods, as Cemu's Graphic Packs window has them."
 msgstr "此游戏的社区图形包：分辨率、帧率和模组，与Cemu的图形包窗口相同。"
 
-#: port/app/ingame.cpp:292
+#: port/app/ingame.cpp:296
 #, menu
 msgid "The game sees the change when it starts again: the portal is plugged in as a game starts."
 msgstr "重新启动游戏后才会生效：传送门在游戏启动时接入。"
 
-#: port/app/ingame.cpp:293
+#: port/app/ingame.cpp:297
 #, menu
 msgid "Plugged in as a game starts, as in Cemu. Its figures are below while it is on."
 msgstr "与Cemu相同，在游戏启动时接入。开启时，其手办显示在下方。"
 
-#: port/app/ingame.cpp:298 port/app/ingame3ds.cpp:652
+#: port/app/ingame.cpp:302 port/app/ingame3ds.cpp:652
 #, menu
 msgid "Empty"
 msgstr "空"
 
-#: port/app/ingame.cpp:307
+#: port/app/ingame.cpp:311
 #, menu
 msgid "{0} (Cross to put on)"
 msgstr "{0}（按交叉键放上）"
 
 #. {0} is a folder of figure dumps
-#: port/app/ingame.cpp:309
+#: port/app/ingame.cpp:313
 #, menu
 msgid "Put figure dumps in {0} to put them on here."
 msgstr "将手办转储文件放入{0}，即可在此放上。"
 
-#: port/app/ingame.cpp:310
+#: port/app/ingame.cpp:314
 #, menu
 msgid "Left and Right choose a figure, Cross puts it on; Empty takes the one there off."
 msgstr "按左右方向键选择手办，按交叉键放上；选择“空”可取下已放上的手办。"
 
-#: port/app/ingame.cpp:315
+#: port/app/ingame.cpp:319
 #, menu
 msgid "The last figure could not be put on."
 msgstr "无法放上刚才的手办。"
 
-#: port/app/ingame.cpp:317
+#: port/app/ingame.cpp:321
 #, menu
 msgid "USB devices"
 msgstr "USB设备"
 
-#: port/app/ingame.cpp:318
+#: port/app/ingame.cpp:322
 #, menu
 msgid "Skylanders, Disney Infinity and LEGO Dimensions figures on Cemu's emulated portals, as amiibo are scanned."
 msgstr "Cemu模拟传送门上的Skylanders、Disney Infinity和LEGO Dimensions手办，用法与读取amiibo相同。"
 
-#: port/app/ingame.cpp:320 port/app/ingame3ds.cpp:554 port/eden/ingame.cpp:585
+#: port/app/ingame.cpp:324 port/app/ingame3ds.cpp:554 port/eden/ingame.cpp:585
 #, menu
 msgid "Volume"
 msgstr "音量"
 
-#: port/app/ingame.cpp:320 port/app/ingame3ds.cpp:554 port/eden/ingame.cpp:585
+#: port/app/ingame.cpp:324 port/app/ingame3ds.cpp:554 port/eden/ingame.cpp:585
 #, menu
 msgid "The game's sound. Left and Right change it by 10%."
 msgstr "游戏的声音。按左右方向键以10%为单位调整。"
 
 #. amiibo is Nintendo's name for its figures, as it writes it in the language
-#: port/app/ingame.cpp:326 port/app/ingame.cpp:332 port/app/ingame.cpp:386 port/app/ingame3ds.cpp:604 port/app/ingame3ds.cpp:605 port/eden/ingame.cpp:604 port/eden/ingame.cpp:611 port/eden/ingame.cpp:657
+#: port/app/ingame.cpp:330 port/app/ingame.cpp:336 port/app/ingame.cpp:390 port/app/ingame3ds.cpp:604 port/app/ingame3ds.cpp:605 port/eden/ingame.cpp:604 port/eden/ingame.cpp:611 port/eden/ingame.cpp:657
 #, menu
 msgid "Amiibo"
 msgstr "amiibo"
 
 #. {0} is the app's data folder: /data/ps5cemu, or the PS5CEMU-HAR-data folder on the drive the app is installed on
-#: port/app/ingame.cpp:328 port/app/ingame3ds.cpp:607 port/eden/ingame.cpp:606
+#: port/app/ingame.cpp:332 port/app/ingame3ds.cpp:607 port/eden/ingame.cpp:606
 #, menu
 msgid "Put amiibo dumps (.bin) in {0}/amiibo to scan them here."
 msgstr "将amiibo转储文件（.bin）放入{0}/amiibo，即可在此读取。"
 
-#: port/app/ingame.cpp:329
+#: port/app/ingame.cpp:333
 #, menu
 msgid "Left and Right choose an amiibo dump; Cross touches it to the GamePad when the game asks for one."
 msgstr "按左右方向键选择amiibo转储文件；游戏要求时，按交叉键将其轻触GamePad。"
 
 #. a folder of amiibo dumps, as they are shared: Kirby, Metroid...
-#: port/app/ingame.cpp:334 port/eden/ingame.cpp:613
+#: port/app/ingame.cpp:338 port/eden/ingame.cpp:613
 #, menu
 msgid "Amiibo series"
 msgstr "amiibo系列"
 
-#: port/app/ingame.cpp:335 port/eden/ingame.cpp:614
+#: port/app/ingame.cpp:339 port/eden/ingame.cpp:614
 #, menu
 msgid "Left and Right choose a series: a folder of dumps in {0}/amiibo."
 msgstr "左右键选择系列：{0}/amiibo中存放转储的文件夹。"
 
 #. the DS's lid, closed or open
-#: port/app/ingame.cpp:340 port/app/ingame3ds.cpp:615 port/app/ingame3ds.cpp:623 port/app/ingame3ds.cpp:634 port/eden/ingame.cpp:590 port/frontend/shell/pages.cpp:830 port/frontend/shell/settings.cpp:173 port/frontend/shell/settings.cpp:195
+#: port/app/ingame.cpp:344 port/app/ingame3ds.cpp:615 port/app/ingame3ds.cpp:623 port/app/ingame3ds.cpp:634 port/eden/ingame.cpp:590 port/frontend/shell/pages.cpp:836 port/frontend/shell/settings.cpp:173 port/frontend/shell/settings.cpp:195
 #, menu
 msgid "Controls"
 msgstr "操作"
 
-#: port/app/ingame.cpp:341
+#: port/app/ingame.cpp:345
 #, menu
 msgid "Each player's controller, motion, vibration, deadzones and A and B."
 msgstr "每位玩家的手柄、体感、振动、死区以及A和B。"
 
-#: port/app/ingame.cpp:342 port/frontend/shell/switch_extras.cpp:87
+#: port/app/ingame.cpp:346 port/frontend/shell/switch_extras.cpp:87
 #, menu
 msgid "Player"
 msgstr "玩家"
 
-#: port/app/ingame.cpp:342
+#: port/app/ingame.cpp:346
 #, menu
 msgid "{0} (no DualSense)"
 msgstr "{0}（无DualSense）"
 
-#: port/app/ingame.cpp:343
+#: port/app/ingame.cpp:347
 #, menu
 msgid "Whose controller the settings below are: Left and Right choose the player."
 msgstr "下方设置属于哪位玩家的手柄：按左右方向键选择玩家。"
 
-#: port/app/ingame.cpp:344 port/frontend/shell/pages.cpp:451 port/frontend/shell/pages.cpp:489 port/frontend/shell/pages.cpp:596
+#: port/app/ingame.cpp:348 port/frontend/shell/pages.cpp:457 port/frontend/shell/pages.cpp:495 port/frontend/shell/pages.cpp:602
 #, menu
 msgid "Emulated controller"
 msgstr "模拟手柄"
 
-#: port/app/ingame.cpp:345
+#: port/app/ingame.cpp:349
 #, menu
 msgid "What the game sees in this player's hands. Most games want the GamePad for player 1."
 msgstr "游戏所识别的此玩家手中的手柄。大多数游戏要求玩家1使用GamePad。"
 
-#: port/app/ingame.cpp:346 port/app/ingame3ds.cpp:635 port/frontend/shell/pages.cpp:451 port/frontend/shell/pages.cpp:597 port/frontend/shell/settings.cpp:853
+#: port/app/ingame.cpp:350 port/app/ingame3ds.cpp:635 port/frontend/shell/pages.cpp:457 port/frontend/shell/pages.cpp:603 port/frontend/shell/settings.cpp:853
 #, menu
 msgid "Motion controls"
 msgstr "体感操作"
 
-#: port/app/ingame.cpp:346 port/frontend/shell/pages.cpp:597
+#: port/app/ingame.cpp:350 port/frontend/shell/pages.cpp:603
 #, menu
 msgid "None on this one"
 msgstr "此手柄不支持"
 
-#: port/app/ingame.cpp:347
+#: port/app/ingame.cpp:351
 #, menu
 msgid "The DualSense's gyroscope and accelerometer, for the games that aim or steer by tilting."
 msgstr "DualSense的陀螺仪和加速度计，用于通过倾斜来瞄准或转向的游戏。"
 
-#: port/app/ingame.cpp:348 port/eden/ingame.cpp:598 port/frontend/shell/pages.cpp:451 port/frontend/shell/pages.cpp:605 port/frontend/shell/settings.cpp:800
+#: port/app/ingame.cpp:352 port/eden/ingame.cpp:598 port/frontend/shell/pages.cpp:457 port/frontend/shell/pages.cpp:611 port/frontend/shell/settings.cpp:800
 #, menu
 msgid "Vibration"
 msgstr "振动"
 
-#: port/app/ingame.cpp:349
+#: port/app/ingame.cpp:353
 #, menu
 msgid "How strongly the DualSense rumbles. Left and Right change it by 10%."
 msgstr "DualSense的振动强度。按左右方向键以10%为单位调整。"
 
-#: port/app/ingame.cpp:350 port/frontend/shell/pages.cpp:452 port/frontend/shell/pages.cpp:608
+#: port/app/ingame.cpp:354 port/frontend/shell/pages.cpp:458 port/frontend/shell/pages.cpp:614
 #, menu
 msgid "Left stick deadzone"
 msgstr "左摇杆死区"
 
-#: port/app/ingame.cpp:351
+#: port/app/ingame.cpp:355
 #, menu
 msgid "How far the left stick moves before the game sees it. Raise it if a character drifts."
 msgstr "左摇杆移动多少后游戏才会识别。角色自行移动时可调高。"
 
-#: port/app/ingame.cpp:352 port/frontend/shell/pages.cpp:452 port/frontend/shell/pages.cpp:611
+#: port/app/ingame.cpp:356 port/frontend/shell/pages.cpp:458 port/frontend/shell/pages.cpp:617
 #, menu
 msgid "Right stick deadzone"
 msgstr "右摇杆死区"
 
-#: port/app/ingame.cpp:353
+#: port/app/ingame.cpp:357
 #, menu
 msgid "How far the right stick moves before the game sees it. Raise it if the camera drifts."
 msgstr "右摇杆移动多少后游戏才会识别。视角自行转动时可调高。"
 
-#: port/app/ingame.cpp:354 port/app/ingame3ds.cpp:618 port/app/ingame3ds.cpp:629 port/app/ingame3ds.cpp:639 port/frontend/shell/pages.cpp:452 port/frontend/shell/pages.cpp:617 port/frontend/shell/settings.cpp:847 port/frontend/shell/welcome.cpp:58
+#: port/app/ingame.cpp:358 port/app/ingame3ds.cpp:618 port/app/ingame3ds.cpp:629 port/app/ingame3ds.cpp:639 port/frontend/shell/pages.cpp:458 port/frontend/shell/pages.cpp:623 port/frontend/shell/settings.cpp:847 port/frontend/shell/welcome.cpp:58
 #, menu
 msgid "A and B"
 msgstr "A和B"
 
-#: port/app/ingame.cpp:354 port/app/ingame3ds.cpp:613 port/frontend/shell/pages.cpp:619 port/frontend/shell/settings.cpp:847 port/frontend/shell/welcome.cpp:59
+#: port/app/ingame.cpp:358 port/app/ingame3ds.cpp:613 port/frontend/shell/pages.cpp:625 port/frontend/shell/settings.cpp:847 port/frontend/shell/welcome.cpp:59
 #, menu
 msgid "A on Circle"
 msgstr "圆圈键为A"
 
-#: port/app/ingame.cpp:354 port/app/ingame3ds.cpp:613 port/frontend/shell/pages.cpp:619 port/frontend/shell/settings.cpp:847 port/frontend/shell/welcome.cpp:59
+#: port/app/ingame.cpp:358 port/app/ingame3ds.cpp:613 port/frontend/shell/pages.cpp:625 port/frontend/shell/settings.cpp:847 port/frontend/shell/welcome.cpp:59
 #, menu
 msgid "A on Cross"
 msgstr "交叉键为A"
 
-#: port/app/ingame.cpp:355
+#: port/app/ingame.cpp:359
 #, menu
 msgid "A on Circle as on the Wii U, or on Cross, with X and Y swapped to match. Every other button: Settings > Controls in the launcher."
 msgstr "圆圈键为A（与Wii U相同），或交叉键为A（X和Y随之互换）。其他按键：启动器中的设置 > 操作。"
 
-#: port/app/ingame.cpp:356 port/frontend/shell/pages.cpp:452 port/frontend/shell/pages.cpp:627 port/frontend/shell/welcome.cpp:87
+#: port/app/ingame.cpp:360 port/frontend/shell/pages.cpp:458 port/frontend/shell/pages.cpp:633 port/frontend/shell/welcome.cpp:87
 #, menu
 msgid "Touchpad click"
 msgstr "触摸板键"
 
 #. what a Wii U player's touchpad click does (as Settings > Controls > Player names them)
-#: port/app/ingame.cpp:357 port/frontend/shell/pages.cpp:54 port/frontend/shell/welcome.cpp:26
+#: port/app/ingame.cpp:361 port/frontend/shell/pages.cpp:54 port/frontend/shell/welcome.cpp:26
 #, menu
 msgid "Touches the screen"
 msgstr "触控屏幕"
 
 #. what a Wii U player's touchpad click does (as Settings > Controls > Player names them)
-#: port/app/ingame.cpp:358 port/frontend/shell/pages.cpp:54 port/frontend/shell/welcome.cpp:26
+#: port/app/ingame.cpp:362 port/frontend/shell/pages.cpp:54 port/frontend/shell/welcome.cpp:26
 #, menu
 msgid "Presses a button"
 msgstr "按下按键"
 
-#: port/app/ingame.cpp:358 port/frontend/shell/pages.cpp:628
+#: port/app/ingame.cpp:362 port/frontend/shell/pages.cpp:634
 #, menu
 msgid "{0}: {1}"
 msgstr "{0}：{1}"
@@ -1179,126 +1185,126 @@ msgstr "{0}：{1}"
 #. the languages the emulated 3DS can be set to
 #. the Switch's controller types, as a game sees the DualSense (Automatic: what the game takes)
 #. what a Wii U player's touchpad click does (as Settings > Controls > Player names them)
-#: port/app/ingame.cpp:358 port/eden/ingame.cpp:87 port/frontend/shell/pages.cpp:54 port/frontend/shell/settings.cpp:50 port/frontend/shell/settings.cpp:53 port/frontend/shell/settings.cpp:90 port/frontend/shell/settings.cpp:936 port/frontend/shell/welcome.cpp:26
+#: port/app/ingame.cpp:362 port/eden/ingame.cpp:87 port/frontend/shell/pages.cpp:54 port/frontend/shell/settings.cpp:50 port/frontend/shell/settings.cpp:53 port/frontend/shell/settings.cpp:90 port/frontend/shell/settings.cpp:936 port/frontend/shell/welcome.cpp:26
 #, menu
 msgid "Automatic"
 msgstr "自动"
 
-#: port/app/ingame.cpp:358 port/frontend/shell/pages.cpp:628
+#: port/app/ingame.cpp:362 port/frontend/shell/pages.cpp:634
 #, menu
 msgid "a button"
 msgstr "按键"
 
-#: port/app/ingame.cpp:358 port/frontend/shell/pages.cpp:628
+#: port/app/ingame.cpp:362 port/frontend/shell/pages.cpp:634
 #, menu
 msgid "a touch"
 msgstr "触控"
 
-#: port/app/ingame.cpp:360
+#: port/app/ingame.cpp:364
 #, menu
 msgid "Touches the GamePad's screen, or presses the button set to Touchpad click (- if none is set). The shortcuts still work."
 msgstr "触控GamePad的屏幕，或按下分配给触摸板键的按键（未分配时为-键）。快捷键仍可使用。"
 
 #. the remote touch screen's row: which screen a phone or a tablet shows
-#: port/app/ingame.cpp:363
+#: port/app/ingame.cpp:367
 #, menu
 msgid "The GamePad's screen"
 msgstr "GamePad的屏幕"
 
-#: port/app/ingame.cpp:366
+#: port/app/ingame.cpp:370
 #, menu
 msgid "Mark prompt visible"
 msgstr "标记可见提示"
 
-#: port/app/ingame.cpp:367
+#: port/app/ingame.cpp:371
 #, menu
 msgid "Cemu's log lists the textures drawn since the last mark. Set promptDiag to 1 in bettervr.json and restart the game to record them."
 msgstr "Cemu 日志会列出上次标记以来绘制的纹理。将 bettervr.json 中的 promptDiag 设为 1 并重新启动游戏即可记录。"
 
-#: port/app/ingame.cpp:370 port/app/ingame3ds.cpp:645 port/eden/ingame.cpp:640
+#: port/app/ingame.cpp:374 port/app/ingame3ds.cpp:645 port/eden/ingame.cpp:640
 #, menu
 msgid "Quit to the home screen"
 msgstr "退出到主页"
 
-#: port/app/ingame.cpp:371 port/app/ingame3ds.cpp:646 port/eden/ingame.cpp:641
+#: port/app/ingame.cpp:375 port/app/ingame3ds.cpp:646 port/eden/ingame.cpp:641
 #, menu
 msgid "Leaves the game and closes BotW VR, as its home screen tile asks. What you have not saved in the game is lost, so Cross is held."
 msgstr "退出游戏并关闭BotW VR，这是该游戏主页图标的设定。游戏中未保存的进度将会丢失，因此需按住交叉键。"
 
-#: port/app/ingame.cpp:372 port/app/ingame3ds.cpp:647 port/eden/ingame.cpp:642
+#: port/app/ingame.cpp:376 port/app/ingame3ds.cpp:647 port/eden/ingame.cpp:642
 #, menu
 msgid "Quit to the library"
 msgstr "退出到游戏库"
 
-#: port/app/ingame.cpp:373 port/app/ingame3ds.cpp:648 port/eden/ingame.cpp:643
+#: port/app/ingame.cpp:377 port/app/ingame3ds.cpp:648 port/eden/ingame.cpp:643
 #, menu
 msgid "Leaves the game for the library. What you have not saved in the game is lost, so Cross is held."
 msgstr "退出游戏并返回游戏库。游戏中未保存的进度将会丢失，因此需按住交叉键。"
 
 #. the quick actions: big tiles at the top of the in-game menu, a word each
 #. the quick actions: big tiles at the top of the in-game menu, a word or two each
-#: port/app/ingame.cpp:385 port/app/ingame3ds.cpp:685 port/eden/ingame.cpp:655
+#: port/app/ingame.cpp:389 port/app/ingame3ds.cpp:685 port/eden/ingame.cpp:655
 #, menu
 msgid "Resume"
 msgstr "继续游戏"
 
 #. the quick actions: big tiles at the top of the in-game menu, a word each
-#: port/app/ingame.cpp:385
+#: port/app/ingame.cpp:389
 #, menu
 msgid "GamePad main"
 msgstr "GamePad为主"
 
 #. the quick actions: big tiles at the top of the in-game menu, a word each
-#: port/app/ingame.cpp:385
+#: port/app/ingame.cpp:389
 #, menu
 msgid "TV main"
 msgstr "电视为主"
 
-#: port/app/ingame.cpp:386 port/eden/ingame.cpp:657
+#: port/app/ingame.cpp:390 port/eden/ingame.cpp:657
 #, menu
 msgid "Scan"
 msgstr "读取"
 
 #. {0} is an amiibo dump's file name
-#: port/app/ingame.cpp:466 port/azahar/core.cpp:293 port/eden/ingame.cpp:548
+#: port/app/ingame.cpp:470 port/azahar/core.cpp:293 port/eden/ingame.cpp:548
 #, menu
 msgid "Scanned {0}"
 msgstr "已读取{0}"
 
 #. {0} is an amiibo dump's file name
-#: port/app/ingame.cpp:466
+#: port/app/ingame.cpp:470
 #, menu
 msgid "Not scanned (error {0})"
 msgstr "未能读取（错误{0}）"
 
 #. the in-game menu's badge: the game goes on behind the menu (Cemu cannot pause it)
-#: port/app/ingame.cpp:633 port/eden/ingame.cpp:792
+#: port/app/ingame.cpp:637 port/eden/ingame.cpp:792
 #, menu
 msgid "Running"
 msgstr "运行中"
 
-#: port/app/ingame.cpp:643 port/app/ingame3ds.cpp:849 port/eden/ingame.cpp:799 port/frontend/shell/home.cpp:111 port/frontend/shell/shares.cpp:524 port/frontend/shell/shell.cpp:1547 port/frontend/shell/shell.cpp:1551 port/frontend/shell/shell.cpp:1580 port/frontend/shell/shell.cpp:1589 port/frontend/shell/shell.cpp:1597 port/frontend/shell/shell.cpp:1605 port/frontend/shell/shell.cpp:1608 port/frontend/shell/shell.cpp:2642 port/frontend/shell/shell.cpp:2682
+#: port/app/ingame.cpp:647 port/app/ingame3ds.cpp:849 port/eden/ingame.cpp:799 port/frontend/shell/home.cpp:111 port/frontend/shell/shares.cpp:524 port/frontend/shell/shell.cpp:1547 port/frontend/shell/shell.cpp:1551 port/frontend/shell/shell.cpp:1580 port/frontend/shell/shell.cpp:1589 port/frontend/shell/shell.cpp:1597 port/frontend/shell/shell.cpp:1605 port/frontend/shell/shell.cpp:1608 port/frontend/shell/shell.cpp:2642 port/frontend/shell/shell.cpp:2682
 #, menu
 msgid "Choose"
 msgstr "选择"
 
-#: port/app/ingame.cpp:643 port/app/ingame3ds.cpp:849 port/eden/ingame.cpp:799 port/frontend/shell/shares.cpp:520 port/frontend/shell/shares.cpp:523 port/frontend/shell/shell.cpp:1560 port/frontend/shell/shell.cpp:1598 port/frontend/shell/shell.cpp:1602 port/frontend/shell/shell.cpp:1605 port/frontend/shell/shell.cpp:1608 port/frontend/shell/shell.cpp:1619
+#: port/app/ingame.cpp:647 port/app/ingame3ds.cpp:849 port/eden/ingame.cpp:799 port/frontend/shell/shares.cpp:520 port/frontend/shell/shares.cpp:523 port/frontend/shell/shell.cpp:1560 port/frontend/shell/shell.cpp:1598 port/frontend/shell/shell.cpp:1602 port/frontend/shell/shell.cpp:1605 port/frontend/shell/shell.cpp:1608 port/frontend/shell/shell.cpp:1619
 #, menu
 msgid "Change"
 msgstr "更改"
 
-#: port/app/ingame.cpp:643 port/app/ingame3ds.cpp:849 port/eden/ingame.cpp:799
+#: port/app/ingame.cpp:647 port/app/ingame3ds.cpp:849 port/eden/ingame.cpp:799
 #, menu
 msgid "Back to the game"
 msgstr "返回游戏"
 
-#: port/app/ingame.cpp:643 port/app/ingame3ds.cpp:849 port/eden/ingame.cpp:799 port/frontend/shell/installs.cpp:330 port/frontend/shell/shares.cpp:520 port/frontend/shell/shares.cpp:526 port/frontend/shell/shell.cpp:1561 port/frontend/shell/shell.cpp:1570 port/frontend/shell/shell.cpp:1590 port/frontend/shell/shell.cpp:1597 port/frontend/shell/shell.cpp:1598 port/frontend/shell/shell.cpp:1602 port/frontend/shell/shell.cpp:1606 port/frontend/shell/shell.cpp:1608 port/frontend/shell/shell.cpp:1612 port/frontend/shell/shell.cpp:1616 port/frontend/shell/shell.cpp:1620
+#: port/app/ingame.cpp:647 port/app/ingame3ds.cpp:849 port/eden/ingame.cpp:799 port/frontend/shell/installs.cpp:330 port/frontend/shell/shares.cpp:520 port/frontend/shell/shares.cpp:526 port/frontend/shell/shell.cpp:1561 port/frontend/shell/shell.cpp:1570 port/frontend/shell/shell.cpp:1590 port/frontend/shell/shell.cpp:1597 port/frontend/shell/shell.cpp:1598 port/frontend/shell/shell.cpp:1602 port/frontend/shell/shell.cpp:1606 port/frontend/shell/shell.cpp:1608 port/frontend/shell/shell.cpp:1612 port/frontend/shell/shell.cpp:1616 port/frontend/shell/shell.cpp:1620
 #, menu
 msgid "Back"
 msgstr "返回"
 
 #. the in-game menu's top: the Wii U account the game runs on ({0}: its name)
-#: port/app/ingame.cpp:687
+#: port/app/ingame.cpp:691
 #, menu
 msgid "{0}'s saves"
 msgstr "{0}的存档"
@@ -1615,7 +1621,7 @@ msgstr "已开启{0}/{1}个"
 msgid "Achievements"
 msgstr "成就"
 
-#: port/app/ingame3ds.cpp:587 port/frontend/shell/installs.cpp:384 port/frontend/shell/pages.cpp:325 port/frontend/shell/pages.cpp:841 port/frontend/shell/pages.cpp:1234 port/frontend/shell/shell.cpp:2711
+#: port/app/ingame3ds.cpp:587 port/frontend/shell/installs.cpp:384 port/frontend/shell/pages.cpp:331 port/frontend/shell/pages.cpp:847 port/frontend/shell/pages.cpp:1240 port/frontend/shell/shell.cpp:2711
 #, menu
 msgid "{0} of {1}"
 msgstr "{0}/{1}"
@@ -1825,7 +1831,7 @@ msgid "Sharp"
 msgstr "锐利"
 
 #. how the DS's screens are scaled to the TV: the filters' names
-#: port/app/ingame3ds.h:60 port/frontend/shell/settings.cpp:78 port/frontend/shell/vr_settings.cpp:300
+#: port/app/ingame3ds.h:60 port/frontend/shell/settings.cpp:78 port/frontend/shell/vr_settings.cpp:274
 #, menu
 msgid "Smooth"
 msgstr "平滑"
@@ -2291,7 +2297,7 @@ msgstr "GitHub未返回发布版本"
 msgid "The download did not finish"
 msgstr "下载未完成"
 
-#: port/app/pack_updates.cpp:283 port/frontend/shell/installs.cpp:197 port/frontend/shell/pages.cpp:1183
+#: port/app/pack_updates.cpp:283 port/frontend/shell/installs.cpp:197 port/frontend/shell/pages.cpp:1189
 msgid "It could not be installed: {0}"
 msgstr "无法安装：{0}"
 
@@ -3445,7 +3451,7 @@ msgid "Look for it again"
 msgstr "重新查找"
 
 #. a title's version to install ({0}), and the one installed now ({1})
-#: port/frontend/shell/home.cpp:238 port/frontend/shell/installs.cpp:516 port/frontend/shell/pages.cpp:1277 port/frontend/shell/pages.cpp:1344 port/frontend/shell/settings.cpp:180 port/frontend/shell/settings.cpp:236
+#: port/frontend/shell/home.cpp:238 port/frontend/shell/installs.cpp:516 port/frontend/shell/pages.cpp:1283 port/frontend/shell/pages.cpp:1350 port/frontend/shell/settings.cpp:180 port/frontend/shell/settings.cpp:236
 msgid "Version"
 msgstr "版本"
 
@@ -3511,11 +3517,11 @@ msgstr "分级"
 msgid "Publisher"
 msgstr "发行商"
 
-#: port/frontend/shell/hub.cpp:312 port/frontend/shell/pages.cpp:654
+#: port/frontend/shell/hub.cpp:312 port/frontend/shell/pages.cpp:660
 msgid "Players"
 msgstr "玩家人数"
 
-#: port/frontend/shell/hub.cpp:316 port/frontend/shell/installs.cpp:517 port/frontend/shell/pages.cpp:1276 port/frontend/shell/pages.cpp:1342
+#: port/frontend/shell/hub.cpp:316 port/frontend/shell/installs.cpp:517 port/frontend/shell/pages.cpp:1282 port/frontend/shell/pages.cpp:1348
 msgid "Title ID"
 msgstr "Title ID"
 
@@ -3555,7 +3561,7 @@ msgstr "已安装v{0}：此版本较新"
 msgid "v{0} installed: this is older"
 msgstr "已安装v{0}：此版本较旧"
 
-#: port/frontend/shell/installs.cpp:57 port/frontend/shell/installs.cpp:211 port/frontend/shell/pages.cpp:1175
+#: port/frontend/shell/installs.cpp:57 port/frontend/shell/installs.cpp:211 port/frontend/shell/pages.cpp:1181
 msgid "Installed"
 msgstr "已安装"
 
@@ -3584,7 +3590,7 @@ msgstr "正在停止…"
 msgid "Stop"
 msgstr "停止"
 
-#: port/frontend/shell/installs.cpp:325 port/frontend/shell/pages.cpp:1192 port/frontend/shell/shell.cpp:1616
+#: port/frontend/shell/installs.cpp:325 port/frontend/shell/pages.cpp:1198 port/frontend/shell/shell.cpp:1616
 msgid "Install"
 msgstr "安装"
 
@@ -3593,7 +3599,7 @@ msgstr "安装"
 msgid "Install every new one ({0})"
 msgstr "安装所有新内容（{0}）"
 
-#: port/frontend/shell/installs.cpp:329 port/frontend/shell/library.cpp:172 port/frontend/shell/pages.cpp:1198 port/frontend/shell/setup.cpp:187 port/frontend/shell/setup.cpp:212
+#: port/frontend/shell/installs.cpp:329 port/frontend/shell/library.cpp:172 port/frontend/shell/pages.cpp:1204 port/frontend/shell/setup.cpp:187 port/frontend/shell/setup.cpp:212
 msgid "Choose a folder"
 msgstr "选择文件夹"
 
@@ -3679,16 +3685,16 @@ msgstr "等待中"
 msgid "Runs from where it is"
 msgstr "从所在位置运行"
 
-#: port/frontend/shell/installs.cpp:509 port/frontend/shell/pages.cpp:1358
+#: port/frontend/shell/installs.cpp:509 port/frontend/shell/pages.cpp:1364
 msgid "To install"
 msgstr "待安装"
 
 #. a title's version to install ({0}), and the one installed now ({1})
-#: port/frontend/shell/installs.cpp:516 port/frontend/shell/pages.cpp:1344
+#: port/frontend/shell/installs.cpp:516 port/frontend/shell/pages.cpp:1350
 msgid "v{0}, not installed yet"
 msgstr "v{0}，尚未安装"
 
-#: port/frontend/shell/installs.cpp:516 port/frontend/shell/pages.cpp:1345
+#: port/frontend/shell/installs.cpp:516 port/frontend/shell/pages.cpp:1351
 msgid "v{0}, v{1} installed now"
 msgstr "v{0}，当前已安装v{1}"
 
@@ -3827,7 +3833,7 @@ msgid "Earlier"
 msgstr "更早"
 
 #. how many games the Library has
-#: port/frontend/shell/library.cpp:693 port/frontend/shell/pages.cpp:1294
+#: port/frontend/shell/library.cpp:693 port/frontend/shell/pages.cpp:1300
 msgid "{0} game"
 msgid_plural "{0} games"
 msgstr[0] "{0}款游戏"
@@ -3900,45 +3906,45 @@ msgstr "还没有游戏。设置 > 游戏文件中说明了游戏的存放位置
 msgid "Artic Base, over your network"
 msgstr "Artic Base，通过网络"
 
-#: port/frontend/shell/pages.cpp:306
+#: port/frontend/shell/pages.cpp:312
 msgid "Cross turns a pack on or off; Right goes to its presets. Choosing a preset turns its pack on. Changes apply at the next start."
 msgstr "按交叉键开启或关闭图形包；按右方向键进入其预设。选择预设会开启其图形包。更改在下次启动时生效。"
 
-#: port/frontend/shell/pages.cpp:318
+#: port/frontend/shell/pages.cpp:324
 msgid "No graphic packs for this game"
 msgstr "此游戏没有图形包"
 
-#: port/frontend/shell/pages.cpp:319
+#: port/frontend/shell/pages.cpp:325
 msgid "Settings > Online gets the community's newest."
 msgstr "在设置 > 联网中获取社区的最新图形包。"
 
-#: port/frontend/shell/pages.cpp:352 port/frontend/shell/pages.cpp:352
+#: port/frontend/shell/pages.cpp:358 port/frontend/shell/pages.cpp:358
 msgid "Graphic pack"
 msgstr "图形包"
 
-#: port/frontend/shell/pages.cpp:358
+#: port/frontend/shell/pages.cpp:364
 msgid "This pack has no description."
 msgstr "此图形包没有说明。"
 
-#: port/frontend/shell/pages.cpp:361
+#: port/frontend/shell/pages.cpp:367
 msgid "No presets"
 msgstr "无预设"
 
-#: port/frontend/shell/pages.cpp:361 port/frontend/shell/shell.cpp:1606
+#: port/frontend/shell/pages.cpp:367 port/frontend/shell/shell.cpp:1606
 msgid "Presets"
 msgstr "预设"
 
-#: port/frontend/shell/pages.cpp:361
+#: port/frontend/shell/pages.cpp:367
 msgid "Presets · choosing one turns it on"
 msgstr "预设 · 选择后即开启"
 
 #. what a held row says once it has done its work
-#: port/frontend/shell/pages.cpp:398 port/frontend/shell/settings.cpp:2680
+#: port/frontend/shell/pages.cpp:404 port/frontend/shell/settings.cpp:2680
 msgctxt "finished"
 msgid "Done"
 msgstr "已完成"
 
-#: port/frontend/shell/pages.cpp:430
+#: port/frontend/shell/pages.cpp:436
 msgid ""
 "What the game sees in this player's hands.\n"
 "\n"
@@ -3952,7 +3958,7 @@ msgstr ""
 "Wii遥控器指向手指在触摸板上停留的位置，或DualSense瞄准的位置。\n"
 "Cemu最多支持两个GamePad。"
 
-#: port/frontend/shell/pages.cpp:434
+#: port/frontend/shell/pages.cpp:440
 msgid ""
 "The DualSense's gyroscope and accelerometer as the controller's own, for the games that aim or steer by tilting the GamePad or the Wii Remote.\n"
 "The Pro Controller and the Classic Controller have none."
@@ -3960,7 +3966,7 @@ msgstr ""
 "将DualSense的陀螺仪和加速度计用作手柄自身的传感器，用于通过倾斜GamePad或Wii遥控器来瞄准或转向的游戏。\n"
 "Pro手柄和经典手柄没有体感功能。"
 
-#: port/frontend/shell/pages.cpp:436
+#: port/frontend/shell/pages.cpp:442
 msgid ""
 "How strongly the DualSense rumbles when the game makes the controller vibrate.\n"
 "Left and Right change it by 10%."
@@ -3968,19 +3974,19 @@ msgstr ""
 "游戏让手柄振动时DualSense的振动强度。\n"
 "按左右方向键以10%为单位调整。"
 
-#: port/frontend/shell/pages.cpp:437
+#: port/frontend/shell/pages.cpp:443
 msgid "How far the left stick moves before the game sees it. Raise it if a character drifts when you let go of the stick; lower it for finer control."
 msgstr "左摇杆移动多少后游戏才会识别。松开摇杆后角色仍自行移动时可调高；调低可获得更精细的操控。"
 
-#: port/frontend/shell/pages.cpp:439
+#: port/frontend/shell/pages.cpp:445
 msgid "How far the right stick moves before the game sees it. Raise it if the camera drifts when you let go of the stick; lower it for finer control."
 msgstr "右摇杆移动多少后游戏才会识别。松开摇杆后视角仍自行转动时可调高；调低可获得更精细的操控。"
 
-#: port/frontend/shell/pages.cpp:441
+#: port/frontend/shell/pages.cpp:447
 msgid "A on Circle and B on Cross, where the Wii U has them, or A on Cross and B on Circle, as PlayStation games confirm with Cross. X and Y swap to match. The Wii Remote has no X and Y: its buttons are under Buttons."
 msgstr "圆圈键为A、交叉键为B（与Wii U的位置相同），或交叉键为A、圆圈键为B（与PlayStation游戏用交叉键确认一致）。X和Y随之互换。Wii遥控器没有X和Y：其按键在“按键”中设置。"
 
-#: port/frontend/shell/pages.cpp:443
+#: port/frontend/shell/pages.cpp:449
 msgid ""
 "What a click of the touchpad is for this player.\n"
 "Touches the screen: it touches the GamePad's screen where your finger is.\n"
@@ -3994,7 +4000,7 @@ msgstr ""
 "自动：使用GamePad时为触控，使用其他没有屏幕的手柄时为按键。\n"
 "无论哪种，按下触摸板键+选项键、L1或R1仍是快捷键。"
 
-#: port/frontend/shell/pages.cpp:447
+#: port/frontend/shell/pages.cpp:453
 msgid ""
 "Which DualSense button presses each of the controller's buttons.\n"
 "A is on Circle and B on Cross by default, where the Wii U has them. Giving one button a DualSense input that another already uses swaps the two."
@@ -4002,170 +4008,170 @@ msgstr ""
 "每个手柄按键由哪个DualSense按键按下。\n"
 "默认圆圈键为A、交叉键为B，与Wii U的位置相同。将其他按键已使用的DualSense输入分配给某个按键时，两者会互换。"
 
-#: port/frontend/shell/pages.cpp:449
+#: port/frontend/shell/pages.cpp:455
 msgid "The default buttons, vibration, motion and deadzones for this controller. Held to confirm."
 msgstr "此手柄的默认按键、振动、体感和死区。需长按确认。"
 
 #. {0} is the player's number, {1} an emulated controller (Wii U GamePad)
 #. Settings > Controls: a row that opens the buttons' settings (each button, the defaults)
-#: port/frontend/shell/pages.cpp:452 port/frontend/shell/pages.cpp:633 port/frontend/shell/pages.cpp:830 port/frontend/shell/pages.cpp:836 port/frontend/shell/settings.cpp:821 port/frontend/shell/settings.cpp:871
+#: port/frontend/shell/pages.cpp:458 port/frontend/shell/pages.cpp:639 port/frontend/shell/pages.cpp:836 port/frontend/shell/pages.cpp:842 port/frontend/shell/settings.cpp:821 port/frontend/shell/settings.cpp:871
 msgid "Buttons"
 msgstr "按键"
 
-#: port/frontend/shell/pages.cpp:453 port/frontend/shell/pages.cpp:634 port/frontend/shell/settings.cpp:827 port/frontend/shell/settings.cpp:880
+#: port/frontend/shell/pages.cpp:459 port/frontend/shell/pages.cpp:640 port/frontend/shell/settings.cpp:827 port/frontend/shell/settings.cpp:880
 msgid "Reset to defaults"
 msgstr "恢复默认"
 
 #. {0} is an emulated controller (Wii U GamePad)
-#: port/frontend/shell/pages.cpp:489 port/frontend/shell/pages.cpp:592 port/frontend/shell/settings.cpp:836
+#: port/frontend/shell/pages.cpp:495 port/frontend/shell/pages.cpp:598 port/frontend/shell/settings.cpp:836
 msgid "Player {0}"
 msgstr "玩家{0}"
 
-#: port/frontend/shell/pages.cpp:566
+#: port/frontend/shell/pages.cpp:572
 msgid "Touchpad click: {0}"
 msgstr "触摸板键：{0}"
 
 #. {0} is an emulated controller (Wii U GamePad)
-#: port/frontend/shell/pages.cpp:592
+#: port/frontend/shell/pages.cpp:598
 msgid "Controllers"
 msgstr "手柄"
 
-#: port/frontend/shell/pages.cpp:593
+#: port/frontend/shell/pages.cpp:599
 msgid "{0}, on this player's DualSense"
 msgstr "{0}，使用此玩家的DualSense"
 
-#: port/frontend/shell/pages.cpp:594
+#: port/frontend/shell/pages.cpp:600
 msgid "{0}, on a DualSense that is not connected"
 msgstr "{0}，使用未连接的DualSense"
 
-#: port/frontend/shell/pages.cpp:596
+#: port/frontend/shell/pages.cpp:602
 msgid "What the game sees in this player's hands."
 msgstr "游戏所识别的此玩家手中的手柄。"
 
-#: port/frontend/shell/pages.cpp:598
+#: port/frontend/shell/pages.cpp:604
 msgid "The DualSense's motion as the controller's."
 msgstr "将DualSense的体感用作手柄的体感。"
 
-#: port/frontend/shell/pages.cpp:600
+#: port/frontend/shell/pages.cpp:606
 msgid "The {0} has no motion sensors. For motion, choose the GamePad or a Wii Remote."
 msgstr "{0}没有体感传感器。如需体感操作，选择GamePad或Wii遥控器。"
 
-#: port/frontend/shell/pages.cpp:606
+#: port/frontend/shell/pages.cpp:612
 msgid "How strongly the DualSense rumbles."
 msgstr "DualSense的振动强度。"
 
-#: port/frontend/shell/pages.cpp:609
+#: port/frontend/shell/pages.cpp:615
 msgid "How far the left stick moves before it counts."
 msgstr "左摇杆移动多少后才会生效。"
 
-#: port/frontend/shell/pages.cpp:612
+#: port/frontend/shell/pages.cpp:618
 msgid "How far the right stick moves before it counts."
 msgstr "右摇杆移动多少后才会生效。"
 
-#: port/frontend/shell/pages.cpp:617
+#: port/frontend/shell/pages.cpp:623
 msgid "The Wii Remote's buttons are under Buttons."
 msgstr "Wii遥控器的按键在“按键”中设置。"
 
-#: port/frontend/shell/pages.cpp:618
+#: port/frontend/shell/pages.cpp:624
 msgid "Where A is: on Circle, as on the Wii U, or on Cross."
 msgstr "A的位置：圆圈键（与Wii U相同）或交叉键。"
 
-#: port/frontend/shell/pages.cpp:621
+#: port/frontend/shell/pages.cpp:627
 msgid "Your own"
 msgstr "自定义"
 
-#: port/frontend/shell/pages.cpp:629
+#: port/frontend/shell/pages.cpp:635
 msgid "The click presses the button set to Touchpad click."
 msgstr "按下触摸板键会按下分配给触摸板键的按键。"
 
-#: port/frontend/shell/pages.cpp:629
+#: port/frontend/shell/pages.cpp:635
 msgid "The click touches the GamePad's screen."
 msgstr "按下触摸板键会触控GamePad的屏幕。"
 
-#: port/frontend/shell/pages.cpp:633 port/frontend/shell/settings.cpp:819 port/frontend/shell/settings.cpp:870
+#: port/frontend/shell/pages.cpp:639 port/frontend/shell/settings.cpp:819 port/frontend/shell/settings.cpp:870
 msgid "{0} button set"
 msgid_plural "{0} buttons set"
 msgstr[0] "已分配{0}个按键"
 
 #. Settings > Controls > Buttons: the row that opens the list of every button and the DualSense button on it
-#: port/frontend/shell/pages.cpp:633 port/frontend/shell/settings.cpp:824 port/frontend/shell/settings.cpp:874
+#: port/frontend/shell/pages.cpp:639 port/frontend/shell/settings.cpp:824 port/frontend/shell/settings.cpp:874
 msgid "Which DualSense button presses each button."
 msgstr "每个按键由哪个DualSense按键按下。"
 
 #. {0} is the version the last update replaced, as in 5.0.0
-#: port/frontend/shell/pages.cpp:634 port/frontend/shell/pages.cpp:1540 port/frontend/shell/pages.cpp:1544 port/frontend/shell/settings.cpp:827 port/frontend/shell/settings.cpp:880 port/frontend/shell/settings.cpp:1152 port/frontend/shell/settings.cpp:1208 port/frontend/shell/settings.cpp:1319 port/frontend/shell/settings.cpp:1437 port/frontend/shell/settings.cpp:1440 port/frontend/shell/settings.cpp:1548 port/frontend/shell/settings.cpp:1670 port/frontend/shell/settings.cpp:1712 port/frontend/shell/settings.cpp:1737 port/frontend/shell/shares.cpp:328 port/frontend/shell/switch_extras.cpp:105
+#: port/frontend/shell/pages.cpp:640 port/frontend/shell/pages.cpp:1546 port/frontend/shell/pages.cpp:1550 port/frontend/shell/settings.cpp:827 port/frontend/shell/settings.cpp:880 port/frontend/shell/settings.cpp:1152 port/frontend/shell/settings.cpp:1208 port/frontend/shell/settings.cpp:1319 port/frontend/shell/settings.cpp:1437 port/frontend/shell/settings.cpp:1440 port/frontend/shell/settings.cpp:1548 port/frontend/shell/settings.cpp:1670 port/frontend/shell/settings.cpp:1712 port/frontend/shell/settings.cpp:1737 port/frontend/shell/shares.cpp:328 port/frontend/shell/switch_extras.cpp:105
 msgid "Hold Cross"
 msgstr "按住交叉键"
 
-#: port/frontend/shell/pages.cpp:635
+#: port/frontend/shell/pages.cpp:641
 msgid "The default buttons, vibration, motion and deadzones."
 msgstr "默认按键、振动、体感和死区。"
 
-#: port/frontend/shell/pages.cpp:667 port/frontend/shell/shares.cpp:245
+#: port/frontend/shell/pages.cpp:673 port/frontend/shell/shares.cpp:245
 msgid "Connected"
 msgstr "已连接"
 
-#: port/frontend/shell/pages.cpp:667
+#: port/frontend/shell/pages.cpp:673
 msgid "No DualSense"
 msgstr "无DualSense"
 
-#: port/frontend/shell/pages.cpp:747 port/frontend/shell/pages.cpp:810
+#: port/frontend/shell/pages.cpp:753 port/frontend/shell/pages.cpp:816
 msgid "Done."
 msgstr "完成。"
 
-#: port/frontend/shell/pages.cpp:747
+#: port/frontend/shell/pages.cpp:753
 msgid "Cleared: no DualSense button is this one now."
 msgstr "已清除：现在没有DualSense按键对应此按键。"
 
-#: port/frontend/shell/pages.cpp:787
+#: port/frontend/shell/pages.cpp:793
 msgid "No button was pressed, so it stays as it was."
 msgstr "未按下任何按键，因此保持不变。"
 
-#: port/frontend/shell/pages.cpp:794 port/frontend/shell/pages.cpp:801
+#: port/frontend/shell/pages.cpp:800 port/frontend/shell/pages.cpp:807
 msgid "Cancelled: it stays as it was."
 msgstr "已取消：保持不变。"
 
-#: port/frontend/shell/pages.cpp:817
+#: port/frontend/shell/pages.cpp:823
 msgid "Done. The touchpad's click is now a button for this player, not a touch of the GamePad's screen: their Touchpad click setting changes it back."
 msgstr "完成。按下触摸板键现在是此玩家的一个按键，而不是触控GamePad的屏幕：在其“触摸板键”设置中可改回。"
 
-#: port/frontend/shell/pages.cpp:831
+#: port/frontend/shell/pages.cpp:837
 msgid "Which DualSense button presses each {0} button"
 msgstr "每个{0}按键由哪个DualSense按键按下"
 
-#: port/frontend/shell/pages.cpp:837
+#: port/frontend/shell/pages.cpp:843
 msgid "Player {0}: the DualSense's buttons for the {1}"
 msgstr "玩家{0}：{1}的DualSense按键"
 
-#: port/frontend/shell/pages.cpp:848 port/frontend/shell/pages.cpp:866
+#: port/frontend/shell/pages.cpp:854 port/frontend/shell/pages.cpp:872
 msgid "Not set"
 msgstr "未分配"
 
-#: port/frontend/shell/pages.cpp:859
+#: port/frontend/shell/pages.cpp:865
 msgid "This button"
 msgstr "此按键"
 
-#: port/frontend/shell/pages.cpp:866
+#: port/frontend/shell/pages.cpp:872
 msgid "Press a button"
 msgstr "按下按键"
 
 #. {0} is a button of the Wii U's or the 3DS's controller
-#: port/frontend/shell/pages.cpp:873
+#: port/frontend/shell/pages.cpp:879
 msgid "Press the DualSense button, trigger or stick direction for {0} now."
 msgstr "现在按下作为{0}的DualSense按键、扳机键或摇杆方向。"
 
-#: port/frontend/shell/pages.cpp:875
+#: port/frontend/shell/pages.cpp:881
 msgid "{0} second left; then it stays as it was. The touchpad's click counts too."
 msgid_plural "{0} seconds left; then it stays as it was. The touchpad's click counts too."
 msgstr[0] "还剩{0}秒；之后保持不变。按下触摸板键也算。"
 
-#: port/frontend/shell/pages.cpp:877
+#: port/frontend/shell/pages.cpp:883
 msgid "{0} second left. A touchpad click cancels."
 msgid_plural "{0} seconds left. A touchpad click cancels."
 msgstr[0] "还剩{0}秒。按下触摸板键可取消。"
 
 #. a Switch button's mapping: each is on a DualSense button (the touchpad's click too), never on none
-#: port/frontend/shell/pages.cpp:883
+#: port/frontend/shell/pages.cpp:889
 msgid ""
 "Cross, then a DualSense button or the touchpad's click: it becomes this one. If another button already had it, the two swap.\n"
 "Square puts its default back."
@@ -4173,7 +4179,7 @@ msgstr ""
 "按交叉键，再按DualSense按键或触摸板按下：即成为此按键。如果其他按键已在使用，两者会互换。\n"
 "按正方键恢复其默认值。"
 
-#: port/frontend/shell/pages.cpp:885
+#: port/frontend/shell/pages.cpp:891
 msgid ""
 "Cross, then a DualSense button, trigger or stick direction: it becomes this one. If another button already had it, the two swap.\n"
 "Square clears it."
@@ -4181,48 +4187,48 @@ msgstr ""
 "按交叉键，再按DualSense按键、扳机键或摇杆方向：该输入即成为此按键。如果其他按键已在使用，两者会互换。\n"
 "按正方键清除。"
 
-#: port/frontend/shell/pages.cpp:991
+#: port/frontend/shell/pages.cpp:997
 msgid "Cancelling: what it copied is removed…"
 msgstr "正在取消：正在移除已复制的内容…"
 
-#: port/frontend/shell/pages.cpp:996
+#: port/frontend/shell/pages.cpp:1002
 msgid "Cancelling: what was installed before is put back…"
 msgstr "正在取消：正在恢复之前安装的内容…"
 
-#: port/frontend/shell/pages.cpp:1023
+#: port/frontend/shell/pages.cpp:1029
 msgid "This drive cannot be opened."
 msgstr "无法打开此存储设备。"
 
-#: port/frontend/shell/pages.cpp:1060
+#: port/frontend/shell/pages.cpp:1066
 msgid "This folder cannot be opened."
 msgstr "无法打开此文件夹。"
 
-#: port/frontend/shell/pages.cpp:1117
+#: port/frontend/shell/pages.cpp:1123
 msgid "The folder could not be saved. Please try again."
 msgstr "无法保存文件夹，请重试。"
 
-#: port/frontend/shell/pages.cpp:1118
+#: port/frontend/shell/pages.cpp:1124
 msgid "Saved. BotW VR is looking for games there."
 msgstr "已保存。BotW VR正在该处查找游戏。"
 
-#: port/frontend/shell/pages.cpp:1119
+#: port/frontend/shell/pages.cpp:1125
 msgid "Saved. That side looks for games there when it opens."
 msgstr "已保存。该平台打开时会在该处查找游戏。"
 
-#: port/frontend/shell/pages.cpp:1122
+#: port/frontend/shell/pages.cpp:1128
 msgid "Looking for games in {0}"
 msgstr "正在{0}中查找游戏"
 
-#: port/frontend/shell/pages.cpp:1127
+#: port/frontend/shell/pages.cpp:1133
 msgid "Choose a CIA file first."
 msgstr "先选择CIA文件。"
 
-#: port/frontend/shell/pages.cpp:1140
+#: port/frontend/shell/pages.cpp:1146
 msgid "Cemu did not start, so nothing can be installed."
 msgstr "Cemu未能启动，因此无法安装任何内容。"
 
 #. {0} is a percentage, {1} and {2} sizes (2.4 GB)
-#: port/frontend/shell/pages.cpp:1160
+#: port/frontend/shell/pages.cpp:1166
 msgid ""
 "Installing: {0}, {1} of {2}.\n"
 "\n"
@@ -4232,204 +4238,204 @@ msgstr ""
 "\n"
 "按圆圈键取消。"
 
-#: port/frontend/shell/pages.cpp:1162
+#: port/frontend/shell/pages.cpp:1168
 msgid "Installing: counting the files…"
 msgstr "正在安装：正在统计文件…"
 
-#: port/frontend/shell/pages.cpp:1172
+#: port/frontend/shell/pages.cpp:1178
 msgid "Installed. The library has it with its game."
 msgstr "已安装。游戏库会将其与对应游戏一起列出。"
 
-#: port/frontend/shell/pages.cpp:1178
+#: port/frontend/shell/pages.cpp:1184
 msgid "Cancelled. What it copied was removed, with any earlier copy of the same title: install it again to play it. Its saves are kept."
 msgstr "已取消。已复制的内容已移除，同一软件之前的副本也一并移除：需重新安装才能游玩。其存档会保留。"
 
-#: port/frontend/shell/pages.cpp:1181
+#: port/frontend/shell/pages.cpp:1187
 msgid "Cancelled. What was installed before is as it was."
 msgstr "已取消。之前安装的内容保持原样。"
 
-#: port/frontend/shell/pages.cpp:1193 port/frontend/shell/setup.cpp:186 port/frontend/shell/setup.cpp:194
+#: port/frontend/shell/pages.cpp:1199 port/frontend/shell/setup.cpp:186 port/frontend/shell/setup.cpp:194
 msgid "{0} games"
 msgstr "{0}游戏"
 
-#: port/frontend/shell/pages.cpp:1194 port/frontend/shell/settings.cpp:1021 port/frontend/shell/setup.cpp:210
+#: port/frontend/shell/pages.cpp:1200 port/frontend/shell/settings.cpp:1021 port/frontend/shell/setup.cpp:210
 msgid "3DS games"
 msgstr "3DS游戏"
 
-#: port/frontend/shell/pages.cpp:1195 port/frontend/shell/settings.cpp:1021 port/frontend/shell/setup.cpp:210
+#: port/frontend/shell/pages.cpp:1201 port/frontend/shell/settings.cpp:1021 port/frontend/shell/setup.cpp:210
 msgid "DS games"
 msgstr "DS游戏"
 
-#: port/frontend/shell/pages.cpp:1196 port/frontend/shell/settings.cpp:1021 port/frontend/shell/setup.cpp:210
+#: port/frontend/shell/pages.cpp:1202 port/frontend/shell/settings.cpp:1021 port/frontend/shell/setup.cpp:210
 msgid "Switch games"
 msgstr "Switch游戏"
 
-#: port/frontend/shell/pages.cpp:1197 port/frontend/shell/settings.cpp:1021 port/frontend/shell/setup.cpp:210
+#: port/frontend/shell/pages.cpp:1203 port/frontend/shell/settings.cpp:1021 port/frontend/shell/setup.cpp:210
 msgid "Wii U games"
 msgstr "Wii U游戏"
 
-#: port/frontend/shell/pages.cpp:1198
+#: port/frontend/shell/pages.cpp:1204
 msgid "Install CIA files"
 msgstr "安装CIA文件"
 
-#: port/frontend/shell/pages.cpp:1198
+#: port/frontend/shell/pages.cpp:1204
 msgid "Install updates and DLC"
 msgstr "安装更新和DLC"
 
-#: port/frontend/shell/pages.cpp:1199
+#: port/frontend/shell/pages.cpp:1205
 msgid "Choose a CIA file: a game, an update or DLC"
 msgstr "选择CIA文件：游戏、更新或DLC"
 
-#: port/frontend/shell/pages.cpp:1200
+#: port/frontend/shell/pages.cpp:1206
 msgid "Choose a folder with an update, DLC or game (code, content and meta)"
 msgstr "选择包含更新、DLC或游戏的文件夹（code、content和meta）"
 
-#: port/frontend/shell/pages.cpp:1201
+#: port/frontend/shell/pages.cpp:1207
 msgid "Choose the folder that holds your {0} games"
 msgstr "选择存放{0}游戏的文件夹"
 
-#: port/frontend/shell/pages.cpp:1202
+#: port/frontend/shell/pages.cpp:1208
 msgid "Choose the folder that holds your 3DS games"
 msgstr "选择存放3DS游戏的文件夹"
 
-#: port/frontend/shell/pages.cpp:1203
+#: port/frontend/shell/pages.cpp:1209
 msgid "Choose the folder that holds your DS games"
 msgstr "选择存放DS游戏的文件夹"
 
-#: port/frontend/shell/pages.cpp:1204
+#: port/frontend/shell/pages.cpp:1210
 msgid "Choose the folder that holds your Switch games"
 msgstr "选择存放Switch游戏的文件夹"
 
-#: port/frontend/shell/pages.cpp:1205
+#: port/frontend/shell/pages.cpp:1211
 msgid "Choose the folder that holds your Wii U games"
 msgstr "选择存放Wii U游戏的文件夹"
 
-#: port/frontend/shell/pages.cpp:1218
+#: port/frontend/shell/pages.cpp:1224
 msgid "PS5"
 msgstr "PS5"
 
-#: port/frontend/shell/pages.cpp:1236
+#: port/frontend/shell/pages.cpp:1242
 msgid "This folder is empty."
 msgstr "此文件夹为空。"
 
-#: port/frontend/shell/pages.cpp:1244
+#: port/frontend/shell/pages.cpp:1250
 msgid "Parent folder"
 msgstr "上一级文件夹"
 
-#: port/frontend/shell/pages.cpp:1246
+#: port/frontend/shell/pages.cpp:1252
 msgid "Drive"
 msgstr "存储设备"
 
-#: port/frontend/shell/pages.cpp:1275 port/frontend/shell/pages.cpp:1341
+#: port/frontend/shell/pages.cpp:1281 port/frontend/shell/pages.cpp:1347
 msgctxt "kind"
 msgid "Type"
 msgstr "类别"
 
-#: port/frontend/shell/pages.cpp:1275
+#: port/frontend/shell/pages.cpp:1281
 msgid "A folder"
 msgstr "文件夹"
 
-#: port/frontend/shell/pages.cpp:1280
+#: port/frontend/shell/pages.cpp:1286
 msgid "Triangle installs it into the 3DS's storage: an update or DLC goes with its game, and a game joins the library."
 msgstr "按三角键将其安装到3DS的存储空间：更新或DLC会归入对应游戏，游戏会加入游戏库。"
 
-#: port/frontend/shell/pages.cpp:1281
+#: port/frontend/shell/pages.cpp:1287
 msgid "Choose a CIA file to install: a game, an update or DLC."
 msgstr "选择要安装的CIA文件：游戏、更新或DLC。"
 
-#: port/frontend/shell/pages.cpp:1294
+#: port/frontend/shell/pages.cpp:1300
 msgid "Games here"
 msgstr "此处的游戏"
 
-#: port/frontend/shell/pages.cpp:1294
+#: port/frontend/shell/pages.cpp:1300
 msgid "Cannot be read"
 msgstr "无法读取"
 
 #. Settings > Game files' Keys and firmware row, its value when the firmware is missing and the keys are there
-#: port/frontend/shell/pages.cpp:1301 port/frontend/shell/pages.cpp:1308 port/frontend/shell/settings.cpp:1049
+#: port/frontend/shell/pages.cpp:1307 port/frontend/shell/pages.cpp:1314 port/frontend/shell/settings.cpp:1049
 msgid "Found"
 msgstr "已找到"
 
-#: port/frontend/shell/pages.cpp:1308
+#: port/frontend/shell/pages.cpp:1314
 msgid "Missing: Eden cannot read Switch games without it"
 msgstr "缺失：没有它，Eden无法读取Switch游戏"
 
-#: port/frontend/shell/pages.cpp:1314 port/frontend/shell/settings.cpp:1003
+#: port/frontend/shell/pages.cpp:1320 port/frontend/shell/settings.cpp:1003
 msgid "Your DS's BIOS"
 msgstr "DS的BIOS"
 
-#: port/frontend/shell/pages.cpp:1314
+#: port/frontend/shell/pages.cpp:1320
 msgid "Found in melonds/bios"
 msgstr "已在melonds/bios中找到"
 
-#: port/frontend/shell/pages.cpp:1314
+#: port/frontend/shell/pages.cpp:1320
 msgid "Not there (melonDS's built-in BIOS runs most games)"
 msgstr "不存在（melonDS内置的BIOS可运行大多数游戏）"
 
 #. {0} is the app's data folder: /data/ps5cemu, or the PS5CEMU-HAR-data folder on the drive the app is installed on
-#: port/frontend/shell/pages.cpp:1321
+#: port/frontend/shell/pages.cpp:1327
 msgid "Found in {0}"
 msgstr "已在{0}中找到"
 
 #. {0} is the app's data folder: /data/ps5cemu, or the PS5CEMU-HAR-data folder on the drive the app is installed on
-#: port/frontend/shell/pages.cpp:1321
+#: port/frontend/shell/pages.cpp:1327
 msgid "Missing (only .wud/.wux need it)"
 msgstr "缺失（仅.wud/.wux需要）"
 
-#: port/frontend/shell/pages.cpp:1324 port/frontend/shell/shell.cpp:2410 port/frontend/shell/shell.cpp:2437
+#: port/frontend/shell/pages.cpp:1330 port/frontend/shell/shell.cpp:2410 port/frontend/shell/shell.cpp:2437
 msgid "In use"
 msgstr "使用中"
 
-#: port/frontend/shell/pages.cpp:1328
+#: port/frontend/shell/pages.cpp:1334
 msgid "Games can be .3ds or .cci, .cxi or .3dsx, decrypted, alone or in .zip, .7z or .rar archives, and .cia files, here or in the folders in it. Triangle uses the folder shown."
 msgstr "游戏可以是已解密的.3ds、.cci、.cxi或.3dsx文件（单独存放或放在.zip、.7z、.rar压缩包中）以及.cia文件，位于此处或其中的文件夹。按三角键使用显示的文件夹。"
 
-#: port/frontend/shell/pages.cpp:1330
+#: port/frontend/shell/pages.cpp:1336
 msgid "Games are .nds files, alone or in .zip, .7z or .rar archives, here or in the folders in it. Triangle uses the folder shown."
 msgstr "游戏为.nds文件，单独存放或放在.zip、.7z、.rar压缩包中，位于此处或其中的文件夹。按三角键使用显示的文件夹。"
 
-#: port/frontend/shell/pages.cpp:1331
+#: port/frontend/shell/pages.cpp:1337
 msgid "Games are .nsp and .xci files, here or each in a folder of its own with its update and DLC. Network shares are out of Eden's reach. Triangle uses the folder shown."
 msgstr "游戏为.nsp和.xci文件，位于此处，或各自放在一个文件夹中，连同其更新和DLC。Eden无法访问网络共享。按三角键使用显示的文件夹。"
 
-#: port/frontend/shell/pages.cpp:1333
+#: port/frontend/shell/pages.cpp:1339
 msgid "Games can be .wua, .wud, .wux, or folders with code, content and meta, alone or in .zip, .7z or .rar archives. Triangle uses the folder shown."
 msgstr "游戏可以是.wua、.wud、.wux，或包含code、content和meta的文件夹，单独存放或放在.zip、.7z、.rar压缩包中。按三角键使用显示的文件夹。"
 
-#: port/frontend/shell/pages.cpp:1341
+#: port/frontend/shell/pages.cpp:1347
 msgid "Nothing to install"
 msgstr "没有可安装的内容"
 
-#: port/frontend/shell/pages.cpp:1349
+#: port/frontend/shell/pages.cpp:1355
 msgid "Triangle installs it into the Wii U's storage (mlc01). Updates and DLC in the game files folder work as they are, too."
 msgstr "按三角键将其安装到Wii U的存储空间（mlc01）。游戏所在文件夹中的更新和DLC也可直接使用。"
 
-#: port/frontend/shell/pages.cpp:1358
+#: port/frontend/shell/pages.cpp:1364
 msgid "This folder"
 msgstr "此文件夹"
 
 #. {0} is a 3DS's network address
-#: port/frontend/shell/pages.cpp:1414
+#: port/frontend/shell/pages.cpp:1420
 msgid "Connecting to {0}"
 msgstr "正在连接{0}"
 
-#: port/frontend/shell/pages.cpp:1427
+#: port/frontend/shell/pages.cpp:1433
 msgid "Artic Setup Tool"
 msgstr "Artic Setup Tool"
 
-#: port/frontend/shell/pages.cpp:1506 port/frontend/shell/pages.cpp:1517 port/frontend/shell/settings.cpp:1227 port/frontend/shell/setup.cpp:270
+#: port/frontend/shell/pages.cpp:1512 port/frontend/shell/pages.cpp:1523 port/frontend/shell/settings.cpp:1227 port/frontend/shell/setup.cpp:270
 msgid "Artic Base"
 msgstr "Artic Base"
 
-#: port/frontend/shell/pages.cpp:1517
+#: port/frontend/shell/pages.cpp:1523
 msgid "Play a game from your 3DS over your network, or set Azahar up from it"
 msgstr "通过网络从3DS游玩游戏，或从3DS导入数据到Azahar"
 
-#: port/frontend/shell/pages.cpp:1533
+#: port/frontend/shell/pages.cpp:1539
 msgid "3DS address"
 msgstr "3DS地址"
 
-#: port/frontend/shell/pages.cpp:1534
+#: port/frontend/shell/pages.cpp:1540
 msgid ""
 "The address Artic Base shows on the 3DS's screen when it is ready.\n"
 "Cross edits it: Left and Right choose a number, Up and Down change it by 1, L1 and R1 by 10, and Cross again keeps it.\n"
@@ -4439,11 +4445,11 @@ msgstr ""
 "按交叉键编辑：按左右方向键选择数位，按上下方向键以1为单位调整，L1和R1以10为单位调整，再按交叉键确定。\n"
 "3DS和PS5必须在同一网络中。"
 
-#: port/frontend/shell/pages.cpp:1536
+#: port/frontend/shell/pages.cpp:1542
 msgid "Connect and play"
 msgstr "连接并开始游戏"
 
-#: port/frontend/shell/pages.cpp:1537
+#: port/frontend/shell/pages.cpp:1543
 msgid ""
 "On the 3DS, start the Artic Base app (homebrew, from Azahar's team) and choose a game in it: the cartridge or an installed one. Then connect from here: the game plays on the PS5 from the 3DS, and its saves stay on the 3DS.\n"
 "It is only as smooth as the network: a strong Wi-Fi signal for the 3DS and a wired PS5 help."
@@ -4451,11 +4457,11 @@ msgstr ""
 "在3DS上启动Artic Base应用（Azahar团队制作的自制软件）并在其中选择游戏：卡带或已安装的游戏。然后从此处连接：游戏通过3DS在PS5上运行，存档保留在3DS上。\n"
 "流畅程度取决于网络：3DS的Wi-Fi信号强、PS5使用有线连接会更好。"
 
-#: port/frontend/shell/pages.cpp:1540
+#: port/frontend/shell/pages.cpp:1546
 msgid "Set up from an Old 3DS"
 msgstr "从旧款3DS导入"
 
-#: port/frontend/shell/pages.cpp:1541
+#: port/frontend/shell/pages.cpp:1547
 msgid ""
 "With the Artic Setup Tool app running on an Old 3DS or 2DS: copies its system files and its own data (system settings, friend code, Mii and eShop data) into Azahar, so games that need the 3DS's system applets or files start, and the Home Menu can (Settings > System).\n"
 "That data is your console's: do not share Azahar's folder afterwards."
@@ -4463,11 +4469,11 @@ msgstr ""
 "在旧款3DS或2DS上运行Artic Setup Tool应用：将其系统文件和自身数据（系统设置、好友代码、Mii和eShop数据）复制到Azahar，使需要3DS系统小程序或文件的游戏能够启动，HOME菜单也可以启动（设置 > 系统）。\n"
 "这些数据属于您自己的主机：之后不要分享Azahar的文件夹。"
 
-#: port/frontend/shell/pages.cpp:1544
+#: port/frontend/shell/pages.cpp:1550
 msgid "Set up from a New 3DS"
 msgstr "从New 3DS导入"
 
-#: port/frontend/shell/pages.cpp:1544
+#: port/frontend/shell/pages.cpp:1550
 msgid "As above, from a New 3DS or New 2DS running the Artic Setup Tool app."
 msgstr "同上，使用运行Artic Setup Tool应用的New 3DS或New 2DS。"
 
@@ -4598,7 +4604,7 @@ msgid "A light background with dark text."
 msgstr "浅色背景配深色文字。"
 
 #. Settings' page of BotW VR: BetterVR's options (camera, turning, menus, the Sense controllers)
-#: port/frontend/shell/settings.cpp:171 port/frontend/shell/vr_settings.cpp:374
+#: port/frontend/shell/settings.cpp:171 port/frontend/shell/vr_settings.cpp:342
 msgid "VR"
 msgstr "VR"
 
@@ -7920,168 +7926,168 @@ msgid "Player renamed"
 msgstr "已重命名玩家"
 
 #. Settings > VR: what the headset shows: Breath of the Wild in 3D through BetterVR, or the TV's picture on a screen
-#: port/frontend/shell/vr_settings.cpp:287
+#: port/frontend/shell/vr_settings.cpp:261
 msgid "In the headset"
 msgstr "在头显中"
 
 #. Settings > VR: what the headset shows: Breath of the Wild in 3D through BetterVR, or the TV's picture on a screen
-#: port/frontend/shell/vr_settings.cpp:287
+#: port/frontend/shell/vr_settings.cpp:261
 msgid "The game in 3D around you, or the TV's picture on a screen in front of you."
 msgstr "环绕你的 3D 游戏，或在你面前屏幕上的电视画面。"
 
-#: port/frontend/shell/vr_settings.cpp:288
+#: port/frontend/shell/vr_settings.cpp:262
 msgid "The game in 3D"
 msgstr "3D 游戏"
 
-#: port/frontend/shell/vr_settings.cpp:288
+#: port/frontend/shell/vr_settings.cpp:262
 msgid "A flat screen"
 msgstr "平面屏幕"
 
-#: port/frontend/shell/vr_settings.cpp:290
+#: port/frontend/shell/vr_settings.cpp:264
 msgid "Camera"
 msgstr "视角"
 
-#: port/frontend/shell/vr_settings.cpp:290
+#: port/frontend/shell/vr_settings.cpp:264
 msgid "First person is the one made for VR."
 msgstr "第一人称是为 VR 设计的。"
 
-#: port/frontend/shell/vr_settings.cpp:291 port/frontend/shell/vr_settings.cpp:293
+#: port/frontend/shell/vr_settings.cpp:265 port/frontend/shell/vr_settings.cpp:267
 msgid "First person"
 msgstr "第一人称"
 
-#: port/frontend/shell/vr_settings.cpp:291 port/frontend/shell/vr_settings.cpp:293
+#: port/frontend/shell/vr_settings.cpp:265 port/frontend/shell/vr_settings.cpp:267
 msgid "Third person"
 msgstr "第三人称"
 
-#: port/frontend/shell/vr_settings.cpp:292
+#: port/frontend/shell/vr_settings.cpp:266
 msgid "Cutscenes"
 msgstr "过场动画"
 
-#: port/frontend/shell/vr_settings.cpp:292
+#: port/frontend/shell/vr_settings.cpp:266
 msgid "Mixed shows each scene as it works best."
 msgstr "混合会以最合适的方式呈现每个场景。"
 
-#: port/frontend/shell/vr_settings.cpp:293
+#: port/frontend/shell/vr_settings.cpp:267
 msgid "Mixed"
 msgstr "混合"
 
-#: port/frontend/shell/vr_settings.cpp:294
+#: port/frontend/shell/vr_settings.cpp:268
 msgid "Play position"
 msgstr "游玩姿势"
 
-#: port/frontend/shell/vr_settings.cpp:295
+#: port/frontend/shell/vr_settings.cpp:269
 msgid "Standing"
 msgstr "站立"
 
-#: port/frontend/shell/vr_settings.cpp:295
+#: port/frontend/shell/vr_settings.cpp:269
 msgid "Seated"
 msgstr "坐着"
 
-#: port/frontend/shell/vr_settings.cpp:296
+#: port/frontend/shell/vr_settings.cpp:270
 msgid "Height"
 msgstr "高度"
 
-#: port/frontend/shell/vr_settings.cpp:296
+#: port/frontend/shell/vr_settings.cpp:270
 msgid "Raises or lowers your eyes in the game."
 msgstr "升高或降低你在游戏中的视线。"
 
-#: port/frontend/shell/vr_settings.cpp:299
+#: port/frontend/shell/vr_settings.cpp:273
 msgid "Turning"
 msgstr "转向"
 
-#: port/frontend/shell/vr_settings.cpp:299
+#: port/frontend/shell/vr_settings.cpp:273
 msgid "Snap turns in steps are easier on the stomach."
 msgstr "分段转向更不容易晕。"
 
-#: port/frontend/shell/vr_settings.cpp:300 port/frontend/shell/vr_settings.cpp:300 port/frontend/shell/vr_settings.cpp:300
+#: port/frontend/shell/vr_settings.cpp:274 port/frontend/shell/vr_settings.cpp:274 port/frontend/shell/vr_settings.cpp:274
 msgid "Snap {0}"
 msgstr "每次 {0}"
 
-#: port/frontend/shell/vr_settings.cpp:300
+#: port/frontend/shell/vr_settings.cpp:274
 msgid "Smooth, slow"
 msgstr "平滑，慢"
 
-#: port/frontend/shell/vr_settings.cpp:300
+#: port/frontend/shell/vr_settings.cpp:274
 msgid "Smooth, fast"
 msgstr "平滑，快"
 
-#: port/frontend/shell/vr_settings.cpp:301
+#: port/frontend/shell/vr_settings.cpp:275
 msgid "Walk towards"
 msgstr "行走方向"
 
-#: port/frontend/shell/vr_settings.cpp:302
+#: port/frontend/shell/vr_settings.cpp:276
 msgid "Where you look"
 msgstr "你看的方向"
 
-#: port/frontend/shell/vr_settings.cpp:302
+#: port/frontend/shell/vr_settings.cpp:276
 msgid "Where the controller points"
 msgstr "控制器指向的方向"
 
-#: port/frontend/shell/vr_settings.cpp:303
+#: port/frontend/shell/vr_settings.cpp:277
 msgid "Swings"
 msgstr "挥动"
 
-#: port/frontend/shell/vr_settings.cpp:303
+#: port/frontend/shell/vr_settings.cpp:277
 msgid "Relaxed counts smaller swings as hits."
 msgstr "宽松会把较小的挥动也算作命中。"
 
-#: port/frontend/shell/vr_settings.cpp:304
+#: port/frontend/shell/vr_settings.cpp:278
 msgid "Normal"
 msgstr "普通"
 
-#: port/frontend/shell/vr_settings.cpp:304
+#: port/frontend/shell/vr_settings.cpp:278
 msgid "Relaxed"
 msgstr "宽松"
 
-#: port/frontend/shell/vr_settings.cpp:305
+#: port/frontend/shell/vr_settings.cpp:279
 msgid "One hit per swing"
 msgstr "每次挥动一次命中"
 
-#: port/frontend/shell/vr_settings.cpp:306
+#: port/frontend/shell/vr_settings.cpp:280
 msgid "Left-handed"
 msgstr "左手"
 
-#: port/frontend/shell/vr_settings.cpp:308
+#: port/frontend/shell/vr_settings.cpp:282
 msgid "Menus follow your view"
 msgstr "菜单跟随视线"
 
-#: port/frontend/shell/vr_settings.cpp:309
+#: port/frontend/shell/vr_settings.cpp:283
 msgid "Menu distance"
 msgstr "菜单距离"
 
-#: port/frontend/shell/vr_settings.cpp:314
+#: port/frontend/shell/vr_settings.cpp:285
 msgid "Menu size"
 msgstr "菜单大小"
 
-#: port/frontend/shell/vr_settings.cpp:319
+#: port/frontend/shell/vr_settings.cpp:287
 msgid "Black bars in cutscenes"
 msgstr "过场动画黑边"
 
-#: port/frontend/shell/vr_settings.cpp:321
+#: port/frontend/shell/vr_settings.cpp:289
 msgid "Hand angle"
 msgstr "手部角度"
 
-#: port/frontend/shell/vr_settings.cpp:321
+#: port/frontend/shell/vr_settings.cpp:289
 msgid "Tilts Link's hands against the Sense controllers, if they point wrong."
 msgstr "如果林克的手指向不对，相对 Sense 控制器倾斜手部。"
 
-#: port/frontend/shell/vr_settings.cpp:323
+#: port/frontend/shell/vr_settings.cpp:291
 msgid "Aim angle"
 msgstr "瞄准角度"
 
-#: port/frontend/shell/vr_settings.cpp:323
+#: port/frontend/shell/vr_settings.cpp:291
 msgid "Tilts where the bow and the hands aim."
 msgstr "倾斜弓和手的瞄准方向。"
 
-#: port/frontend/shell/vr_settings.cpp:326
+#: port/frontend/shell/vr_settings.cpp:294
 msgid "Back to BetterVR's defaults"
 msgstr "恢复 BetterVR 默认值"
 
-#: port/frontend/shell/vr_settings.cpp:326
+#: port/frontend/shell/vr_settings.cpp:294
 msgid "Every setting on this page as BetterVR comes."
 msgstr "本页所有设置恢复为 BetterVR 默认值。"
 
-#: port/frontend/shell/vr_settings.cpp:367
+#: port/frontend/shell/vr_settings.cpp:335
 msgid "VR settings as BetterVR comes"
 msgstr "VR 设置已恢复为 BetterVR 默认值"
 

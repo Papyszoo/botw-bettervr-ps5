@@ -8,12 +8,15 @@
 // OnActivePresetChanged apply them.
 
 #include "emulator.h"
+#include "pack_keys.h"
 #include "../ps5/log.h"
 
 #include "Cafe/CafeSystem.h"
 #include "Cafe/GraphicPack/GraphicPack2.h"
 #include "Cafe/HW/Latte/Core/LatteAsyncCommands.h"
+#include "Common/FileStream.h"
 #include "config/CemuConfig.h"
+#include "util/IniParser/IniParser.h"
 
 #include <mutex>
 
@@ -23,12 +26,35 @@ namespace ps5emu
 	{
 		using PackPtr = std::shared_ptr<GraphicPack2>;
 
-		// A game's packs in the order the launcher lists them: by their path in the pack tree.
+		// Whether Cemu would activate the pack on this console: the renderer is Vulkan
+		// (emulator.cpp InitializeGlobalVulkan) and the vendor Mesa (RADV), and Activate() refuses a
+		// pack that asks for another one (GraphicPack2.cpp:1042-1057), which its log never shows
+		// (:246-270: only successful activations are logged).
+		bool RunsHere(const PackPtr& pack)
+		{
+			const auto data = FileStream::LoadIntoMemory(pack->GetRulesPath());
+			if (!data)
+				return true;
+			IniParser rules(*data);
+			while (rules.NextSection())
+			{
+				if (rules.GetCurrentSectionName() != "Definition")
+					continue;
+				const auto renderer = rules.FindOption("rendererFilter");
+				const auto vendor = rules.FindOption("vendorFilter");
+				return !DeadOnThisConsole(renderer ? std::string(*renderer) : std::string(),
+					vendor ? std::string(*vendor) : std::string());
+			}
+			return true;
+		}
+
+		// A game's packs in the order the launcher lists them: by their path in the pack tree, and
+		// only the ones this console can run (RunsHere).
 		std::vector<PackPtr> PacksOf(uint64_t titleId)
 		{
 			std::vector<PackPtr> packs;
 			for (const auto& pack : GraphicPack2::GetGraphicPacks())
-				if (pack->ContainsTitleId(titleId))
+				if (pack->ContainsTitleId(titleId) && RunsHere(pack))
 					packs.push_back(pack);
 			std::sort(packs.begin(), packs.end(), [](const PackPtr& a, const PackPtr& b) {
 				return boost::ilexicographical_compare(a->GetVirtualPath(), b->GetVirtualPath());
@@ -65,8 +91,11 @@ namespace ps5emu
 			std::vector<GraphicPackChoice> choices;
 			for (const auto& category : order)
 			{
+				// a category whose name says it does nothing: its rows would only be dead weight
+				if (DeadPresetCategory(Unquote(category)))
+					continue;
 				GraphicPackChoice choice;
-				choice.category = category;
+				choice.category = Unquote(category);
 				for (const auto& preset : categorized[category])
 				{
 					if (!preset->visible)
@@ -91,11 +120,19 @@ namespace ps5emu
 			// "Game name/Mods/FPS++": the last part names the pack, the middle its folder
 			std::vector<std::string> parts;
 			boost::split(parts, pack->GetVirtualPath(), boost::is_any_of("/"));
-			info.name = pack->HasName() ? pack->GetName() : parts.back();
-			if (parts.size() > 2)
-				info.folder = boost::join(std::vector<std::string>(parts.begin() + 1, parts.end() - 1), " / ");
+			info.name = Unquote(pack->HasName() ? pack->GetName() : parts.back());
+			std::vector<std::string> folder;
+			std::string rel;
+			for (size_t i = 1; i < parts.size(); i++)
+			{
+				rel += (rel.empty() ? "" : "/") + Unquote(parts[i]);
+				if (i + 1 < parts.size())
+					folder.push_back(Unquote(parts[i]));
+			}
+			info.folder = boost::join(folder, " / ");
 			info.description = pack->GetDescription();
 			info.enabled = pack->IsEnabled();
+			info.tvOnly = ForcedInVr(rel);
 			info.choices = Choices(*pack);
 			result.push_back(std::move(info));
 		}

@@ -256,8 +256,12 @@ namespace
 			{
 				const auto& pack = running.packs[i];
 				const bool nextStart = i < running.nextStart.size() && running.nextStart[i];
-				// tr: a setting that the game takes only when it starts again: "On (next start)"
-				packs.push_back({fmt::format("pack:{}", i), pack.folder.empty() ? pack.name : pack.folder + " / " + pack.name,
+				// a forced pack's name says the choice is the TV's, as the title page does
+				std::string name = pack.folder.empty() ? pack.name : pack.folder + " / " + pack.name;
+				if (pack.tvOnly)
+					name += std::string(" · ") + Tr("TV only");
+				packs.push_back({fmt::format("pack:{}", i), name,
+					// tr: a setting that the game takes only when it starts again: "On (next start)"
 					nextStart ? TrF("{0} (next start)", pack.enabled ? on : off) : (pack.enabled ? on : off), true,
 					nextStart ? Tr("This pack replaces textures: the game shows the change when it starts again.") :
 								Tr("Cross turns it on or off; the game shows it at once.")});

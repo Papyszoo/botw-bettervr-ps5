@@ -74,23 +74,23 @@ msgstr "Favorites"
 msgid "Options on a game, then Favourite, puts it here."
 msgstr "Options on a game, then Favorite, puts it here."
 
-#: port/frontend/shell/pages.cpp:794 port/frontend/shell/pages.cpp:801
+#: port/frontend/shell/pages.cpp:800 port/frontend/shell/pages.cpp:807
 msgid "Cancelled: it stays as it was."
 msgstr "Canceled: it stays as it was."
 
-#: port/frontend/shell/pages.cpp:991
+#: port/frontend/shell/pages.cpp:997
 msgid "Cancelling: what it copied is removed…"
 msgstr "Canceling: what it copied is removed…"
 
-#: port/frontend/shell/pages.cpp:996
+#: port/frontend/shell/pages.cpp:1002
 msgid "Cancelling: what was installed before is put back…"
 msgstr "Canceling: what was installed before is put back…"
 
-#: port/frontend/shell/pages.cpp:1178
+#: port/frontend/shell/pages.cpp:1184
 msgid "Cancelled. What it copied was removed, with any earlier copy of the same title: install it again to play it. Its saves are kept."
 msgstr "Canceled. What it copied was removed, with any earlier copy of the same title: install it again to play it. Its saves are kept."
 
-#: port/frontend/shell/pages.cpp:1181
+#: port/frontend/shell/pages.cpp:1187
 msgid "Cancelled. What was installed before is as it was."
 msgstr "Canceled. What was installed before is as it was."
 

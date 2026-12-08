@@ -731,7 +731,7 @@ msgstr "AMD FSR 1"
 
 #. the quick action that puts a gap between the two screens, and its state
 #. a row that opens the remote touch screen's page: the game's second screen in a phone's browser, and its code to scan
-#: port/app/ingame.cpp:219 port/app/ingame.cpp:291 port/app/ingame.cpp:291 port/app/ingame3ds.cpp:476 port/app/ingame3ds.cpp:690 port/app/remote_menu.h:29 port/eden/ingame.cpp:562 port/frontend/shell/pages.cpp:597 port/frontend/shell/settings.cpp:451 port/frontend/shell/settings.cpp:1469 port/frontend/shell/switch_extras.cpp:54 port/frontend/shell/vr_settings.cpp:283
+#: port/app/ingame.cpp:219 port/app/ingame.cpp:295 port/app/ingame.cpp:295 port/app/ingame3ds.cpp:476 port/app/ingame3ds.cpp:690 port/app/remote_menu.h:29 port/eden/ingame.cpp:562 port/frontend/shell/pages.cpp:603 port/frontend/shell/settings.cpp:451 port/frontend/shell/settings.cpp:1469 port/frontend/shell/switch_extras.cpp:54 port/frontend/shell/vr_settings.cpp:257
 #, menu
 msgid "On"
 msgstr "Увімк."
@@ -739,7 +739,7 @@ msgstr "Увімк."
 #. the quick action that puts a gap between the two screens, and its state
 #. anti-aliasing in the Switch's in-game menu: none, or Eden's two methods (FXAA and SMAA, their own names)
 #. a row that opens the remote touch screen's page: the game's second screen in a phone's browser, and its code to scan
-#: port/app/ingame.cpp:219 port/app/ingame.cpp:291 port/app/ingame.cpp:291 port/app/ingame.cpp:317 port/app/ingame3ds.cpp:476 port/app/ingame3ds.cpp:690 port/app/remote_menu.h:29 port/eden/ingame.cpp:81 port/eden/ingame.cpp:562 port/frontend/shell/pages.cpp:597 port/frontend/shell/pages.cpp:605 port/frontend/shell/settings.cpp:451 port/frontend/shell/settings.cpp:660 port/frontend/shell/settings.cpp:1469 port/frontend/shell/settings.cpp:1499 port/frontend/shell/settings.cpp:1507 port/frontend/shell/switch_extras.cpp:54 port/frontend/shell/switch_extras.cpp:74 port/frontend/shell/vr_settings.cpp:283 port/ps5/display.h:47
+#: port/app/ingame.cpp:219 port/app/ingame.cpp:295 port/app/ingame.cpp:295 port/app/ingame.cpp:321 port/app/ingame3ds.cpp:476 port/app/ingame3ds.cpp:690 port/app/remote_menu.h:29 port/eden/ingame.cpp:81 port/eden/ingame.cpp:562 port/frontend/shell/pages.cpp:603 port/frontend/shell/pages.cpp:611 port/frontend/shell/settings.cpp:451 port/frontend/shell/settings.cpp:660 port/frontend/shell/settings.cpp:1469 port/frontend/shell/settings.cpp:1499 port/frontend/shell/settings.cpp:1507 port/frontend/shell/switch_extras.cpp:54 port/frontend/shell/switch_extras.cpp:74 port/frontend/shell/vr_settings.cpp:257 port/ps5/display.h:47
 #, menu
 msgid "Off"
 msgstr "Вимк."
@@ -757,7 +757,7 @@ msgid "GamePad"
 msgstr "GamePad"
 
 #. the quick actions: big tiles at the top of the in-game menu, a word each
-#: port/app/ingame.cpp:222 port/app/ingame.cpp:385 port/app/ingame3ds.cpp:688 port/frontend/shell/settings.cpp:192
+#: port/app/ingame.cpp:222 port/app/ingame.cpp:389 port/app/ingame3ds.cpp:688 port/frontend/shell/settings.cpp:192
 #, menu
 msgid "Screens"
 msgstr "Екрани"
@@ -909,57 +909,63 @@ msgstr "Сповіщення про шейдери"
 msgid "Cemu's notes in a corner while the game builds shaders. Off hides them; they are built either way."
 msgstr "Повідомлення Cemu в куті, поки гра збирає шейдери. «Вимк.» ховає їх; шейдери збираються в будь-якому разі."
 
-#: port/app/ingame.cpp:261 port/app/ingame.cpp:291
+#: port/app/ingame.cpp:262 port/frontend/shell/pages.cpp:304
+#, menu
+msgid "TV only"
+msgstr "лише ТБ"
+
+#. a setting that the game takes only when it starts again: "On (next start)"
+#: port/app/ingame.cpp:265 port/app/ingame.cpp:295
 #, menu
 msgid "{0} (next start)"
 msgstr "{0} (під час наступного запуску)"
 
-#: port/app/ingame.cpp:262
+#: port/app/ingame.cpp:266
 #, menu
 msgid "This pack replaces textures: the game shows the change when it starts again."
 msgstr "Цей пакет замінює текстури: гра покаже зміну під час наступного запуску."
 
-#: port/app/ingame.cpp:263
+#: port/app/ingame.cpp:267
 #, menu
 msgid "Cross turns it on or off; the game shows it at once."
 msgstr "Хрестик вмикає або вимикає його; гра показує це одразу."
 
-#: port/app/ingame.cpp:271 port/frontend/shell/pages.cpp:281 port/frontend/shell/pages.cpp:370
+#: port/app/ingame.cpp:275 port/frontend/shell/pages.cpp:281 port/frontend/shell/pages.cpp:376
 #, menu
 msgid "Preset"
 msgstr "Пресет"
 
-#: port/app/ingame.cpp:273
+#: port/app/ingame.cpp:277
 #, menu
 msgid "Left and Right choose another; the game shows it at once."
 msgstr "Ліворуч і праворуч вибирають інший; гра показує його одразу."
 
-#: port/app/ingame.cpp:277
+#: port/app/ingame.cpp:281
 #, menu
 msgid "None for this game"
 msgstr "Для цієї гри немає"
 
-#: port/app/ingame.cpp:277
+#: port/app/ingame.cpp:281
 #, menu
 msgid "Reading the packs…"
 msgstr "Читання пакетів…"
 
-#: port/app/ingame.cpp:278
+#: port/app/ingame.cpp:282
 #, menu
 msgid "The community graphic packs have none for this game."
 msgstr "У графічних пакетах спільноти немає жодного для цієї гри."
 
-#: port/app/ingame.cpp:280 port/app/ingame.cpp:386 port/frontend/shell/home.cpp:206 port/frontend/shell/hub.cpp:269 port/frontend/shell/pages.cpp:305 port/frontend/shell/shell.cpp:1910
+#: port/app/ingame.cpp:284 port/app/ingame.cpp:390 port/frontend/shell/home.cpp:206 port/frontend/shell/hub.cpp:269 port/frontend/shell/pages.cpp:311 port/frontend/shell/shell.cpp:1910
 #, menu
 msgid "Graphic packs"
 msgstr "Графічні пакети"
 
-#: port/app/ingame.cpp:280 port/app/ingame.cpp:324 port/app/ingame.cpp:386 port/app/ingame3ds.cpp:467 port/eden/ingame.cpp:535 port/eden/ingame.cpp:657
+#: port/app/ingame.cpp:284 port/app/ingame.cpp:328 port/app/ingame.cpp:390 port/app/ingame3ds.cpp:467 port/eden/ingame.cpp:535 port/eden/ingame.cpp:657
 #, menu
 msgid "None"
 msgstr "Немає"
 
-#: port/app/ingame.cpp:280 port/app/ingame.cpp:317
+#: port/app/ingame.cpp:284 port/app/ingame.cpp:321
 #, menu
 msgid "{0} on"
 msgid_plural "{0} on"
@@ -967,214 +973,214 @@ msgstr[0] "{0} увімкнено"
 msgstr[1] "{0} увімкнено"
 msgstr[2] "{0} увімкнено"
 
-#: port/app/ingame.cpp:281
+#: port/app/ingame.cpp:285
 #, menu
 msgid "The game's community graphic packs: resolution, frame rate and mods, as Cemu's Graphic Packs window has them."
 msgstr "Графічні пакети спільноти для гри: роздільність, частота кадрів і моди, як у вікні Graphic Packs у Cemu."
 
-#: port/app/ingame.cpp:292
+#: port/app/ingame.cpp:296
 #, menu
 msgid "The game sees the change when it starts again: the portal is plugged in as a game starts."
 msgstr "Гра побачить зміну під час наступного запуску: портал під’єднується під час запуску гри."
 
-#: port/app/ingame.cpp:293
+#: port/app/ingame.cpp:297
 #, menu
 msgid "Plugged in as a game starts, as in Cemu. Its figures are below while it is on."
 msgstr "Під’єднується під час запуску гри, як у Cemu. Поки він увімкнений, його фігурки нижче."
 
-#: port/app/ingame.cpp:298 port/app/ingame3ds.cpp:652
+#: port/app/ingame.cpp:302 port/app/ingame3ds.cpp:652
 #, menu
 msgid "Empty"
 msgstr "Порожньо"
 
-#: port/app/ingame.cpp:307
+#: port/app/ingame.cpp:311
 #, menu
 msgid "{0} (Cross to put on)"
 msgstr "{0} (Хрестик — поставити)"
 
 #. {0} is a folder of figure dumps
-#: port/app/ingame.cpp:309
+#: port/app/ingame.cpp:313
 #, menu
 msgid "Put figure dumps in {0} to put them on here."
 msgstr "Покладіть дампи фігурок у {0}, щоб ставити їх сюди."
 
-#: port/app/ingame.cpp:310
+#: port/app/ingame.cpp:314
 #, menu
 msgid "Left and Right choose a figure, Cross puts it on; Empty takes the one there off."
 msgstr "Ліворуч і Праворуч вибирають фігурку, Хрестик ставить її; «Порожньо» прибирає ту, що стоїть."
 
-#: port/app/ingame.cpp:315
+#: port/app/ingame.cpp:319
 #, menu
 msgid "The last figure could not be put on."
 msgstr "Не вдалося поставити останню фігурку."
 
-#: port/app/ingame.cpp:317
+#: port/app/ingame.cpp:321
 #, menu
 msgid "USB devices"
 msgstr "USB-пристрої"
 
-#: port/app/ingame.cpp:318
+#: port/app/ingame.cpp:322
 #, menu
 msgid "Skylanders, Disney Infinity and LEGO Dimensions figures on Cemu's emulated portals, as amiibo are scanned."
 msgstr "Фігурки Skylanders, Disney Infinity і LEGO Dimensions на емульованих порталах Cemu — так само, як скануються amiibo."
 
-#: port/app/ingame.cpp:320 port/app/ingame3ds.cpp:554 port/eden/ingame.cpp:585
+#: port/app/ingame.cpp:324 port/app/ingame3ds.cpp:554 port/eden/ingame.cpp:585
 #, menu
 msgid "Volume"
 msgstr "Гучність"
 
-#: port/app/ingame.cpp:320 port/app/ingame3ds.cpp:554 port/eden/ingame.cpp:585
+#: port/app/ingame.cpp:324 port/app/ingame3ds.cpp:554 port/eden/ingame.cpp:585
 #, menu
 msgid "The game's sound. Left and Right change it by 10%."
 msgstr "Звук гри. Ліворуч і праворуч змінюють його на 10 %."
 
 #. amiibo is Nintendo's name for its figures, as it writes it in the language
-#: port/app/ingame.cpp:326 port/app/ingame.cpp:332 port/app/ingame.cpp:386 port/app/ingame3ds.cpp:604 port/app/ingame3ds.cpp:605 port/eden/ingame.cpp:604 port/eden/ingame.cpp:611 port/eden/ingame.cpp:657
+#: port/app/ingame.cpp:330 port/app/ingame.cpp:336 port/app/ingame.cpp:390 port/app/ingame3ds.cpp:604 port/app/ingame3ds.cpp:605 port/eden/ingame.cpp:604 port/eden/ingame.cpp:611 port/eden/ingame.cpp:657
 #, menu
 msgid "Amiibo"
 msgstr "amiibo"
 
 #. {0} is the app's data folder: /data/ps5cemu, or the PS5CEMU-HAR-data folder on the drive the app is installed on
-#: port/app/ingame.cpp:328 port/app/ingame3ds.cpp:607 port/eden/ingame.cpp:606
+#: port/app/ingame.cpp:332 port/app/ingame3ds.cpp:607 port/eden/ingame.cpp:606
 #, menu
 msgid "Put amiibo dumps (.bin) in {0}/amiibo to scan them here."
 msgstr "Покладіть дампи amiibo (.bin) у {0}/amiibo, щоб сканувати їх тут."
 
-#: port/app/ingame.cpp:329
+#: port/app/ingame.cpp:333
 #, menu
 msgid "Left and Right choose an amiibo dump; Cross touches it to the GamePad when the game asks for one."
 msgstr "Ліворуч і праворуч вибирають дамп amiibo; Хрестик прикладає його до GamePad, коли гра просить."
 
 #. a folder of amiibo dumps, as they are shared: Kirby, Metroid...
-#: port/app/ingame.cpp:334 port/eden/ingame.cpp:613
+#: port/app/ingame.cpp:338 port/eden/ingame.cpp:613
 #, menu
 msgid "Amiibo series"
 msgstr "Серія amiibo"
 
-#: port/app/ingame.cpp:335 port/eden/ingame.cpp:614
+#: port/app/ingame.cpp:339 port/eden/ingame.cpp:614
 #, menu
 msgid "Left and Right choose a series: a folder of dumps in {0}/amiibo."
 msgstr "Ліворуч і Праворуч обирають серію: теку з дампами в {0}/amiibo."
 
 #. the DS's lid, closed or open
-#: port/app/ingame.cpp:340 port/app/ingame3ds.cpp:615 port/app/ingame3ds.cpp:623 port/app/ingame3ds.cpp:634 port/eden/ingame.cpp:590 port/frontend/shell/pages.cpp:830 port/frontend/shell/settings.cpp:173 port/frontend/shell/settings.cpp:195
+#: port/app/ingame.cpp:344 port/app/ingame3ds.cpp:615 port/app/ingame3ds.cpp:623 port/app/ingame3ds.cpp:634 port/eden/ingame.cpp:590 port/frontend/shell/pages.cpp:836 port/frontend/shell/settings.cpp:173 port/frontend/shell/settings.cpp:195
 #, menu
 msgid "Controls"
 msgstr "Керування"
 
-#: port/app/ingame.cpp:341
+#: port/app/ingame.cpp:345
 #, menu
 msgid "Each player's controller, motion, vibration, deadzones and A and B."
 msgstr "Контролер кожного гравця, рух, вібрація, мертві зони, A і B."
 
-#: port/app/ingame.cpp:342 port/frontend/shell/switch_extras.cpp:87
+#: port/app/ingame.cpp:346 port/frontend/shell/switch_extras.cpp:87
 #, menu
 msgid "Player"
 msgstr "Гравець"
 
-#: port/app/ingame.cpp:342
+#: port/app/ingame.cpp:346
 #, menu
 msgid "{0} (no DualSense)"
 msgstr "{0} (немає DualSense)"
 
-#: port/app/ingame.cpp:343
+#: port/app/ingame.cpp:347
 #, menu
 msgid "Whose controller the settings below are: Left and Right choose the player."
 msgstr "Чийому контролеру належать налаштування нижче: ліворуч і праворуч вибирають гравця."
 
-#: port/app/ingame.cpp:344 port/frontend/shell/pages.cpp:451 port/frontend/shell/pages.cpp:489 port/frontend/shell/pages.cpp:596
+#: port/app/ingame.cpp:348 port/frontend/shell/pages.cpp:457 port/frontend/shell/pages.cpp:495 port/frontend/shell/pages.cpp:602
 #, menu
 msgid "Emulated controller"
 msgstr "Емульований контролер"
 
-#: port/app/ingame.cpp:345
+#: port/app/ingame.cpp:349
 #, menu
 msgid "What the game sees in this player's hands. Most games want the GamePad for player 1."
 msgstr "Що гра бачить у руках цього гравця. Більшості ігор потрібен GamePad для гравця 1."
 
-#: port/app/ingame.cpp:346 port/app/ingame3ds.cpp:635 port/frontend/shell/pages.cpp:451 port/frontend/shell/pages.cpp:597 port/frontend/shell/settings.cpp:853
+#: port/app/ingame.cpp:350 port/app/ingame3ds.cpp:635 port/frontend/shell/pages.cpp:457 port/frontend/shell/pages.cpp:603 port/frontend/shell/settings.cpp:853
 #, menu
 msgid "Motion controls"
 msgstr "Керування рухом"
 
-#: port/app/ingame.cpp:346 port/frontend/shell/pages.cpp:597
+#: port/app/ingame.cpp:350 port/frontend/shell/pages.cpp:603
 #, menu
 msgid "None on this one"
 msgstr "У цього немає"
 
-#: port/app/ingame.cpp:347
+#: port/app/ingame.cpp:351
 #, menu
 msgid "The DualSense's gyroscope and accelerometer, for the games that aim or steer by tilting."
 msgstr "Гіроскоп і акселерометр DualSense — для ігор, де цілятися або кермувати можна нахилом."
 
-#: port/app/ingame.cpp:348 port/eden/ingame.cpp:598 port/frontend/shell/pages.cpp:451 port/frontend/shell/pages.cpp:605 port/frontend/shell/settings.cpp:800
+#: port/app/ingame.cpp:352 port/eden/ingame.cpp:598 port/frontend/shell/pages.cpp:457 port/frontend/shell/pages.cpp:611 port/frontend/shell/settings.cpp:800
 #, menu
 msgid "Vibration"
 msgstr "Вібрація"
 
-#: port/app/ingame.cpp:349
+#: port/app/ingame.cpp:353
 #, menu
 msgid "How strongly the DualSense rumbles. Left and Right change it by 10%."
 msgstr "Наскільки сильно вібрує DualSense. Ліворуч і праворуч змінюють її на 10 %."
 
-#: port/app/ingame.cpp:350 port/frontend/shell/pages.cpp:452 port/frontend/shell/pages.cpp:608
+#: port/app/ingame.cpp:354 port/frontend/shell/pages.cpp:458 port/frontend/shell/pages.cpp:614
 #, menu
 msgid "Left stick deadzone"
 msgstr "Мертва зона лівого стіка"
 
-#: port/app/ingame.cpp:351
+#: port/app/ingame.cpp:355
 #, menu
 msgid "How far the left stick moves before the game sees it. Raise it if a character drifts."
 msgstr "Наскільки зміщується лівий стік, перш ніж гра це помітить. Збільште, якщо персонаж іде сам."
 
-#: port/app/ingame.cpp:352 port/frontend/shell/pages.cpp:452 port/frontend/shell/pages.cpp:611
+#: port/app/ingame.cpp:356 port/frontend/shell/pages.cpp:458 port/frontend/shell/pages.cpp:617
 #, menu
 msgid "Right stick deadzone"
 msgstr "Мертва зона правого стіка"
 
-#: port/app/ingame.cpp:353
+#: port/app/ingame.cpp:357
 #, menu
 msgid "How far the right stick moves before the game sees it. Raise it if the camera drifts."
 msgstr "Наскільки зміщується правий стік, перш ніж гра це помітить. Збільште, якщо камера пливе сама."
 
-#: port/app/ingame.cpp:354 port/app/ingame3ds.cpp:618 port/app/ingame3ds.cpp:629 port/app/ingame3ds.cpp:639 port/frontend/shell/pages.cpp:452 port/frontend/shell/pages.cpp:617 port/frontend/shell/settings.cpp:847 port/frontend/shell/welcome.cpp:58
+#: port/app/ingame.cpp:358 port/app/ingame3ds.cpp:618 port/app/ingame3ds.cpp:629 port/app/ingame3ds.cpp:639 port/frontend/shell/pages.cpp:458 port/frontend/shell/pages.cpp:623 port/frontend/shell/settings.cpp:847 port/frontend/shell/welcome.cpp:58
 #, menu
 msgid "A and B"
 msgstr "A і B"
 
-#: port/app/ingame.cpp:354 port/app/ingame3ds.cpp:613 port/frontend/shell/pages.cpp:619 port/frontend/shell/settings.cpp:847 port/frontend/shell/welcome.cpp:59
+#: port/app/ingame.cpp:358 port/app/ingame3ds.cpp:613 port/frontend/shell/pages.cpp:625 port/frontend/shell/settings.cpp:847 port/frontend/shell/welcome.cpp:59
 #, menu
 msgid "A on Circle"
 msgstr "A на Колі"
 
-#: port/app/ingame.cpp:354 port/app/ingame3ds.cpp:613 port/frontend/shell/pages.cpp:619 port/frontend/shell/settings.cpp:847 port/frontend/shell/welcome.cpp:59
+#: port/app/ingame.cpp:358 port/app/ingame3ds.cpp:613 port/frontend/shell/pages.cpp:625 port/frontend/shell/settings.cpp:847 port/frontend/shell/welcome.cpp:59
 #, menu
 msgid "A on Cross"
 msgstr "A на Хрестику"
 
-#: port/app/ingame.cpp:355
+#: port/app/ingame.cpp:359
 #, menu
 msgid "A on Circle as on the Wii U, or on Cross, with X and Y swapped to match. Every other button: Settings > Controls in the launcher."
 msgstr "A на Колі, як на Wii U, або на Хрестику, а X і Y міняються місцями відповідно. Решта кнопок: Налаштування > Керування в лаунчері."
 
-#: port/app/ingame.cpp:356 port/frontend/shell/pages.cpp:452 port/frontend/shell/pages.cpp:627 port/frontend/shell/welcome.cpp:87
+#: port/app/ingame.cpp:360 port/frontend/shell/pages.cpp:458 port/frontend/shell/pages.cpp:633 port/frontend/shell/welcome.cpp:87
 #, menu
 msgid "Touchpad click"
 msgstr "Натискання сенсорної панелі"
 
 #. what a Wii U player's touchpad click does (as Settings > Controls > Player names them)
-#: port/app/ingame.cpp:357 port/frontend/shell/pages.cpp:54 port/frontend/shell/welcome.cpp:26
+#: port/app/ingame.cpp:361 port/frontend/shell/pages.cpp:54 port/frontend/shell/welcome.cpp:26
 #, menu
 msgid "Touches the screen"
 msgstr "Торкається екрана"
 
 #. what a Wii U player's touchpad click does (as Settings > Controls > Player names them)
-#: port/app/ingame.cpp:358 port/frontend/shell/pages.cpp:54 port/frontend/shell/welcome.cpp:26
+#: port/app/ingame.cpp:362 port/frontend/shell/pages.cpp:54 port/frontend/shell/welcome.cpp:26
 #, menu
 msgid "Presses a button"
 msgstr "Натискає кнопку"
 
-#: port/app/ingame.cpp:358 port/frontend/shell/pages.cpp:628
+#: port/app/ingame.cpp:362 port/frontend/shell/pages.cpp:634
 #, menu
 msgid "{0}: {1}"
 msgstr "{0}: {1}"
@@ -1183,126 +1189,126 @@ msgstr "{0}: {1}"
 #. the languages the emulated 3DS can be set to
 #. the Switch's controller types, as a game sees the DualSense (Automatic: what the game takes)
 #. what a Wii U player's touchpad click does (as Settings > Controls > Player names them)
-#: port/app/ingame.cpp:358 port/eden/ingame.cpp:87 port/frontend/shell/pages.cpp:54 port/frontend/shell/settings.cpp:50 port/frontend/shell/settings.cpp:53 port/frontend/shell/settings.cpp:90 port/frontend/shell/settings.cpp:936 port/frontend/shell/welcome.cpp:26
+#: port/app/ingame.cpp:362 port/eden/ingame.cpp:87 port/frontend/shell/pages.cpp:54 port/frontend/shell/settings.cpp:50 port/frontend/shell/settings.cpp:53 port/frontend/shell/settings.cpp:90 port/frontend/shell/settings.cpp:936 port/frontend/shell/welcome.cpp:26
 #, menu
 msgid "Automatic"
 msgstr "Автоматично"
 
-#: port/app/ingame.cpp:358 port/frontend/shell/pages.cpp:628
+#: port/app/ingame.cpp:362 port/frontend/shell/pages.cpp:634
 #, menu
 msgid "a button"
 msgstr "кнопка"
 
-#: port/app/ingame.cpp:358 port/frontend/shell/pages.cpp:628
+#: port/app/ingame.cpp:362 port/frontend/shell/pages.cpp:634
 #, menu
 msgid "a touch"
 msgstr "дотик"
 
-#: port/app/ingame.cpp:360
+#: port/app/ingame.cpp:364
 #, menu
 msgid "Touches the GamePad's screen, or presses the button set to Touchpad click (- if none is set). The shortcuts still work."
 msgstr "Торкається екрана GamePad або натискає кнопку, призначену на «Натискання сенсорної панелі» (- якщо такої немає). Комбінації клавіш і далі працюють."
 
 #. the remote touch screen's row: which screen a phone or a tablet shows
-#: port/app/ingame.cpp:363
+#: port/app/ingame.cpp:367
 #, menu
 msgid "The GamePad's screen"
 msgstr "Екран GamePad"
 
-#: port/app/ingame.cpp:366
+#: port/app/ingame.cpp:370
 #, menu
 msgid "Mark prompt visible"
 msgstr "Позначити видиму підказку"
 
-#: port/app/ingame.cpp:367
+#: port/app/ingame.cpp:371
 #, menu
 msgid "Cemu's log lists the textures drawn since the last mark. Set promptDiag to 1 in bettervr.json and restart the game to record them."
 msgstr "Журнал Cemu перелічує текстури, намальовані з останньої позначки. Установіть promptDiag у 1 у bettervr.json і перезапустіть гру, щоб записати їх."
 
-#: port/app/ingame.cpp:370 port/app/ingame3ds.cpp:645 port/eden/ingame.cpp:640
+#: port/app/ingame.cpp:374 port/app/ingame3ds.cpp:645 port/eden/ingame.cpp:640
 #, menu
 msgid "Quit to the home screen"
 msgstr "Вийти на головний екран"
 
-#: port/app/ingame.cpp:371 port/app/ingame3ds.cpp:646 port/eden/ingame.cpp:641
+#: port/app/ingame.cpp:375 port/app/ingame3ds.cpp:646 port/eden/ingame.cpp:641
 #, menu
 msgid "Leaves the game and closes BotW VR, as its home screen tile asks. What you have not saved in the game is lost, so Cross is held."
 msgstr "Виходить із гри й закриває BotW VR, як задано плиткою гри на головному екрані. Незбережене в грі втрачається, тому Хрестик треба утримувати."
 
-#: port/app/ingame.cpp:372 port/app/ingame3ds.cpp:647 port/eden/ingame.cpp:642
+#: port/app/ingame.cpp:376 port/app/ingame3ds.cpp:647 port/eden/ingame.cpp:642
 #, menu
 msgid "Quit to the library"
 msgstr "Вийти до бібліотеки"
 
-#: port/app/ingame.cpp:373 port/app/ingame3ds.cpp:648 port/eden/ingame.cpp:643
+#: port/app/ingame.cpp:377 port/app/ingame3ds.cpp:648 port/eden/ingame.cpp:643
 #, menu
 msgid "Leaves the game for the library. What you have not saved in the game is lost, so Cross is held."
 msgstr "Виходить із гри до бібліотеки. Незбережене в грі втрачається, тому Хрестик треба утримувати."
 
 #. the quick actions: big tiles at the top of the in-game menu, a word each
 #. the quick actions: big tiles at the top of the in-game menu, a word or two each
-#: port/app/ingame.cpp:385 port/app/ingame3ds.cpp:685 port/eden/ingame.cpp:655
+#: port/app/ingame.cpp:389 port/app/ingame3ds.cpp:685 port/eden/ingame.cpp:655
 #, menu
 msgid "Resume"
 msgstr "Продовжити"
 
 #. the quick actions: big tiles at the top of the in-game menu, a word each
-#: port/app/ingame.cpp:385
+#: port/app/ingame.cpp:389
 #, menu
 msgid "GamePad main"
 msgstr "GamePad великим"
 
 #. the quick actions: big tiles at the top of the in-game menu, a word each
-#: port/app/ingame.cpp:385
+#: port/app/ingame.cpp:389
 #, menu
 msgid "TV main"
 msgstr "ТБ великим"
 
-#: port/app/ingame.cpp:386 port/eden/ingame.cpp:657
+#: port/app/ingame.cpp:390 port/eden/ingame.cpp:657
 #, menu
 msgid "Scan"
 msgstr "Сканувати"
 
 #. {0} is an amiibo dump's file name
-#: port/app/ingame.cpp:466 port/azahar/core.cpp:293 port/eden/ingame.cpp:548
+#: port/app/ingame.cpp:470 port/azahar/core.cpp:293 port/eden/ingame.cpp:548
 #, menu
 msgid "Scanned {0}"
 msgstr "{0} відскановано"
 
 #. {0} is an amiibo dump's file name
-#: port/app/ingame.cpp:466
+#: port/app/ingame.cpp:470
 #, menu
 msgid "Not scanned (error {0})"
 msgstr "Не відскановано (помилка {0})"
 
 #. the in-game menu's badge: the game goes on behind the menu (Cemu cannot pause it)
-#: port/app/ingame.cpp:633 port/eden/ingame.cpp:792
+#: port/app/ingame.cpp:637 port/eden/ingame.cpp:792
 #, menu
 msgid "Running"
 msgstr "Працює"
 
-#: port/app/ingame.cpp:643 port/app/ingame3ds.cpp:849 port/eden/ingame.cpp:799 port/frontend/shell/home.cpp:111 port/frontend/shell/shares.cpp:524 port/frontend/shell/shell.cpp:1547 port/frontend/shell/shell.cpp:1551 port/frontend/shell/shell.cpp:1580 port/frontend/shell/shell.cpp:1589 port/frontend/shell/shell.cpp:1597 port/frontend/shell/shell.cpp:1605 port/frontend/shell/shell.cpp:1608 port/frontend/shell/shell.cpp:2642 port/frontend/shell/shell.cpp:2682
+#: port/app/ingame.cpp:647 port/app/ingame3ds.cpp:849 port/eden/ingame.cpp:799 port/frontend/shell/home.cpp:111 port/frontend/shell/shares.cpp:524 port/frontend/shell/shell.cpp:1547 port/frontend/shell/shell.cpp:1551 port/frontend/shell/shell.cpp:1580 port/frontend/shell/shell.cpp:1589 port/frontend/shell/shell.cpp:1597 port/frontend/shell/shell.cpp:1605 port/frontend/shell/shell.cpp:1608 port/frontend/shell/shell.cpp:2642 port/frontend/shell/shell.cpp:2682
 #, menu
 msgid "Choose"
 msgstr "Вибрати"
 
-#: port/app/ingame.cpp:643 port/app/ingame3ds.cpp:849 port/eden/ingame.cpp:799 port/frontend/shell/shares.cpp:520 port/frontend/shell/shares.cpp:523 port/frontend/shell/shell.cpp:1560 port/frontend/shell/shell.cpp:1598 port/frontend/shell/shell.cpp:1602 port/frontend/shell/shell.cpp:1605 port/frontend/shell/shell.cpp:1608 port/frontend/shell/shell.cpp:1619
+#: port/app/ingame.cpp:647 port/app/ingame3ds.cpp:849 port/eden/ingame.cpp:799 port/frontend/shell/shares.cpp:520 port/frontend/shell/shares.cpp:523 port/frontend/shell/shell.cpp:1560 port/frontend/shell/shell.cpp:1598 port/frontend/shell/shell.cpp:1602 port/frontend/shell/shell.cpp:1605 port/frontend/shell/shell.cpp:1608 port/frontend/shell/shell.cpp:1619
 #, menu
 msgid "Change"
 msgstr "Змінити"
 
-#: port/app/ingame.cpp:643 port/app/ingame3ds.cpp:849 port/eden/ingame.cpp:799
+#: port/app/ingame.cpp:647 port/app/ingame3ds.cpp:849 port/eden/ingame.cpp:799
 #, menu
 msgid "Back to the game"
 msgstr "Повернутися до гри"
 
-#: port/app/ingame.cpp:643 port/app/ingame3ds.cpp:849 port/eden/ingame.cpp:799 port/frontend/shell/installs.cpp:330 port/frontend/shell/shares.cpp:520 port/frontend/shell/shares.cpp:526 port/frontend/shell/shell.cpp:1561 port/frontend/shell/shell.cpp:1570 port/frontend/shell/shell.cpp:1590 port/frontend/shell/shell.cpp:1597 port/frontend/shell/shell.cpp:1598 port/frontend/shell/shell.cpp:1602 port/frontend/shell/shell.cpp:1606 port/frontend/shell/shell.cpp:1608 port/frontend/shell/shell.cpp:1612 port/frontend/shell/shell.cpp:1616 port/frontend/shell/shell.cpp:1620
+#: port/app/ingame.cpp:647 port/app/ingame3ds.cpp:849 port/eden/ingame.cpp:799 port/frontend/shell/installs.cpp:330 port/frontend/shell/shares.cpp:520 port/frontend/shell/shares.cpp:526 port/frontend/shell/shell.cpp:1561 port/frontend/shell/shell.cpp:1570 port/frontend/shell/shell.cpp:1590 port/frontend/shell/shell.cpp:1597 port/frontend/shell/shell.cpp:1598 port/frontend/shell/shell.cpp:1602 port/frontend/shell/shell.cpp:1606 port/frontend/shell/shell.cpp:1608 port/frontend/shell/shell.cpp:1612 port/frontend/shell/shell.cpp:1616 port/frontend/shell/shell.cpp:1620
 #, menu
 msgid "Back"
 msgstr "Назад"
 
 #. the in-game menu's top: the Wii U account the game runs on ({0}: its name)
-#: port/app/ingame.cpp:687
+#: port/app/ingame.cpp:691
 #, menu
 msgid "{0}'s saves"
 msgstr "Збереження: {0}"
@@ -1619,7 +1625,7 @@ msgstr "Увімкнено: {0} з {1}"
 msgid "Achievements"
 msgstr "Досягнення"
 
-#: port/app/ingame3ds.cpp:587 port/frontend/shell/installs.cpp:384 port/frontend/shell/pages.cpp:325 port/frontend/shell/pages.cpp:841 port/frontend/shell/pages.cpp:1234 port/frontend/shell/shell.cpp:2711
+#: port/app/ingame3ds.cpp:587 port/frontend/shell/installs.cpp:384 port/frontend/shell/pages.cpp:331 port/frontend/shell/pages.cpp:847 port/frontend/shell/pages.cpp:1240 port/frontend/shell/shell.cpp:2711
 #, menu
 msgid "{0} of {1}"
 msgstr "{0} з {1}"
@@ -1831,7 +1837,7 @@ msgid "Sharp"
 msgstr "Чіткий"
 
 #. how the DS's screens are scaled to the TV: the filters' names
-#: port/app/ingame3ds.h:60 port/frontend/shell/settings.cpp:78 port/frontend/shell/vr_settings.cpp:300
+#: port/app/ingame3ds.h:60 port/frontend/shell/settings.cpp:78 port/frontend/shell/vr_settings.cpp:274
 #, menu
 msgid "Smooth"
 msgstr "М’який"
@@ -2297,7 +2303,7 @@ msgstr "GitHub не відповів релізом"
 msgid "The download did not finish"
 msgstr "Завантаження не завершилося"
 
-#: port/app/pack_updates.cpp:283 port/frontend/shell/installs.cpp:197 port/frontend/shell/pages.cpp:1183
+#: port/app/pack_updates.cpp:283 port/frontend/shell/installs.cpp:197 port/frontend/shell/pages.cpp:1189
 msgid "It could not be installed: {0}"
 msgstr "Не вдалося встановити: {0}"
 
@@ -3457,7 +3463,7 @@ msgid "Look for it again"
 msgstr "Шукати знову"
 
 #. a title's version to install ({0}), and the one installed now ({1})
-#: port/frontend/shell/home.cpp:238 port/frontend/shell/installs.cpp:516 port/frontend/shell/pages.cpp:1277 port/frontend/shell/pages.cpp:1344 port/frontend/shell/settings.cpp:180 port/frontend/shell/settings.cpp:236
+#: port/frontend/shell/home.cpp:238 port/frontend/shell/installs.cpp:516 port/frontend/shell/pages.cpp:1283 port/frontend/shell/pages.cpp:1350 port/frontend/shell/settings.cpp:180 port/frontend/shell/settings.cpp:236
 msgid "Version"
 msgstr "Версія"
 
@@ -3527,11 +3533,11 @@ msgstr "Рейтинг"
 msgid "Publisher"
 msgstr "Видавець"
 
-#: port/frontend/shell/hub.cpp:312 port/frontend/shell/pages.cpp:654
+#: port/frontend/shell/hub.cpp:312 port/frontend/shell/pages.cpp:660
 msgid "Players"
 msgstr "Гравці"
 
-#: port/frontend/shell/hub.cpp:316 port/frontend/shell/installs.cpp:517 port/frontend/shell/pages.cpp:1276 port/frontend/shell/pages.cpp:1342
+#: port/frontend/shell/hub.cpp:316 port/frontend/shell/installs.cpp:517 port/frontend/shell/pages.cpp:1282 port/frontend/shell/pages.cpp:1348
 msgid "Title ID"
 msgstr "ID гри"
 
@@ -3571,7 +3577,7 @@ msgstr "Встановлено v{0}: ця новіша"
 msgid "v{0} installed: this is older"
 msgstr "Встановлено v{0}: ця старіша"
 
-#: port/frontend/shell/installs.cpp:57 port/frontend/shell/installs.cpp:211 port/frontend/shell/pages.cpp:1175
+#: port/frontend/shell/installs.cpp:57 port/frontend/shell/installs.cpp:211 port/frontend/shell/pages.cpp:1181
 msgid "Installed"
 msgstr "Установлено"
 
@@ -3602,7 +3608,7 @@ msgstr "Зупинка…"
 msgid "Stop"
 msgstr "Зупинити"
 
-#: port/frontend/shell/installs.cpp:325 port/frontend/shell/pages.cpp:1192 port/frontend/shell/shell.cpp:1616
+#: port/frontend/shell/installs.cpp:325 port/frontend/shell/pages.cpp:1198 port/frontend/shell/shell.cpp:1616
 msgid "Install"
 msgstr "Установлення"
 
@@ -3611,7 +3617,7 @@ msgstr "Установлення"
 msgid "Install every new one ({0})"
 msgstr "Установити всі нові ({0})"
 
-#: port/frontend/shell/installs.cpp:329 port/frontend/shell/library.cpp:172 port/frontend/shell/pages.cpp:1198 port/frontend/shell/setup.cpp:187 port/frontend/shell/setup.cpp:212
+#: port/frontend/shell/installs.cpp:329 port/frontend/shell/library.cpp:172 port/frontend/shell/pages.cpp:1204 port/frontend/shell/setup.cpp:187 port/frontend/shell/setup.cpp:212
 msgid "Choose a folder"
 msgstr "Вибрати теку"
 
@@ -3703,16 +3709,16 @@ msgstr "Очікування"
 msgid "Runs from where it is"
 msgstr "Працює звідти, де лежить"
 
-#: port/frontend/shell/installs.cpp:509 port/frontend/shell/pages.cpp:1358
+#: port/frontend/shell/installs.cpp:509 port/frontend/shell/pages.cpp:1364
 msgid "To install"
 msgstr "До встановлення"
 
 #. a title's version to install ({0}), and the one installed now ({1})
-#: port/frontend/shell/installs.cpp:516 port/frontend/shell/pages.cpp:1344
+#: port/frontend/shell/installs.cpp:516 port/frontend/shell/pages.cpp:1350
 msgid "v{0}, not installed yet"
 msgstr "v{0}, ще не встановлено"
 
-#: port/frontend/shell/installs.cpp:516 port/frontend/shell/pages.cpp:1345
+#: port/frontend/shell/installs.cpp:516 port/frontend/shell/pages.cpp:1351
 msgid "v{0}, v{1} installed now"
 msgstr "v{0}, зараз установлено v{1}"
 
@@ -3851,7 +3857,7 @@ msgid "Earlier"
 msgstr "Раніше"
 
 #. how many games the Library has
-#: port/frontend/shell/library.cpp:693 port/frontend/shell/pages.cpp:1294
+#: port/frontend/shell/library.cpp:693 port/frontend/shell/pages.cpp:1300
 msgid "{0} game"
 msgid_plural "{0} games"
 msgstr[0] "{0} гра"
@@ -3926,45 +3932,45 @@ msgstr "Ігор поки немає. Де їх зберігати, вказан
 msgid "Artic Base, over your network"
 msgstr "Artic Base, через вашу мережу"
 
-#: port/frontend/shell/pages.cpp:306
+#: port/frontend/shell/pages.cpp:312
 msgid "Cross turns a pack on or off; Right goes to its presets. Choosing a preset turns its pack on. Changes apply at the next start."
 msgstr "Хрестик вмикає чи вимикає пакет; праворуч — до його пресетів. Вибір пресета вмикає його пакет. Зміни діють із наступного запуску."
 
-#: port/frontend/shell/pages.cpp:318
+#: port/frontend/shell/pages.cpp:324
 msgid "No graphic packs for this game"
 msgstr "Для цієї гри немає графічних пакетів"
 
-#: port/frontend/shell/pages.cpp:319
+#: port/frontend/shell/pages.cpp:325
 msgid "Settings > Online gets the community's newest."
 msgstr "Налаштування > Онлайн завантажує найновіші від спільноти."
 
-#: port/frontend/shell/pages.cpp:352 port/frontend/shell/pages.cpp:352
+#: port/frontend/shell/pages.cpp:358 port/frontend/shell/pages.cpp:358
 msgid "Graphic pack"
 msgstr "Графічний пакет"
 
-#: port/frontend/shell/pages.cpp:358
+#: port/frontend/shell/pages.cpp:364
 msgid "This pack has no description."
 msgstr "У цього пакета немає опису."
 
-#: port/frontend/shell/pages.cpp:361
+#: port/frontend/shell/pages.cpp:367
 msgid "No presets"
 msgstr "Немає пресетів"
 
-#: port/frontend/shell/pages.cpp:361 port/frontend/shell/shell.cpp:1606
+#: port/frontend/shell/pages.cpp:367 port/frontend/shell/shell.cpp:1606
 msgid "Presets"
 msgstr "Пресети"
 
-#: port/frontend/shell/pages.cpp:361
+#: port/frontend/shell/pages.cpp:367
 msgid "Presets · choosing one turns it on"
 msgstr "Пресети · вибір пресета вмикає пакет"
 
 #. what a held row says once it has done its work
-#: port/frontend/shell/pages.cpp:398 port/frontend/shell/settings.cpp:2680
+#: port/frontend/shell/pages.cpp:404 port/frontend/shell/settings.cpp:2680
 msgctxt "finished"
 msgid "Done"
 msgstr "Готово"
 
-#: port/frontend/shell/pages.cpp:430
+#: port/frontend/shell/pages.cpp:436
 msgid ""
 "What the game sees in this player's hands.\n"
 "\n"
@@ -3978,7 +3984,7 @@ msgstr ""
 "Wii Remote вказує туди, де лежить палець на сенсорній панелі, або туди, куди ви спрямовуєте DualSense.\n"
 "Cemu підтримує не більше двох GamePad."
 
-#: port/frontend/shell/pages.cpp:434
+#: port/frontend/shell/pages.cpp:440
 msgid ""
 "The DualSense's gyroscope and accelerometer as the controller's own, for the games that aim or steer by tilting the GamePad or the Wii Remote.\n"
 "The Pro Controller and the Classic Controller have none."
@@ -3986,7 +3992,7 @@ msgstr ""
 "Гіроскоп і акселерометр DualSense замість датчиків контролера — для ігор, де цілятися або кермувати можна нахилом GamePad чи Wii Remote.\n"
 "У Pro Controller і Classic Controller їх немає."
 
-#: port/frontend/shell/pages.cpp:436
+#: port/frontend/shell/pages.cpp:442
 msgid ""
 "How strongly the DualSense rumbles when the game makes the controller vibrate.\n"
 "Left and Right change it by 10%."
@@ -3994,19 +4000,19 @@ msgstr ""
 "Наскільки сильно вібрує DualSense, коли гра змушує контролер вібрувати.\n"
 "Ліворуч і праворуч змінюють її на 10 %."
 
-#: port/frontend/shell/pages.cpp:437
+#: port/frontend/shell/pages.cpp:443
 msgid "How far the left stick moves before the game sees it. Raise it if a character drifts when you let go of the stick; lower it for finer control."
 msgstr "Наскільки зміщується лівий стік, перш ніж гра це помітить. Збільште, якщо персонаж іде сам, коли ви відпустили стік; зменште для точнішого керування."
 
-#: port/frontend/shell/pages.cpp:439
+#: port/frontend/shell/pages.cpp:445
 msgid "How far the right stick moves before the game sees it. Raise it if the camera drifts when you let go of the stick; lower it for finer control."
 msgstr "Наскільки зміщується правий стік, перш ніж гра це помітить. Збільште, якщо камера пливе сама, коли ви відпустили стік; зменште для точнішого керування."
 
-#: port/frontend/shell/pages.cpp:441
+#: port/frontend/shell/pages.cpp:447
 msgid "A on Circle and B on Cross, where the Wii U has them, or A on Cross and B on Circle, as PlayStation games confirm with Cross. X and Y swap to match. The Wii Remote has no X and Y: its buttons are under Buttons."
 msgstr "A на Колі й B на Хрестику, де вони у Wii U, або A на Хрестику й B на Колі, як в іграх PlayStation, де підтверджують Хрестиком. X і Y міняються місцями відповідно. У пульта Wii Remote немає X і Y: його кнопки в розділі «Кнопки»."
 
-#: port/frontend/shell/pages.cpp:443
+#: port/frontend/shell/pages.cpp:449
 msgid ""
 "What a click of the touchpad is for this player.\n"
 "Touches the screen: it touches the GamePad's screen where your finger is.\n"
@@ -4020,7 +4026,7 @@ msgstr ""
 "Автоматично: дотик із GamePad, кнопка з іншими контролерами, які не мають екрана.\n"
 "У будь-якому разі комбінаціями лишаються натискання сенсорної панелі + OPTIONS, L1 або R1."
 
-#: port/frontend/shell/pages.cpp:447
+#: port/frontend/shell/pages.cpp:453
 msgid ""
 "Which DualSense button presses each of the controller's buttons.\n"
 "A is on Circle and B on Cross by default, where the Wii U has them. Giving one button a DualSense input that another already uses swaps the two."
@@ -4028,87 +4034,87 @@ msgstr ""
 "Яка кнопка DualSense натискає кожну кнопку контролера.\n"
 "Типово A на Колі, а B на Хрестику, де вони у Wii U. Якщо дати кнопці ввід DualSense, який уже зайнятий іншою, вони поміняються місцями."
 
-#: port/frontend/shell/pages.cpp:449
+#: port/frontend/shell/pages.cpp:455
 msgid "The default buttons, vibration, motion and deadzones for this controller. Held to confirm."
 msgstr "Кнопки, вібрація, рух і мертві зони за замовчуванням для цього контролера. Потрібно утримувати для підтвердження."
 
 #. {0} is the player's number, {1} an emulated controller (Wii U GamePad)
 #. Settings > Controls: a row that opens the buttons' settings (each button, the defaults)
-#: port/frontend/shell/pages.cpp:452 port/frontend/shell/pages.cpp:633 port/frontend/shell/pages.cpp:830 port/frontend/shell/pages.cpp:836 port/frontend/shell/settings.cpp:821 port/frontend/shell/settings.cpp:871
+#: port/frontend/shell/pages.cpp:458 port/frontend/shell/pages.cpp:639 port/frontend/shell/pages.cpp:836 port/frontend/shell/pages.cpp:842 port/frontend/shell/settings.cpp:821 port/frontend/shell/settings.cpp:871
 msgid "Buttons"
 msgstr "Кнопки"
 
-#: port/frontend/shell/pages.cpp:453 port/frontend/shell/pages.cpp:634 port/frontend/shell/settings.cpp:827 port/frontend/shell/settings.cpp:880
+#: port/frontend/shell/pages.cpp:459 port/frontend/shell/pages.cpp:640 port/frontend/shell/settings.cpp:827 port/frontend/shell/settings.cpp:880
 msgid "Reset to defaults"
 msgstr "Скинути до типових"
 
 #. {0} is an emulated controller (Wii U GamePad)
-#: port/frontend/shell/pages.cpp:489 port/frontend/shell/pages.cpp:592 port/frontend/shell/settings.cpp:836
+#: port/frontend/shell/pages.cpp:495 port/frontend/shell/pages.cpp:598 port/frontend/shell/settings.cpp:836
 msgid "Player {0}"
 msgstr "Гравець {0}"
 
-#: port/frontend/shell/pages.cpp:566
+#: port/frontend/shell/pages.cpp:572
 msgid "Touchpad click: {0}"
 msgstr "Натискання сенсорної панелі: {0}"
 
 #. {0} is an emulated controller (Wii U GamePad)
-#: port/frontend/shell/pages.cpp:592
+#: port/frontend/shell/pages.cpp:598
 msgid "Controllers"
 msgstr "Контролери"
 
-#: port/frontend/shell/pages.cpp:593
+#: port/frontend/shell/pages.cpp:599
 msgid "{0}, on this player's DualSense"
 msgstr "{0}, на DualSense цього гравця"
 
-#: port/frontend/shell/pages.cpp:594
+#: port/frontend/shell/pages.cpp:600
 msgid "{0}, on a DualSense that is not connected"
 msgstr "{0}, на непід’єднаному DualSense"
 
-#: port/frontend/shell/pages.cpp:596
+#: port/frontend/shell/pages.cpp:602
 msgid "What the game sees in this player's hands."
 msgstr "Що гра бачить у руках цього гравця."
 
-#: port/frontend/shell/pages.cpp:598
+#: port/frontend/shell/pages.cpp:604
 msgid "The DualSense's motion as the controller's."
 msgstr "Рух DualSense замість датчиків контролера."
 
-#: port/frontend/shell/pages.cpp:600
+#: port/frontend/shell/pages.cpp:606
 msgid "The {0} has no motion sensors. For motion, choose the GamePad or a Wii Remote."
 msgstr "У контролера {0} немає датчиків руху. Для керування рухом виберіть GamePad або пульт Wii Remote."
 
-#: port/frontend/shell/pages.cpp:606
+#: port/frontend/shell/pages.cpp:612
 msgid "How strongly the DualSense rumbles."
 msgstr "Наскільки сильно вібрує DualSense."
 
-#: port/frontend/shell/pages.cpp:609
+#: port/frontend/shell/pages.cpp:615
 msgid "How far the left stick moves before it counts."
 msgstr "Наскільки зміщується лівий стік, перш ніж це зараховується."
 
-#: port/frontend/shell/pages.cpp:612
+#: port/frontend/shell/pages.cpp:618
 msgid "How far the right stick moves before it counts."
 msgstr "Наскільки зміщується правий стік, перш ніж це зараховується."
 
-#: port/frontend/shell/pages.cpp:617
+#: port/frontend/shell/pages.cpp:623
 msgid "The Wii Remote's buttons are under Buttons."
 msgstr "Кнопки пульта Wii Remote — у розділі «Кнопки»."
 
-#: port/frontend/shell/pages.cpp:618
+#: port/frontend/shell/pages.cpp:624
 msgid "Where A is: on Circle, as on the Wii U, or on Cross."
 msgstr "Де A: на Колі, як на Wii U, або на Хрестику."
 
-#: port/frontend/shell/pages.cpp:621
+#: port/frontend/shell/pages.cpp:627
 msgid "Your own"
 msgstr "Власна"
 
-#: port/frontend/shell/pages.cpp:629
+#: port/frontend/shell/pages.cpp:635
 msgid "The click presses the button set to Touchpad click."
 msgstr "Натискання натискає кнопку, призначену на «Натискання сенсорної панелі»."
 
-#: port/frontend/shell/pages.cpp:629
+#: port/frontend/shell/pages.cpp:635
 msgid "The click touches the GamePad's screen."
 msgstr "Натискання торкається екрана GamePad."
 
-#: port/frontend/shell/pages.cpp:633 port/frontend/shell/settings.cpp:819 port/frontend/shell/settings.cpp:870
+#: port/frontend/shell/pages.cpp:639 port/frontend/shell/settings.cpp:819 port/frontend/shell/settings.cpp:870
 msgid "{0} button set"
 msgid_plural "{0} buttons set"
 msgstr[0] "Призначено {0} кнопку"
@@ -4116,80 +4122,80 @@ msgstr[1] "Призначено {0} кнопки"
 msgstr[2] "Призначено {0} кнопок"
 
 #. Settings > Controls > Buttons: the row that opens the list of every button and the DualSense button on it
-#: port/frontend/shell/pages.cpp:633 port/frontend/shell/settings.cpp:824 port/frontend/shell/settings.cpp:874
+#: port/frontend/shell/pages.cpp:639 port/frontend/shell/settings.cpp:824 port/frontend/shell/settings.cpp:874
 msgid "Which DualSense button presses each button."
 msgstr "Яка кнопка DualSense натискає кожну кнопку."
 
 #. {0} is the version the last update replaced, as in 5.0.0
-#: port/frontend/shell/pages.cpp:634 port/frontend/shell/pages.cpp:1540 port/frontend/shell/pages.cpp:1544 port/frontend/shell/settings.cpp:827 port/frontend/shell/settings.cpp:880 port/frontend/shell/settings.cpp:1152 port/frontend/shell/settings.cpp:1208 port/frontend/shell/settings.cpp:1319 port/frontend/shell/settings.cpp:1437 port/frontend/shell/settings.cpp:1440 port/frontend/shell/settings.cpp:1548 port/frontend/shell/settings.cpp:1670 port/frontend/shell/settings.cpp:1712 port/frontend/shell/settings.cpp:1737 port/frontend/shell/shares.cpp:328 port/frontend/shell/switch_extras.cpp:105
+#: port/frontend/shell/pages.cpp:640 port/frontend/shell/pages.cpp:1546 port/frontend/shell/pages.cpp:1550 port/frontend/shell/settings.cpp:827 port/frontend/shell/settings.cpp:880 port/frontend/shell/settings.cpp:1152 port/frontend/shell/settings.cpp:1208 port/frontend/shell/settings.cpp:1319 port/frontend/shell/settings.cpp:1437 port/frontend/shell/settings.cpp:1440 port/frontend/shell/settings.cpp:1548 port/frontend/shell/settings.cpp:1670 port/frontend/shell/settings.cpp:1712 port/frontend/shell/settings.cpp:1737 port/frontend/shell/shares.cpp:328 port/frontend/shell/switch_extras.cpp:105
 msgid "Hold Cross"
 msgstr "Утримувати Хрестик"
 
-#: port/frontend/shell/pages.cpp:635
+#: port/frontend/shell/pages.cpp:641
 msgid "The default buttons, vibration, motion and deadzones."
 msgstr "Кнопки, вібрація, рух і мертві зони за замовчуванням."
 
-#: port/frontend/shell/pages.cpp:667 port/frontend/shell/shares.cpp:245
+#: port/frontend/shell/pages.cpp:673 port/frontend/shell/shares.cpp:245
 msgid "Connected"
 msgstr "Під’єднано"
 
-#: port/frontend/shell/pages.cpp:667
+#: port/frontend/shell/pages.cpp:673
 msgid "No DualSense"
 msgstr "Немає DualSense"
 
-#: port/frontend/shell/pages.cpp:747 port/frontend/shell/pages.cpp:810
+#: port/frontend/shell/pages.cpp:753 port/frontend/shell/pages.cpp:816
 msgid "Done."
 msgstr "Готово."
 
-#: port/frontend/shell/pages.cpp:747
+#: port/frontend/shell/pages.cpp:753
 msgid "Cleared: no DualSense button is this one now."
 msgstr "Очищено: тепер жодна кнопка DualSense не призначена на цю."
 
-#: port/frontend/shell/pages.cpp:787
+#: port/frontend/shell/pages.cpp:793
 msgid "No button was pressed, so it stays as it was."
 msgstr "Жодну кнопку не натиснуто, усе лишилося як було."
 
-#: port/frontend/shell/pages.cpp:794 port/frontend/shell/pages.cpp:801
+#: port/frontend/shell/pages.cpp:800 port/frontend/shell/pages.cpp:807
 msgid "Cancelled: it stays as it was."
 msgstr "Скасовано: усе лишилося як було."
 
-#: port/frontend/shell/pages.cpp:817
+#: port/frontend/shell/pages.cpp:823
 msgid "Done. The touchpad's click is now a button for this player, not a touch of the GamePad's screen: their Touchpad click setting changes it back."
 msgstr "Готово. Натискання сенсорної панелі тепер кнопка для цього гравця, а не дотик до екрана GamePad: його налаштування «Натискання сенсорної панелі» повертає як було."
 
-#: port/frontend/shell/pages.cpp:831
+#: port/frontend/shell/pages.cpp:837
 msgid "Which DualSense button presses each {0} button"
 msgstr "Яка кнопка DualSense натискає кожну кнопку {0}"
 
-#: port/frontend/shell/pages.cpp:837
+#: port/frontend/shell/pages.cpp:843
 msgid "Player {0}: the DualSense's buttons for the {1}"
 msgstr "Гравець {0}: кнопки DualSense для {1}"
 
-#: port/frontend/shell/pages.cpp:848 port/frontend/shell/pages.cpp:866
+#: port/frontend/shell/pages.cpp:854 port/frontend/shell/pages.cpp:872
 msgid "Not set"
 msgstr "Не призначено"
 
-#: port/frontend/shell/pages.cpp:859
+#: port/frontend/shell/pages.cpp:865
 msgid "This button"
 msgstr "Ця кнопка"
 
-#: port/frontend/shell/pages.cpp:866
+#: port/frontend/shell/pages.cpp:872
 msgid "Press a button"
 msgstr "Натисніть кнопку"
 
 #. {0} is a button of the Wii U's or the 3DS's controller
-#: port/frontend/shell/pages.cpp:873
+#: port/frontend/shell/pages.cpp:879
 msgid "Press the DualSense button, trigger or stick direction for {0} now."
 msgstr "Натисніть зараз кнопку, курок або напрямок стіка DualSense для {0}."
 
-#: port/frontend/shell/pages.cpp:875
+#: port/frontend/shell/pages.cpp:881
 msgid "{0} second left; then it stays as it was. The touchpad's click counts too."
 msgid_plural "{0} seconds left; then it stays as it was. The touchpad's click counts too."
 msgstr[0] "Лишилася {0} секунда; потім усе лишиться як було. Натискання сенсорної панелі теж рахується."
 msgstr[1] "Лишилося {0} секунди; потім усе лишиться як було. Натискання сенсорної панелі теж рахується."
 msgstr[2] "Лишилося {0} секунд; потім усе лишиться як було. Натискання сенсорної панелі теж рахується."
 
-#: port/frontend/shell/pages.cpp:877
+#: port/frontend/shell/pages.cpp:883
 msgid "{0} second left. A touchpad click cancels."
 msgid_plural "{0} seconds left. A touchpad click cancels."
 msgstr[0] "Лишилася {0} секунда. Натискання сенсорної панелі скасовує."
@@ -4197,7 +4203,7 @@ msgstr[1] "Лишилося {0} секунди. Натискання сенсо�
 msgstr[2] "Лишилося {0} секунд. Натискання сенсорної панелі скасовує."
 
 #. a Switch button's mapping: each is on a DualSense button (the touchpad's click too), never on none
-#: port/frontend/shell/pages.cpp:883
+#: port/frontend/shell/pages.cpp:889
 msgid ""
 "Cross, then a DualSense button or the touchpad's click: it becomes this one. If another button already had it, the two swap.\n"
 "Square puts its default back."
@@ -4205,7 +4211,7 @@ msgstr ""
 "Хрестик, потім кнопка DualSense або натискання сенсорної панелі: воно стане цією кнопкою. Якщо воно вже було в іншої кнопки, вони поміняються місцями.\n"
 "Квадрат повертає її типову."
 
-#: port/frontend/shell/pages.cpp:885
+#: port/frontend/shell/pages.cpp:891
 msgid ""
 "Cross, then a DualSense button, trigger or stick direction: it becomes this one. If another button already had it, the two swap.\n"
 "Square clears it."
@@ -4213,48 +4219,48 @@ msgstr ""
 "Хрестик, потім кнопка, курок або напрямок стіка DualSense: він стане цією кнопкою. Якщо він уже був в іншої кнопки, вони поміняються місцями.\n"
 "Квадрат очищує."
 
-#: port/frontend/shell/pages.cpp:991
+#: port/frontend/shell/pages.cpp:997
 msgid "Cancelling: what it copied is removed…"
 msgstr "Скасування: скопійоване видаляється…"
 
-#: port/frontend/shell/pages.cpp:996
+#: port/frontend/shell/pages.cpp:1002
 msgid "Cancelling: what was installed before is put back…"
 msgstr "Скасування: попереднє встановлення відновлюється…"
 
-#: port/frontend/shell/pages.cpp:1023
+#: port/frontend/shell/pages.cpp:1029
 msgid "This drive cannot be opened."
 msgstr "Цей накопичувач не відкривається."
 
-#: port/frontend/shell/pages.cpp:1060
+#: port/frontend/shell/pages.cpp:1066
 msgid "This folder cannot be opened."
 msgstr "Цю теку не можна відкрити."
 
-#: port/frontend/shell/pages.cpp:1117
+#: port/frontend/shell/pages.cpp:1123
 msgid "The folder could not be saved. Please try again."
 msgstr "Не вдалося зберегти теку. Спробуйте ще раз."
 
-#: port/frontend/shell/pages.cpp:1118
+#: port/frontend/shell/pages.cpp:1124
 msgid "Saved. BotW VR is looking for games there."
 msgstr "Збережено. BotW VR шукає там ігри."
 
-#: port/frontend/shell/pages.cpp:1119
+#: port/frontend/shell/pages.cpp:1125
 msgid "Saved. That side looks for games there when it opens."
 msgstr "Збережено. Ця сторона шукатиме там ігри під час відкриття."
 
-#: port/frontend/shell/pages.cpp:1122
+#: port/frontend/shell/pages.cpp:1128
 msgid "Looking for games in {0}"
 msgstr "Пошук ігор у {0}"
 
-#: port/frontend/shell/pages.cpp:1127
+#: port/frontend/shell/pages.cpp:1133
 msgid "Choose a CIA file first."
 msgstr "Спершу виберіть CIA-файл."
 
-#: port/frontend/shell/pages.cpp:1140
+#: port/frontend/shell/pages.cpp:1146
 msgid "Cemu did not start, so nothing can be installed."
 msgstr "Cemu не запустився, тому нічого не можна встановити."
 
 #. {0} is a percentage, {1} and {2} sizes (2.4 GB)
-#: port/frontend/shell/pages.cpp:1160
+#: port/frontend/shell/pages.cpp:1166
 msgid ""
 "Installing: {0}, {1} of {2}.\n"
 "\n"
@@ -4264,204 +4270,204 @@ msgstr ""
 "\n"
 "Коло скасовує."
 
-#: port/frontend/shell/pages.cpp:1162
+#: port/frontend/shell/pages.cpp:1168
 msgid "Installing: counting the files…"
 msgstr "Установлення: підрахунок файлів…"
 
-#: port/frontend/shell/pages.cpp:1172
+#: port/frontend/shell/pages.cpp:1178
 msgid "Installed. The library has it with its game."
 msgstr "Установлено. Бібліотека показує це разом із грою."
 
-#: port/frontend/shell/pages.cpp:1178
+#: port/frontend/shell/pages.cpp:1184
 msgid "Cancelled. What it copied was removed, with any earlier copy of the same title: install it again to play it. Its saves are kept."
 msgstr "Скасовано. Скопійоване видалено разом із попередньою копією тієї ж гри: установіть її знову, щоб грати. Її збереження лишилися."
 
-#: port/frontend/shell/pages.cpp:1181
+#: port/frontend/shell/pages.cpp:1187
 msgid "Cancelled. What was installed before is as it was."
 msgstr "Скасовано. Попереднє встановлення лишилося як було."
 
-#: port/frontend/shell/pages.cpp:1193 port/frontend/shell/setup.cpp:186 port/frontend/shell/setup.cpp:194
+#: port/frontend/shell/pages.cpp:1199 port/frontend/shell/setup.cpp:186 port/frontend/shell/setup.cpp:194
 msgid "{0} games"
 msgstr "Ігри {0}"
 
-#: port/frontend/shell/pages.cpp:1194 port/frontend/shell/settings.cpp:1021 port/frontend/shell/setup.cpp:210
+#: port/frontend/shell/pages.cpp:1200 port/frontend/shell/settings.cpp:1021 port/frontend/shell/setup.cpp:210
 msgid "3DS games"
 msgstr "Ігри для 3DS"
 
-#: port/frontend/shell/pages.cpp:1195 port/frontend/shell/settings.cpp:1021 port/frontend/shell/setup.cpp:210
+#: port/frontend/shell/pages.cpp:1201 port/frontend/shell/settings.cpp:1021 port/frontend/shell/setup.cpp:210
 msgid "DS games"
 msgstr "Ігри DS"
 
-#: port/frontend/shell/pages.cpp:1196 port/frontend/shell/settings.cpp:1021 port/frontend/shell/setup.cpp:210
+#: port/frontend/shell/pages.cpp:1202 port/frontend/shell/settings.cpp:1021 port/frontend/shell/setup.cpp:210
 msgid "Switch games"
 msgstr "Ігри Switch"
 
-#: port/frontend/shell/pages.cpp:1197 port/frontend/shell/settings.cpp:1021 port/frontend/shell/setup.cpp:210
+#: port/frontend/shell/pages.cpp:1203 port/frontend/shell/settings.cpp:1021 port/frontend/shell/setup.cpp:210
 msgid "Wii U games"
 msgstr "Ігри для Wii U"
 
-#: port/frontend/shell/pages.cpp:1198
+#: port/frontend/shell/pages.cpp:1204
 msgid "Install CIA files"
 msgstr "Установити CIA-файли"
 
-#: port/frontend/shell/pages.cpp:1198
+#: port/frontend/shell/pages.cpp:1204
 msgid "Install updates and DLC"
 msgstr "Установити оновлення й DLC"
 
-#: port/frontend/shell/pages.cpp:1199
+#: port/frontend/shell/pages.cpp:1205
 msgid "Choose a CIA file: a game, an update or DLC"
 msgstr "Виберіть CIA-файл: гру, оновлення чи DLC"
 
-#: port/frontend/shell/pages.cpp:1200
+#: port/frontend/shell/pages.cpp:1206
 msgid "Choose a folder with an update, DLC or game (code, content and meta)"
 msgstr "Виберіть теку з оновленням, DLC або грою (code, content і meta)"
 
-#: port/frontend/shell/pages.cpp:1201
+#: port/frontend/shell/pages.cpp:1207
 msgid "Choose the folder that holds your {0} games"
 msgstr "Виберіть теку з вашими іграми {0}"
 
-#: port/frontend/shell/pages.cpp:1202
+#: port/frontend/shell/pages.cpp:1208
 msgid "Choose the folder that holds your 3DS games"
 msgstr "Виберіть теку з вашими іграми для 3DS"
 
-#: port/frontend/shell/pages.cpp:1203
+#: port/frontend/shell/pages.cpp:1209
 msgid "Choose the folder that holds your DS games"
 msgstr "Виберіть теку з іграми DS"
 
-#: port/frontend/shell/pages.cpp:1204
+#: port/frontend/shell/pages.cpp:1210
 msgid "Choose the folder that holds your Switch games"
 msgstr "Виберіть теку з іграми Switch"
 
-#: port/frontend/shell/pages.cpp:1205
+#: port/frontend/shell/pages.cpp:1211
 msgid "Choose the folder that holds your Wii U games"
 msgstr "Виберіть теку з вашими іграми для Wii U"
 
-#: port/frontend/shell/pages.cpp:1218
+#: port/frontend/shell/pages.cpp:1224
 msgid "PS5"
 msgstr "PS5"
 
-#: port/frontend/shell/pages.cpp:1236
+#: port/frontend/shell/pages.cpp:1242
 msgid "This folder is empty."
 msgstr "Ця тека порожня."
 
-#: port/frontend/shell/pages.cpp:1244
+#: port/frontend/shell/pages.cpp:1250
 msgid "Parent folder"
 msgstr "Батьківська тека"
 
-#: port/frontend/shell/pages.cpp:1246
+#: port/frontend/shell/pages.cpp:1252
 msgid "Drive"
 msgstr "Накопичувач"
 
-#: port/frontend/shell/pages.cpp:1275 port/frontend/shell/pages.cpp:1341
+#: port/frontend/shell/pages.cpp:1281 port/frontend/shell/pages.cpp:1347
 msgctxt "kind"
 msgid "Type"
 msgstr "Тип"
 
-#: port/frontend/shell/pages.cpp:1275
+#: port/frontend/shell/pages.cpp:1281
 msgid "A folder"
 msgstr "Тека"
 
-#: port/frontend/shell/pages.cpp:1280
+#: port/frontend/shell/pages.cpp:1286
 msgid "Triangle installs it into the 3DS's storage: an update or DLC goes with its game, and a game joins the library."
 msgstr "Трикутник встановлює це в пам’ять 3DS: оновлення чи DLC — до своєї гри, а гра з’являється в бібліотеці."
 
-#: port/frontend/shell/pages.cpp:1281
+#: port/frontend/shell/pages.cpp:1287
 msgid "Choose a CIA file to install: a game, an update or DLC."
 msgstr "Виберіть CIA-файл для встановлення: гру, оновлення чи DLC."
 
-#: port/frontend/shell/pages.cpp:1294
+#: port/frontend/shell/pages.cpp:1300
 msgid "Games here"
 msgstr "Ігри тут"
 
-#: port/frontend/shell/pages.cpp:1294
+#: port/frontend/shell/pages.cpp:1300
 msgid "Cannot be read"
 msgstr "Не читається"
 
 #. Settings > Game files' Keys and firmware row, its value when the firmware is missing and the keys are there
-#: port/frontend/shell/pages.cpp:1301 port/frontend/shell/pages.cpp:1308 port/frontend/shell/settings.cpp:1049
+#: port/frontend/shell/pages.cpp:1307 port/frontend/shell/pages.cpp:1314 port/frontend/shell/settings.cpp:1049
 msgid "Found"
 msgstr "Знайдено"
 
-#: port/frontend/shell/pages.cpp:1308
+#: port/frontend/shell/pages.cpp:1314
 msgid "Missing: Eden cannot read Switch games without it"
 msgstr "Відсутній: без нього Eden не може читати ігри Switch"
 
-#: port/frontend/shell/pages.cpp:1314 port/frontend/shell/settings.cpp:1003
+#: port/frontend/shell/pages.cpp:1320 port/frontend/shell/settings.cpp:1003
 msgid "Your DS's BIOS"
 msgstr "BIOS вашої DS"
 
-#: port/frontend/shell/pages.cpp:1314
+#: port/frontend/shell/pages.cpp:1320
 msgid "Found in melonds/bios"
 msgstr "Знайдено в melonds/bios"
 
-#: port/frontend/shell/pages.cpp:1314
+#: port/frontend/shell/pages.cpp:1320
 msgid "Not there (melonDS's built-in BIOS runs most games)"
 msgstr "Немає (вбудований BIOS melonDS запускає більшість ігор)"
 
 #. {0} is the app's data folder: /data/ps5cemu, or the PS5CEMU-HAR-data folder on the drive the app is installed on
-#: port/frontend/shell/pages.cpp:1321
+#: port/frontend/shell/pages.cpp:1327
 msgid "Found in {0}"
 msgstr "Знайдено в {0}"
 
 #. {0} is the app's data folder: /data/ps5cemu, or the PS5CEMU-HAR-data folder on the drive the app is installed on
-#: port/frontend/shell/pages.cpp:1321
+#: port/frontend/shell/pages.cpp:1327
 msgid "Missing (only .wud/.wux need it)"
 msgstr "Немає (потрібен лише .wud/.wux)"
 
-#: port/frontend/shell/pages.cpp:1324 port/frontend/shell/shell.cpp:2410 port/frontend/shell/shell.cpp:2437
+#: port/frontend/shell/pages.cpp:1330 port/frontend/shell/shell.cpp:2410 port/frontend/shell/shell.cpp:2437
 msgid "In use"
 msgstr "Використовується"
 
-#: port/frontend/shell/pages.cpp:1328
+#: port/frontend/shell/pages.cpp:1334
 msgid "Games can be .3ds or .cci, .cxi or .3dsx, decrypted, alone or in .zip, .7z or .rar archives, and .cia files, here or in the folders in it. Triangle uses the folder shown."
 msgstr "Ігри можуть бути у форматах .3ds або .cci, .cxi чи .3dsx, розшифровані, окремо або в архівах .zip, .7z чи .rar, а також файли .cia, тут або у вкладених теках. Трикутник вибирає показану теку."
 
-#: port/frontend/shell/pages.cpp:1330
+#: port/frontend/shell/pages.cpp:1336
 msgid "Games are .nds files, alone or in .zip, .7z or .rar archives, here or in the folders in it. Triangle uses the folder shown."
 msgstr "Ігри — це файли .nds, окремо або в архівах .zip, .7z чи .rar, тут або у вкладених теках. Трикутник вибирає показану теку."
 
-#: port/frontend/shell/pages.cpp:1331
+#: port/frontend/shell/pages.cpp:1337
 msgid "Games are .nsp and .xci files, here or each in a folder of its own with its update and DLC. Network shares are out of Eden's reach. Triangle uses the folder shown."
 msgstr "Ігри — це файли .nsp і .xci, тут або кожна у власній теці разом з її оновленням і DLC. Мережеві теки Eden недоступні. Трикутник вибирає показану теку."
 
-#: port/frontend/shell/pages.cpp:1333
+#: port/frontend/shell/pages.cpp:1339
 msgid "Games can be .wua, .wud, .wux, or folders with code, content and meta, alone or in .zip, .7z or .rar archives. Triangle uses the folder shown."
 msgstr "Ігри можуть бути .wua, .wud, .wux або теками з code, content і meta, окремо або в архівах .zip, .7z чи .rar. Трикутник вибирає показану теку."
 
-#: port/frontend/shell/pages.cpp:1341
+#: port/frontend/shell/pages.cpp:1347
 msgid "Nothing to install"
 msgstr "Нічого встановлювати"
 
-#: port/frontend/shell/pages.cpp:1349
+#: port/frontend/shell/pages.cpp:1355
 msgid "Triangle installs it into the Wii U's storage (mlc01). Updates and DLC in the game files folder work as they are, too."
 msgstr "Трикутник встановлює це в пам’ять Wii U (mlc01). Оновлення й DLC у теці з іграми працюють і так."
 
-#: port/frontend/shell/pages.cpp:1358
+#: port/frontend/shell/pages.cpp:1364
 msgid "This folder"
 msgstr "Ця тека"
 
 #. {0} is a 3DS's network address
-#: port/frontend/shell/pages.cpp:1414
+#: port/frontend/shell/pages.cpp:1420
 msgid "Connecting to {0}"
 msgstr "Під’єднання до {0}"
 
-#: port/frontend/shell/pages.cpp:1427
+#: port/frontend/shell/pages.cpp:1433
 msgid "Artic Setup Tool"
 msgstr "Artic Setup Tool"
 
-#: port/frontend/shell/pages.cpp:1506 port/frontend/shell/pages.cpp:1517 port/frontend/shell/settings.cpp:1227 port/frontend/shell/setup.cpp:270
+#: port/frontend/shell/pages.cpp:1512 port/frontend/shell/pages.cpp:1523 port/frontend/shell/settings.cpp:1227 port/frontend/shell/setup.cpp:270
 msgid "Artic Base"
 msgstr "Artic Base"
 
-#: port/frontend/shell/pages.cpp:1517
+#: port/frontend/shell/pages.cpp:1523
 msgid "Play a game from your 3DS over your network, or set Azahar up from it"
 msgstr "Грайте в гру з вашої 3DS через мережу або налаштуйте Azahar з її допомогою"
 
-#: port/frontend/shell/pages.cpp:1533
+#: port/frontend/shell/pages.cpp:1539
 msgid "3DS address"
 msgstr "Адреса 3DS"
 
-#: port/frontend/shell/pages.cpp:1534
+#: port/frontend/shell/pages.cpp:1540
 msgid ""
 "The address Artic Base shows on the 3DS's screen when it is ready.\n"
 "Cross edits it: Left and Right choose a number, Up and Down change it by 1, L1 and R1 by 10, and Cross again keeps it.\n"
@@ -4471,11 +4477,11 @@ msgstr ""
 "Хрестик змінює її: ліворуч і праворуч вибирають число, угору й униз змінюють його на 1, L1 і R1 — на 10, а Хрестик ще раз зберігає.\n"
 "3DS і PS5 мають бути в одній мережі."
 
-#: port/frontend/shell/pages.cpp:1536
+#: port/frontend/shell/pages.cpp:1542
 msgid "Connect and play"
 msgstr "Під’єднатися й грати"
 
-#: port/frontend/shell/pages.cpp:1537
+#: port/frontend/shell/pages.cpp:1543
 msgid ""
 "On the 3DS, start the Artic Base app (homebrew, from Azahar's team) and choose a game in it: the cartridge or an installed one. Then connect from here: the game plays on the PS5 from the 3DS, and its saves stay on the 3DS.\n"
 "It is only as smooth as the network: a strong Wi-Fi signal for the 3DS and a wired PS5 help."
@@ -4483,11 +4489,11 @@ msgstr ""
 "Запустіть на 3DS застосунок Artic Base (homebrew від команди Azahar) і виберіть у ньому гру: картридж або встановлену. Потім під’єднайтеся звідси: гра йде на PS5 з 3DS, а її збереження лишаються на 3DS.\n"
 "Плавність залежить від мережі: допоможуть сильний сигнал Wi-Fi у 3DS і PS5 через кабель."
 
-#: port/frontend/shell/pages.cpp:1540
+#: port/frontend/shell/pages.cpp:1546
 msgid "Set up from an Old 3DS"
 msgstr "Налаштувати зі старої 3DS"
 
-#: port/frontend/shell/pages.cpp:1541
+#: port/frontend/shell/pages.cpp:1547
 msgid ""
 "With the Artic Setup Tool app running on an Old 3DS or 2DS: copies its system files and its own data (system settings, friend code, Mii and eShop data) into Azahar, so games that need the 3DS's system applets or files start, and the Home Menu can (Settings > System).\n"
 "That data is your console's: do not share Azahar's folder afterwards."
@@ -4495,11 +4501,11 @@ msgstr ""
 "Коли на Old 3DS або 2DS запущено застосунок Artic Setup Tool: копіює її системні файли й власні дані (системні налаштування, код друга, дані Mii та eShop) в Azahar, щоб запускалися ігри, яким потрібні системні аплети чи файли 3DS, а також меню HOME (Налаштування > Система).\n"
 "Ці дані належать вашій консолі: потім не діліться текою Azahar."
 
-#: port/frontend/shell/pages.cpp:1544
+#: port/frontend/shell/pages.cpp:1550
 msgid "Set up from a New 3DS"
 msgstr "Налаштувати з New 3DS"
 
-#: port/frontend/shell/pages.cpp:1544
+#: port/frontend/shell/pages.cpp:1550
 msgid "As above, from a New 3DS or New 2DS running the Artic Setup Tool app."
 msgstr "Те саме, з New 3DS або New 2DS із запущеним Artic Setup Tool."
 
@@ -4630,7 +4636,7 @@ msgid "A light background with dark text."
 msgstr "Світле тло з темним текстом."
 
 #. Settings' page of BotW VR: BetterVR's options (camera, turning, menus, the Sense controllers)
-#: port/frontend/shell/settings.cpp:171 port/frontend/shell/vr_settings.cpp:374
+#: port/frontend/shell/settings.cpp:171 port/frontend/shell/vr_settings.cpp:342
 msgid "VR"
 msgstr "VR"
 
@@ -8000,168 +8006,168 @@ msgid "Player renamed"
 msgstr "Гравця перейменовано"
 
 #. Settings > VR: what the headset shows: Breath of the Wild in 3D through BetterVR, or the TV's picture on a screen
-#: port/frontend/shell/vr_settings.cpp:287
+#: port/frontend/shell/vr_settings.cpp:261
 msgid "In the headset"
 msgstr "У шоломі"
 
 #. Settings > VR: what the headset shows: Breath of the Wild in 3D through BetterVR, or the TV's picture on a screen
-#: port/frontend/shell/vr_settings.cpp:287
+#: port/frontend/shell/vr_settings.cpp:261
 msgid "The game in 3D around you, or the TV's picture on a screen in front of you."
 msgstr "Гра в 3D навколо вас або зображення телевізора на екрані перед вами."
 
-#: port/frontend/shell/vr_settings.cpp:288
+#: port/frontend/shell/vr_settings.cpp:262
 msgid "The game in 3D"
 msgstr "Гра в 3D"
 
-#: port/frontend/shell/vr_settings.cpp:288
+#: port/frontend/shell/vr_settings.cpp:262
 msgid "A flat screen"
 msgstr "Плоский екран"
 
-#: port/frontend/shell/vr_settings.cpp:290
+#: port/frontend/shell/vr_settings.cpp:264
 msgid "Camera"
 msgstr "Камера"
 
-#: port/frontend/shell/vr_settings.cpp:290
+#: port/frontend/shell/vr_settings.cpp:264
 msgid "First person is the one made for VR."
 msgstr "Вигляд від першої особи створено для VR."
 
-#: port/frontend/shell/vr_settings.cpp:291 port/frontend/shell/vr_settings.cpp:293
+#: port/frontend/shell/vr_settings.cpp:265 port/frontend/shell/vr_settings.cpp:267
 msgid "First person"
 msgstr "Від першої особи"
 
-#: port/frontend/shell/vr_settings.cpp:291 port/frontend/shell/vr_settings.cpp:293
+#: port/frontend/shell/vr_settings.cpp:265 port/frontend/shell/vr_settings.cpp:267
 msgid "Third person"
 msgstr "Від третьої особи"
 
-#: port/frontend/shell/vr_settings.cpp:292
+#: port/frontend/shell/vr_settings.cpp:266
 msgid "Cutscenes"
 msgstr "Ролики"
 
-#: port/frontend/shell/vr_settings.cpp:292
+#: port/frontend/shell/vr_settings.cpp:266
 msgid "Mixed shows each scene as it works best."
 msgstr "Змішаний показує кожну сцену так, як найкраще."
 
-#: port/frontend/shell/vr_settings.cpp:293
+#: port/frontend/shell/vr_settings.cpp:267
 msgid "Mixed"
 msgstr "Змішаний"
 
-#: port/frontend/shell/vr_settings.cpp:294
+#: port/frontend/shell/vr_settings.cpp:268
 msgid "Play position"
 msgstr "Положення"
 
-#: port/frontend/shell/vr_settings.cpp:295
+#: port/frontend/shell/vr_settings.cpp:269
 msgid "Standing"
 msgstr "Стоячи"
 
-#: port/frontend/shell/vr_settings.cpp:295
+#: port/frontend/shell/vr_settings.cpp:269
 msgid "Seated"
 msgstr "Сидячи"
 
-#: port/frontend/shell/vr_settings.cpp:296
+#: port/frontend/shell/vr_settings.cpp:270
 msgid "Height"
 msgstr "Висота"
 
-#: port/frontend/shell/vr_settings.cpp:296
+#: port/frontend/shell/vr_settings.cpp:270
 msgid "Raises or lowers your eyes in the game."
 msgstr "Піднімає або опускає ваші очі в грі."
 
-#: port/frontend/shell/vr_settings.cpp:299
+#: port/frontend/shell/vr_settings.cpp:273
 msgid "Turning"
 msgstr "Поворот"
 
-#: port/frontend/shell/vr_settings.cpp:299
+#: port/frontend/shell/vr_settings.cpp:273
 msgid "Snap turns in steps are easier on the stomach."
 msgstr "Поворот кроками легший для шлунка."
 
-#: port/frontend/shell/vr_settings.cpp:300 port/frontend/shell/vr_settings.cpp:300 port/frontend/shell/vr_settings.cpp:300
+#: port/frontend/shell/vr_settings.cpp:274 port/frontend/shell/vr_settings.cpp:274 port/frontend/shell/vr_settings.cpp:274
 msgid "Snap {0}"
 msgstr "Крок {0}"
 
-#: port/frontend/shell/vr_settings.cpp:300
+#: port/frontend/shell/vr_settings.cpp:274
 msgid "Smooth, slow"
 msgstr "Плавно, повільно"
 
-#: port/frontend/shell/vr_settings.cpp:300
+#: port/frontend/shell/vr_settings.cpp:274
 msgid "Smooth, fast"
 msgstr "Плавно, швидко"
 
-#: port/frontend/shell/vr_settings.cpp:301
+#: port/frontend/shell/vr_settings.cpp:275
 msgid "Walk towards"
 msgstr "Іти туди, куди"
 
-#: port/frontend/shell/vr_settings.cpp:302
+#: port/frontend/shell/vr_settings.cpp:276
 msgid "Where you look"
 msgstr "Ви дивитеся"
 
-#: port/frontend/shell/vr_settings.cpp:302
+#: port/frontend/shell/vr_settings.cpp:276
 msgid "Where the controller points"
 msgstr "Вказує контролер"
 
-#: port/frontend/shell/vr_settings.cpp:303
+#: port/frontend/shell/vr_settings.cpp:277
 msgid "Swings"
 msgstr "Замахи"
 
-#: port/frontend/shell/vr_settings.cpp:303
+#: port/frontend/shell/vr_settings.cpp:277
 msgid "Relaxed counts smaller swings as hits."
 msgstr "М'який зараховує й менші замахи."
 
-#: port/frontend/shell/vr_settings.cpp:304
+#: port/frontend/shell/vr_settings.cpp:278
 msgid "Normal"
 msgstr "Звичайний"
 
-#: port/frontend/shell/vr_settings.cpp:304
+#: port/frontend/shell/vr_settings.cpp:278
 msgid "Relaxed"
 msgstr "М'який"
 
-#: port/frontend/shell/vr_settings.cpp:305
+#: port/frontend/shell/vr_settings.cpp:279
 msgid "One hit per swing"
 msgstr "Один удар за замах"
 
-#: port/frontend/shell/vr_settings.cpp:306
+#: port/frontend/shell/vr_settings.cpp:280
 msgid "Left-handed"
 msgstr "Шульга"
 
-#: port/frontend/shell/vr_settings.cpp:308
+#: port/frontend/shell/vr_settings.cpp:282
 msgid "Menus follow your view"
 msgstr "Меню стежать за поглядом"
 
-#: port/frontend/shell/vr_settings.cpp:309
+#: port/frontend/shell/vr_settings.cpp:283
 msgid "Menu distance"
 msgstr "Відстань до меню"
 
-#: port/frontend/shell/vr_settings.cpp:314
+#: port/frontend/shell/vr_settings.cpp:285
 msgid "Menu size"
 msgstr "Розмір меню"
 
-#: port/frontend/shell/vr_settings.cpp:319
+#: port/frontend/shell/vr_settings.cpp:287
 msgid "Black bars in cutscenes"
 msgstr "Чорні смуги в роликах"
 
-#: port/frontend/shell/vr_settings.cpp:321
+#: port/frontend/shell/vr_settings.cpp:289
 msgid "Hand angle"
 msgstr "Кут рук"
 
-#: port/frontend/shell/vr_settings.cpp:321
+#: port/frontend/shell/vr_settings.cpp:289
 msgid "Tilts Link's hands against the Sense controllers, if they point wrong."
 msgstr "Нахиляє руки Лінка щодо контролерів Sense, якщо вони вказують не туди."
 
-#: port/frontend/shell/vr_settings.cpp:323
+#: port/frontend/shell/vr_settings.cpp:291
 msgid "Aim angle"
 msgstr "Кут прицілу"
 
-#: port/frontend/shell/vr_settings.cpp:323
+#: port/frontend/shell/vr_settings.cpp:291
 msgid "Tilts where the bow and the hands aim."
 msgstr "Нахиляє, куди цілять лук і руки."
 
-#: port/frontend/shell/vr_settings.cpp:326
+#: port/frontend/shell/vr_settings.cpp:294
 msgid "Back to BetterVR's defaults"
 msgstr "Повернути налаштування BetterVR"
 
-#: port/frontend/shell/vr_settings.cpp:326
+#: port/frontend/shell/vr_settings.cpp:294
 msgid "Every setting on this page as BetterVR comes."
 msgstr "Усі налаштування цієї сторінки, як у BetterVR."
 
-#: port/frontend/shell/vr_settings.cpp:367
+#: port/frontend/shell/vr_settings.cpp:335
 msgid "VR settings as BetterVR comes"
 msgstr "Налаштування VR як у BetterVR"
 

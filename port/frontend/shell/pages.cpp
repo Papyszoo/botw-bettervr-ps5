@@ -298,6 +298,12 @@ namespace ps5shell
 		}
 	}
 
+	// A pack's drawn name: the ones BetterVR keeps on in VR say that the choice is the TV's.
+	std::string PackLabel(const ps5emu::GraphicPackInfo& pack)
+	{
+		return pack.tvOnly ? pack.name + std::string(" · ") + Tr("TV only") : pack.name;
+	}
+
 	void Shell::PacksDraw(Canvas& canvas)
 	{
 		Game& game = m_games[m_packsGame];
@@ -333,7 +339,7 @@ namespace ps5shell
 				}
 				const auto& pack = m_packs[item.pack];
 				canvas.Rect(box, 16, focused ? Surface2() : Surface());
-				canvas.Text(Style(kBodyStyle), box.x + 24, box.CentreY() - 19, pack.name, kText, box.w - 160, 1);
+				canvas.Text(Style(kBodyStyle), box.x + 24, box.CentreY() - 19, PackLabel(pack), kText, box.w - 160, 1);
 				DrawToggle(canvas, box.Right() - 24 - 64, box.CentreY() - 18, pack.enabled, focused);
 				if (focused && !m_presetsFocus)
 					Focus(box, 16);
@@ -352,7 +358,7 @@ namespace ps5shell
 		canvas.Text(Style(kOverlineStyle), x, y, pack->folder.empty() ? std::string(Tr("Graphic pack")) : Tr("Graphic pack") + std::string(" · ") + pack->folder,
 			Secondary(), kDetailWidth - 80, 1);
 		y += 34;
-		const ui::TextBlock name = canvas.Text(Style(kHeadingStyle), x, y, pack->name, kText, kDetailWidth - 80, 2);
+		const ui::TextBlock name = canvas.Text(Style(kHeadingStyle), x, y, PackLabel(*pack), kText, kDetailWidth - 80, 2);
 		y += name.height + 10;
 		const ui::TextBlock description = canvas.Text(Style({22, ui::Weight::Regular, 1.45f}), x, y,
 			pack->description.empty() ? std::string(Tr("This pack has no description.")) : pack->description, Secondary(), kDetailWidth - 80, 6);

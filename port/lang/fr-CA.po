@@ -70,22 +70,22 @@ msgstr "Les proportions d’origine gardent celles de l’image, avec des bandes
 msgid "Cemu's notes in a corner while the game builds shaders. Off hides them; they are built either way."
 msgstr "Les notes de Cemu dans un coin pendant que le jeu compile ses shaders. Désactivé les masque; ils sont compilés dans tous les cas."
 
-#: port/app/ingame.cpp:263
+#: port/app/ingame.cpp:267
 #, menu
 msgid "Cross turns it on or off; the game shows it at once."
 msgstr "Croix l’active ou le désactive; le jeu l’applique aussitôt."
 
-#: port/app/ingame.cpp:273
+#: port/app/ingame.cpp:277
 #, menu
 msgid "Left and Right choose another; the game shows it at once."
 msgstr "Gauche et Droite en choisissent un autre; le jeu l’applique aussitôt."
 
-#: port/app/ingame.cpp:310
+#: port/app/ingame.cpp:314
 #, menu
 msgid "Left and Right choose a figure, Cross puts it on; Empty takes the one there off."
 msgstr "Gauche et Droite choisissent une figurine, Croix la pose; Vide retire celle qui s’y trouve."
 
-#: port/app/ingame.cpp:329
+#: port/app/ingame.cpp:333
 #, menu
 msgid "Left and Right choose an amiibo dump; Cross touches it to the GamePad when the game asks for one."
 msgstr "Gauche et Droite choisissent un dump d’amiibo; Croix le pose sur le GamePad quand le jeu en demande un."
@@ -165,19 +165,19 @@ msgstr "Rapide économise du temps GPU ; Net moyenne quatre échantillons par pi
 msgid "Play in VR"
 msgstr "Jouer en RV"
 
-#: port/frontend/shell/pages.cpp:306
+#: port/frontend/shell/pages.cpp:312
 msgid "Cross turns a pack on or off; Right goes to its presets. Choosing a preset turns its pack on. Changes apply at the next start."
 msgstr "Croix active ou désactive un pack; Droite ouvre ses préréglages. Choisir un préréglage active son pack. Les changements s’appliquent au prochain lancement."
 
-#: port/frontend/shell/pages.cpp:437
+#: port/frontend/shell/pages.cpp:443
 msgid "How far the left stick moves before the game sees it. Raise it if a character drifts when you let go of the stick; lower it for finer control."
 msgstr "La distance que parcourt le joystick gauche avant que le jeu la remarque. Augmentez-la si un personnage avance tout seul quand vous lâchez le joystick; baissez-la pour un contrôle plus fin."
 
-#: port/frontend/shell/pages.cpp:439
+#: port/frontend/shell/pages.cpp:445
 msgid "How far the right stick moves before the game sees it. Raise it if the camera drifts when you let go of the stick; lower it for finer control."
 msgstr "La distance que parcourt le joystick droit avant que le jeu la remarque. Augmentez-la si la caméra tourne toute seule quand vous lâchez le joystick; baissez-la pour un contrôle plus fin."
 
-#: port/frontend/shell/pages.cpp:443
+#: port/frontend/shell/pages.cpp:449
 msgid ""
 "What a click of the touchpad is for this player.\n"
 "Touches the screen: it touches the GamePad's screen where your finger is.\n"
@@ -191,7 +191,7 @@ msgstr ""
 "Automatique : un toucher avec le GamePad, une touche avec les autres manettes, qui n’ont pas d’écran.\n"
 "Dans tous les cas, clic du pavé tactile + OPTIONS, L1 ou R1 restent les raccourcis."
 
-#: port/frontend/shell/pages.cpp:875
+#: port/frontend/shell/pages.cpp:881
 msgid "{0} second left; then it stays as it was. The touchpad's click counts too."
 msgid_plural "{0} seconds left; then it stays as it was. The touchpad's click counts too."
 msgstr[0] "Encore {0} seconde; ensuite rien ne change. Le clic du pavé tactile compte aussi."
