@@ -191,6 +191,10 @@ bool submit(const Pose &render_pose);
 // begin_frame() opened: the layer then carries the pose and the time as a pair, as predicted_pose() below asks. 0 keeps
 // the frame's own display time (display_time_us()).
 bool submit(const Pose &render_pose, uint64_t render_time_us);
+// The frame begin_frame() opened shows the last submitted image again, with the pose and time it was submitted with, and
+// the buffer is not advanced: for a caller that holds a picture while it keeps drawing (BotW-BetterVR on PS5's Hold
+// Test). False, submitting nothing, with no open frame or no image submitted yet.
+bool submit_last();
 
 // The pose Hmd2 predicted for the frame begin_frame() opened (the same value
 // begin_frame() queried). Convenience for "next frame"; use the overload below

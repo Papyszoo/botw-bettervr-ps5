@@ -2,7 +2,7 @@
 // BotW-BetterVR on PS5: the pure parts of the Reprojection (Debug) card's Frame Time and Head Pose rows
 // (runtime.cpp's submit and xrLocateViews): which display time a frame goes to Hmd2 with, how far ahead of the open slot
 // the Landing head pose looks, the min/avg/max of the latch-to-display lateness the short state line prints, and the
-// landing-minus-render gap and head-pose probe lines.
+// landing-minus-render gap and head-pose probe lines, the compose-to-display line and the Hold Test's steps.
 #ifndef PS5_BETTERVR_FRAME_TIME_H
 #define PS5_BETTERVR_FRAME_TIME_H
 
@@ -235,6 +235,74 @@ namespace ps5ft
 			return std::snprintf(out, size, "no frame with a latch time");
 		return std::snprintf(out, size, "render %.1f/%.1f/%.1f, landing %.1f/%.1f/%.1f (%u frames)", render.min, render.Avg(), render.max,
 			landing.min, landing.Avg(), landing.max, (unsigned)render.count);
+	}
+	// "compose to display ms min/avg/max 12.3/15.0/20.1 (590 frames)", or "no frame" when there is none: when the compose of
+	// a frame was submitted against the display time of the slot it landed in, for the frames since the last Take
+	inline int FormatComposeToDisplay(char* out, size_t size, const Lateness& lateness)
+	{
+		if (lateness.count == 0)
+			return std::snprintf(out, size, "Compose to display ms min/avg/max: no frame");
+		return std::snprintf(out, size, "Compose to display ms min/avg/max: %.1f/%.1f/%.1f (%u frames)", lateness.min, lateness.Avg(), lateness.max,
+			(unsigned)lateness.count);
+	}
+
+	// The Hold Test button (Reprojection (Debug) card): for kHoldUs the last complete stereo picture is submitted again with
+	// its own render pose and time, and no new game frame reaches the headset (the game keeps running); then frames go
+	// out as before. A press waits (`armed`) for a frame that is a complete stereo picture with a known render pose, so the
+	// menu can be closed first; that frame is submitted as always and is the one held.
+	constexpr uint64_t kHoldUs = 5'000'000;
+
+	struct HoldState
+	{
+		bool armed = false;   // pressed, waiting for the first stereo frame
+		bool holding = false; // the picture of the frame that started it is being shown again
+		uint64_t untilUs = 0; // the console clock time the hold ends at
+	};
+
+	enum class HoldAction
+	{
+		Submit,  // the frame goes out as without a hold
+		Start,   // the frame goes out as always and is the picture held from the next frame on
+		Repeat,  // the frame's own picture is dropped: the held one is submitted again
+		End,     // the 5 s are over: the frame goes out as always
+		Abort    // the frame is not a stereo picture (the menu or a cutscene): it goes out as always
+	};
+
+	// One frame's step. `press` is a Hold Test press since the last step, `holdable` whether this frame is a complete stereo
+	// picture with a known render pose, `nowUs` the console clock.
+	inline HoldAction HoldStep(HoldState& hold, bool press, bool holdable, uint64_t nowUs)
+	{
+		if (press && !hold.holding)
+			hold.armed = true;
+		if (hold.holding)
+		{
+			if (!holdable)
+			{
+				hold.holding = false;
+				return HoldAction::Abort;
+			}
+			if (nowUs >= hold.untilUs)
+			{
+				hold.holding = false;
+				return HoldAction::End;
+			}
+			return HoldAction::Repeat;
+		}
+		if (hold.armed && holdable)
+		{
+			hold.armed = false;
+			hold.holding = true;
+			hold.untilUs = nowUs + kHoldUs;
+			return HoldAction::Start;
+		}
+		return HoldAction::Submit;
+	}
+
+	// the frame that was to start a hold did not reach Hmd2: the press stays armed for the next stereo frame
+	inline void HoldStartFailed(HoldState& hold)
+	{
+		hold.holding = false;
+		hold.armed = true;
 	}
 }
 

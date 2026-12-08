@@ -190,6 +190,53 @@ int main() {
         Check(std::string(text) == "render 10.0/15.0/20.0, landing 20.0/25.0/30.0 (2 frames)", "the lateness text");
     }
 
+    // the compose-to-display line
+    {
+        ps5ft::Lateness lateness;
+        char text[96];
+        ps5ft::FormatComposeToDisplay(text, sizeof(text), lateness);
+        Check(std::string(text) == "Compose to display ms min/avg/max: no frame", "no frame says so");
+        lateness.Add(10.0), lateness.Add(20.0), lateness.Add(-2.0);
+        ps5ft::FormatComposeToDisplay(text, sizeof(text), lateness);
+        Check(std::string(text) == "Compose to display ms min/avg/max: -2.0/9.3/20.0 (3 frames)", "the compose-to-display text");
+        lateness.Reset();
+        lateness.Add(-123456.7), lateness.Add(123456.7);
+        ps5ft::FormatComposeToDisplay(text, sizeof(text), lateness);
+        Check(std::string(text).size() < 90, "the worst-case compose-to-display line fits its buffer, far inside the log's 512");
+    }
+
+    // the Hold Test's steps
+    {
+        using ps5ft::HoldAction;
+        ps5ft::HoldState hold;
+        uint64_t now = 1000000;
+        Check(ps5ft::HoldStep(hold, false, true, now) == HoldAction::Submit && !hold.armed && !hold.holding, "no press, no hold: frames go out as always");
+        Check(ps5ft::HoldStep(hold, true, false, now) == HoldAction::Submit && hold.armed && !hold.holding, "a press with the menu open (not a stereo picture) waits");
+        Check(ps5ft::HoldStep(hold, false, false, now += 16667) == HoldAction::Submit && hold.armed, "the press keeps waiting while the menu is open");
+        Check(ps5ft::HoldStep(hold, false, true, now += 16667) == HoldAction::Start && hold.holding && !hold.armed && hold.untilUs == now + ps5ft::kHoldUs,
+            "the first stereo frame after the menu starts the hold and ends 5 s later");
+        const uint64_t start = now;
+        Check(ps5ft::HoldStep(hold, false, true, now += 16667) == HoldAction::Repeat, "the next frames show the held picture again");
+        Check(ps5ft::HoldStep(hold, true, true, now += 16667) == HoldAction::Repeat && !hold.armed, "a press during the hold is ignored, not queued");
+        Check(ps5ft::HoldStep(hold, false, true, start + ps5ft::kHoldUs - 1) == HoldAction::Repeat, "still held 1 us before the end");
+        Check(ps5ft::HoldStep(hold, false, true, start + ps5ft::kHoldUs) == HoldAction::End && !hold.holding && !hold.armed, "the hold ends after 5 s and frames resume");
+        Check(ps5ft::HoldStep(hold, false, true, start + ps5ft::kHoldUs + 16667) == HoldAction::Submit, "after the end frames go out as always, with no second hold");
+
+        // the menu opened during a hold ends it at once, so it is never hidden behind the held picture
+        ps5ft::HoldState menu;
+        ps5ft::HoldStep(menu, true, true, now);
+        Check(menu.holding, "a press with a stereo picture on screen starts at once");
+        Check(ps5ft::HoldStep(menu, false, true, now + 1) == HoldAction::Repeat, "held");
+        Check(ps5ft::HoldStep(menu, false, false, now + 2) == HoldAction::Abort && !menu.holding && !menu.armed, "a frame that is not a stereo picture ends the hold");
+        Check(ps5ft::HoldStep(menu, false, true, now + 3) == HoldAction::Submit, "and the frames after it go out as always");
+
+        // a started frame that did not reach Hmd2 leaves the press armed
+        ps5ft::HoldState failed;
+        ps5ft::HoldStep(failed, true, true, now);
+        ps5ft::HoldStartFailed(failed);
+        Check(!failed.holding && failed.armed && ps5ft::HoldStep(failed, false, true, now + 1) == HoldAction::Start, "a failed start tries again on the next stereo frame");
+    }
+
     // the whole state line stays well inside the log's 512 characters
     {
         ps5ft::Lateness render, landing;
@@ -243,6 +290,16 @@ int main() {
                   Contains(runtime, "Glow Test %s, Beast Clouds %s") && Contains(runtime, "ps5ft::BeastCloudsName(ps5ft::BeastCloudsFromValue(s_beastClouds.load(std::memory_order_relaxed)))") &&
                   Contains(runtime, "extern \"C\" int BetterVR_PS5_BeastCloudsAnswer(bool haveBackdropView)") && Contains(runtime, "extern \"C\" void BetterVR_PS5_SetBeastClouds(int mode)"),
             "Beast Clouds defaults to Main View, the rows' text names it and the host reads it through BetterVR_PS5_BeastCloudsAnswer");
+        Check(Contains(runtime, "ps5ft::FormatComposeToDisplay(composeLate, sizeof(composeLate), session->latenessCompose);") && Contains(runtime, "Log(\"%s\", composeLate);") &&
+                  Contains(runtime, "session->latenessCompose.Add(ps5ft::LatenessMs(landingTimeUs, session->composeAt));") &&
+                  Contains(runtime, "session->composeAt = sceKernelGetProcessTime();"),
+            "the compose-to-display line is its own Log call, from the compose's submit time and the landing slot");
+        Check(Contains(runtime, "ps5ft::HoldStep(session->hold, s_holdPressed.exchange(false, std::memory_order_relaxed), session->composeHoldable,") &&
+                  Contains(runtime, "holdAction == ps5ft::HoldAction::Repeat && hmd2::submit_last()") &&
+                  Contains(runtime, "extern \"C\" void BetterVR_PS5_HoldTest()") &&
+                  Contains(runtime, "session->composeHoldable = compose == ComposeMode::Stereo && (params.flags & 3u) == 3u && projection && found && !kept && !stalePair && !monoViews;"),
+            "the Hold Test submits the held picture again only while the frame is a stereo picture, and every other frame is submitted as before");
+        Check(Contains(runtime, "if (!submitted)\n\t\t\tsubmitted = reprojectionOn ? hmd2::submit(renderPose, submitTimeUs) : hmd2::submit();"), "a frame with no hold is submitted exactly as before");
         Check(Contains(runtime, "Log(\"Reprojection (Debug) state: %s; latch to display ms min/avg/max: %s; render time clamped %llu, no matching pair %llu\", rows, lateness,"), "the state line is its own Log call");
         Check(Contains(runtime, "\"plane quads %llu; TV mirror %s, shown %llu skipped %llu%s\""), "the frames line's format is unchanged");
     }

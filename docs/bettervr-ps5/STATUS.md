@@ -8,7 +8,7 @@ the console keyboard is 77, the tutorial shrine 78 and the cutscene height 79.
 
 ## v0.9 test build
 
-One install covers all seventeen requests this build adds: the `BotW-VR-v...zip` from the green "BetterVR build"
+One install covers all eighteen requests this build adds: the `BotW-VR-v...zip` from the green "BetterVR build"
 run on this head. Run them in this order so a setting is changed once; each request's steps, log lines and
 what to send are in its own section below.
 
@@ -52,9 +52,13 @@ what to send are in its own section below.
     red light in Vah Ruta, holding still: Capture Both Eyes once per Glow Test value (Off, Skip Light Row 6, Skip Particle
     Rewrite, Light Row 6 Per Eye), and say for each whether the floor glow moved or vanished. Then in Vah Ruta at night,
     looking at the soft green circle in front of the view: Beast Clouds Main View, Recorded and Backdrop View, and say for
-    each whether the circle stayed, moved or vanished. Send the boot log.
+    each whether the circle stayed, moved or vanished. Send the boot log. (The Glow Test buttons now read Off, No Row6, No Part
+    and Per Eye; the Beast Clouds buttons Main, Recorded and Backdrop.)
+18. **Test request 110 (hold test).** In the open world, standing still: Reprojection (Debug) Hold Test (5 s), close the menu,
+    and turn the head slowly about 30 degrees left and back within the 5 seconds. Say whether the frozen picture stays fixed
+    in the world or moves with the head. Send the boot log.
 
-Built, untested on console. **Checks.** The patch check applies all 81 BetterVR patches from `07abe223` and
+Built, untested on console. **Checks.** The patch check applies all 82 BetterVR patches from `07abe223` and
 all 76 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa patches 0006, 0008 and 0009
 and 0001-0006 to `75238ae4` in a temporary index. `tools/tests/test-bettervr-relation.sh` (the relation tracker,
 compiled from the patch and run), `tools/tests/test-bettervr-late-frame.cpp` (compiled and
@@ -64,6 +68,31 @@ compiled from the patch and run), `tools/tests/test-bettervr-frame-time.cpp` (co
 angles and a whole burst, then `tools/eye-capture.py` over the folder), `tools/tests/test-prompt-diag.sh`,
 `tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
 `python3 -B tools/lang.py check` pass.
+
+## 2026-12-08: a Hold Test button, a compose-to-display line and shorter labels in the Reprojection (Debug) card; built, untested on console
+
+**Change.** Patch 0083 (menu only), `port/bettervr/xr/runtime.cpp`, `frame_time.h` and `third_party/hmd2` (`hmd2::submit_last`). The pack
+source and `patch_compiled.asm` are not touched.
+- **Hold Test (5 s)** button in Advanced > Reprojection (Debug). Press it, then close the menu: from the first stereo picture after
+  the menu is closed, for 5 seconds each headset frame is the last stereo picture again, submitted with its own render pose and
+  time, and no new game frame reaches the headset. The game keeps running and composing; after 5 seconds the game's pictures are
+  submitted as before. The menu, a cutscene's flat picture or any frame that is not a complete stereo picture ends the hold at
+  once. With no press the submit path is the one of the build before.
+- **Compose to display.** One line every 600 frames, next to the `state` line: the display time of the slot a frame lands in minus
+  the time its compose was submitted, min/avg/max in ms. It says how long the picture waits between our compose and the display.
+- **Labels.** The Glow Test buttons read Off, No Row6, No Part and Per Eye (Skip Light Row 6, Skip Particle Rewrite and Light Row 6
+  Per Eye in the row's text and in the `row changed` and `state` lines); the Beast Clouds buttons read Main, Recorded and Backdrop.
+
+**Log.**
+- `Hold Test: pressed, it starts with the first stereo picture after the menu is closed`
+- `Hold Test: start, the last stereo picture is held for 5 s; its render pose yaw <deg> deg, pitch <deg> deg`
+- `Hold Test: end, the time is over after <s> s, <n> frames showed the held picture again` (or `this frame is not a stereo picture`
+  when it ended early)
+- `Compose to display ms min/avg/max: <min>/<avg>/<max> (<n> frames)`
+
+**Test request 110 (hold test, 13.60 console; new in this build).** In the open world, standing still, press Reprojection (Debug)
+Hold Test (5 s) and close the menu. Turn the head slowly about 30 degrees left and back within the 5 seconds. Does the frozen picture
+stay fixed in the world, or does it move with the head? Send the boot log (the `Hold Test` lines).
 
 ## 2026-12-08: a Beast Clouds row for the soft green circle in Vah Ruta at night; built, untested on console
 

@@ -452,6 +452,15 @@ struct XrSession_T
 	double latchToDisplayMaxMs = 0;
 	uint64_t timeClamps = 0, timeNoMatch = 0;
 	uint32_t composeFlags = 0;
+	// when the compose of the frame was submitted (us, console clock), and the compose-to-display lateness (ms) of the frames
+	// since the last 600-frame line: the display time of the slot a frame lands in minus that
+	uint64_t composeAt = 0;
+	ps5ft::Lateness latenessCompose;
+	// the Hold Test button's state, and whether the frame composed is a complete stereo picture with a known render pose
+	// (a mono picture, a kept or stale pair and a frame without eye pictures are not)
+	ps5ft::HoldState hold;
+	bool composeHoldable = false;
+	uint64_t holdStartedAt = 0, holdFrames = 0;
 	// what xrEndFrame knew of the frame it composed, kept only while a Capture Both Eyes (Debug) burst runs: the
 	// finish takes it for its own frame (`meta.frame` equals the submitted-frame count then), else the frame is dropped
 	struct
@@ -2429,6 +2438,15 @@ extern "C" void BetterVR_PS5_SetBeastClouds(int mode)
 		LogReprojectionRows();
 }
 
+// The Hold Test button (the same card): a press waits for the first stereo frame, so the menu can be closed first
+static std::atomic<bool> s_holdPressed{false};
+
+extern "C" void BetterVR_PS5_HoldTest()
+{
+	if (!s_holdPressed.exchange(true, std::memory_order_relaxed))
+		Log("Hold Test: pressed, it starts with the first stereo picture after the menu is closed");
+}
+
 // The Head Pose row's own call: 0 Latch Slot, 1 Landing, 2 Begin Pose
 extern "C" void BetterVR_PS5_SetHeadPose(int mode)
 {
@@ -3292,6 +3310,9 @@ namespace
 			session->latenessRender.Add(ps5ft::LatenessMs(renderTimeUs, session->composeLatchAt));
 			session->latenessLanding.Add(ps5ft::LatenessMs(landingTimeUs, session->composeLatchAt));
 		}
+		// when our compose of the frame was submitted, against the display time of the slot it lands in
+		if (session->composeAt != 0 && landingTimeUs != 0)
+			session->latenessCompose.Add(ps5ft::LatenessMs(landingTimeUs, session->composeAt));
 		hmd2::Pose renderPose = reprojectionOn ? ToHmd(renderHead) : hmd2::predicted_pose();
 		if (reprojectionOn && !reprojectionPosition)
 		{
@@ -3300,7 +3321,30 @@ namespace
 				for (int i = 0; i < 3; i++)
 					renderPose.pos[i] = shownPose.pos[i];
 		}
-		const bool submitted = reprojectionOn ? hmd2::submit(renderPose, submitTimeUs) : hmd2::submit();
+		// the Hold Test: while it holds, the frame's own picture is dropped and the last submitted one goes out again with its
+		// own pose and time; every other frame, and every frame with no hold, is submitted as always
+		const ps5ft::HoldAction holdAction = ps5ft::HoldStep(session->hold, s_holdPressed.exchange(false, std::memory_order_relaxed), session->composeHoldable, sceKernelGetProcessTime());
+		bool submitted = holdAction == ps5ft::HoldAction::Repeat && hmd2::submit_last();
+		if (submitted)
+			session->holdFrames++; // only a hold's frames get here: submit_last runs for no other action
+		if (!submitted)
+			submitted = reprojectionOn ? hmd2::submit(renderPose, submitTimeUs) : hmd2::submit();
+		if (holdAction == ps5ft::HoldAction::Start)
+		{
+			if (submitted)
+			{
+				float yaw = 0, pitch = 0;
+				eyecap::YawPitchDegrees(&renderHead.q.x, yaw, pitch);
+				session->holdStartedAt = sceKernelGetProcessTime();
+				session->holdFrames = 0;
+				Log("Hold Test: start, the last stereo picture is held for %.0f s; its render pose yaw %.1f deg, pitch %.1f deg", (double)ps5ft::kHoldUs / 1e6, yaw, pitch);
+			}
+			else
+				ps5ft::HoldStartFailed(session->hold);
+		}
+		else if (holdAction == ps5ft::HoldAction::End || holdAction == ps5ft::HoldAction::Abort)
+			Log("Hold Test: end, %s after %.2f s, %llu frames showed the held picture again", holdAction == ps5ft::HoldAction::End ? "the time is over" : "this frame is not a stereo picture",
+				(double)(sceKernelGetProcessTime() - session->holdStartedAt) / 1e6, (unsigned long long)session->holdFrames);
 		if (submitted)
 			session->lastSubmitAt = sceKernelGetProcessTime(); // the mode line's edge cost counts from here
 		if (submitted && s_eyeCapture.Wanted())
@@ -3346,6 +3390,11 @@ namespace
 				(unsigned long long)session->timeClamps, (unsigned long long)session->timeNoMatch);
 			session->latenessRender.Reset();
 			session->latenessLanding.Reset();
+			// when the compose runs against the display time of its slot, in a line of its own (the log's buffer is 512 characters)
+			char composeLate[96];
+			ps5ft::FormatComposeToDisplay(composeLate, sizeof(composeLate), session->latenessCompose);
+			Log("%s", composeLate);
+			session->latenessCompose.Reset();
 			// the probe line: does the tracker honour the time it is asked for (the head at the open slot's display time T and at
 			// T + one slot, against the head at now), and how late the landing slot is after the slot the views were located for
 			{
@@ -4108,6 +4157,8 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInf
 	session->composeLatchAt = renderLatchAt;
 	session->composeLeadUs = renderLeadUs;
 	session->composeFlags = params.flags;
+	session->composeAt = sceKernelGetProcessTime();
+	session->composeHoldable = compose == ComposeMode::Stereo && (params.flags & 3u) == 3u && projection && found && !kept && !stalePair && !monoViews;
 	if (s_eyeCapture.Wanted())
 	{
 		auto& capture = session->composeCapture;
