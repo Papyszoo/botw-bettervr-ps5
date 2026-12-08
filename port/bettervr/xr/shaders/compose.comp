@@ -20,13 +20,9 @@ layout(push_constant) uniform Params {
 	ivec2 eyeSize;   // one eye of the output, in pixels
 	uint flags;      // 1, 2: left, right eye has a projection view; 4: a HUD; 8: the HUD blends by its alpha;
 	                 // 16: the mono picture (eye 0's view) rides the HUD quad, black outside it; 32: the HUD has mips;
-	                 // 64: the HUD image is UNORM (its bytes are already what they should show);
-	                 // 128: Late Warp (see source)
+	                 // 64: the HUD image is UNORM (its bytes are already what they should show)
 	uint pad;
-	vec4 source[2];  // each eye's image rect in its image, as UVs (u0, v0, u1, v1). With flag 128 the rect is the whole
-	                 // image and these 8 floats are the warp instead: source[0] the rotation (x, y, z, w) from the fresh
-	                 // head's frame to the picture's own, source[1] the tangents (out, in, up, down) of the eyes' fields
-	                 // of view, which are mirrored (left eye: left -out, right in; right eye: left -in, right out)
+	vec4 source[2];  // each eye's image rect in its image, as UVs (u0, v0, u1, v1)
 	float quad[2][9]; // where the HUD quad falls in each eye: eye UV (u, v, 1) dotted with rows 0-2, 3-5 and 6-8
 	                  // gives the quad UV's two numerators and the divisor (a homography); a divisor <= 0 is nowhere
 	ivec2 origin;    // the output pixel this dispatch's first invocation sits at: the eyes are copied at 1x, so
@@ -43,37 +39,15 @@ vec3 toSrgb(vec3 c) {
 	return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
 }
 
-// Late Warp: where in the eye's picture the output pixel at uv is taken from. The pixel's ray through the eye's field of
-// view is turned into the picture's frame by the rotation in source[0] and read back as a UV through the same field of view,
-// held at the picture's edge (ps5ft::WarpSource, tools/tests/test-bettervr-frame-time.cpp, is this function). A ray that
-// turns to the side of the picture's eye or behind it keeps uv.
-vec2 warpUv(int eye, vec2 uv) {
-	const vec4 q = p.source[0];
-	const vec4 t4 = p.source[1];
-	const float tl = eye == 0 ? -t4.x : -t4.y;
-	const float tr = eye == 0 ? t4.y : t4.x;
-	const vec3 d = vec3(tl + (tr - tl) * uv.x, t4.z + (t4.w - t4.z) * uv.y, -1.0);
-	const vec3 t = 2.0 * cross(q.xyz, d);
-	const vec3 r = d + q.w * t + cross(q.xyz, t);
-	if (!(r.z < -0.01))
-		return uv;
-	const vec2 xy = r.xy / -r.z;
-	return clamp(vec2((xy.x - tl) / (tr - tl), (t4.z - xy.y) / (t4.z - t4.w)), 0.0, 1.0);
-}
-
 // One eye's pixel from its image, sampled at uv from 0 to 1 across the image's rect. A 4-tap box
 // covers a downscaled source's pixel footprint (the taps sit (r - 1) / 2 source texels out, which
-// is the centre tap at 1x and a 2x2 box at 2x); an upscale keeps one bilinear tap, and so does a warped frame up to 1.25x, as the blit path's does.
+// is the centre tap at 1x and a 2x2 box at 2x); an upscale keeps one bilinear tap.
 vec3 sampleEye(int eye, vec2 uv) {
-	const bool warped = (p.flags & 128u) != 0u;
-	const vec4 s = warped ? vec4(0.0, 0.0, 1.0, 1.0) : p.source[eye];
-	if (warped)
-		uv = warpUv(eye, uv);
+	const vec4 s = p.source[eye];
 	const vec2 mapped = mix(s.xy, s.zw, uv);
 	const vec2 sourceSize = vec2(textureSize(eyeImage[eye], 0));
 	const vec2 ratio = sourceSize * (s.zw - s.xy) / vec2(p.eyeSize);
-	const float single = warped ? 1.25 : 1.0;
-	if (ratio.x <= single && ratio.y <= single)
+	if (ratio.x <= 1.0 && ratio.y <= 1.0)
 		return textureLod(eyeImage[eye], mapped, 0.0).rgb;
 	const vec2 texel = (s.zw - s.xy) / sourceSize;
 	const vec2 offset = (ratio - 1.0) * 0.5 * texel;

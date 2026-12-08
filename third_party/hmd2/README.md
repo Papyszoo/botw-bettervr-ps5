@@ -56,10 +56,6 @@ tested and working on his console with the PS VR2 Sense controllers and with a D
   (`port/bettervr/xr`) takes that pose from the views BetterVR submits. `submit()` itself is
   unchanged.
 
-- `hmd2::submit_last()` (2026-12-08): the open frame shows the last submitted image again with the
-  pose and time it was submitted with, and the buffer is not advanced (`show_last`'s submit, for a
-  frame that is open on purpose). The runtime's Hold Test uses it. Nothing here has run on a console.
-
 - Adaptive triggers (2026-11-18): `pad_set_trigger_effect` (`scePadSetTriggerEffect`, imported at link
   time under its NID `2JgFB2n9oUM`) for the DualSense, and `sense_set_trigger_effects` for the
   Sense controllers (by name, else `scePadVrControllerSetTriggerEffects` at the 13.60 table's

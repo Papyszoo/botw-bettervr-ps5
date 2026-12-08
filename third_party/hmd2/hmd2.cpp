@@ -1961,16 +1961,6 @@ bool submit(const Pose &render_pose, uint64_t render_time_us) {
     return ok;
 }
 
-bool submit_last() {
-    if (!s.frame_open || !s.have_last)
-        return false;
-    s.frame_open = false;
-    const bool ok = submit_flip(s.last_buf, s.frame, s.last_time != 0 ? s.last_time : s.display_time, s.last_pose);
-    drop_pending(s.frame);
-    s.last_work_us = now_us() - s.frame_started_us;
-    return ok;
-}
-
 Pose predicted_pose() {
     return s.pose;
 }

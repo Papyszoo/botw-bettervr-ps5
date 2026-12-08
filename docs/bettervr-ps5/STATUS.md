@@ -71,6 +71,18 @@ angles and a whole burst, then `tools/eye-capture.py` over the folder), `tools/t
 `tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
 `python3 -B tools/lang.py check` pass.
 
+## 2026-12-08: the answered Late Warp row and Hold Test button are removed; built, untested on console
+
+The console tests answered the last two rows of the Reprojection (Debug) card, so they are removed with all code that existed only
+for them. The Hold Test's frozen picture stayed fixed in the world, so Hmd2 already re-aims a held picture; the picture is the
+same with the button gone. Late Warp changed nothing in the headset, so the frame goes to it as drawn, which is what Off did: the
+compose and submit paths are the previous build's, the shader takes each eye's rect as before (flag 128 is gone), and the 1x copy
+and the scaled blit run on every stereo frame again. `hmd2::submit_last` and the warp and hold helpers in `frame_time.h` are gone
+with them; the compose-to-display line and the Capture Both Eyes (Debug) button stay. The card's row-changed and state text has no
+row left to name, so the state line keeps its lateness and clamp counts alone. Dead code from the removed rows is deleted in the
+BetterVR patch series too: the unused `SessionChoiceSetting` and `SessionBoolSetting` classes, and an empty lock block in
+`stereo_view.cpp`; the 600-frame line's empty text slot is dropped.
+
 ## 2026-12-08: the answered Reprojection (Debug) rows are removed; built, untested on console
 
 The console tests answered most of the Reprojection (Debug) card's rows, so they are removed and their values are fixed:

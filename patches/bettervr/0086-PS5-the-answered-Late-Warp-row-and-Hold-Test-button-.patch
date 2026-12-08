@@ -1,0 +1,147 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Tue, 8 Dec 2026 15:20:13 +0100
+Subject: [PATCH] PS5: the answered Late Warp row and Hold Test button are
+ removed, with the settings and an empty lock they leave behind; built,
+ untested on console
+
+---
+ src/game/botw/camera/stereo_view.cpp |  3 --
+ src/rendering/imgui_menus.cpp        | 11 -----
+ src/utils/mod_settings.h             | 66 ----------------------------
+ 3 files changed, 80 deletions(-)
+
+diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
+index ad2ce4b..38d4718 100644
+--- a/src/game/botw/camera/stereo_view.cpp
++++ b/src/game/botw/camera/stereo_view.cpp
+@@ -2526,9 +2526,6 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
+             SetEyeShared(sharedMem, left, backgroundView, backgroundProj, backgroundNear, record.farZ, mainFovy, aspect, stuff5);
+             Guest::Write(sharedMemAddress, &sharedMem);
+             WriteGuestU32(lookup.shaderCtx + 4, lookup.blockEntry);
+-            {
+-                std::scoped_lock lock(s_backgroundRecordMutex);
+-            }
+             wrote = true;
+         }
+     }
+diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
+index 62ac5f8..3fff429 100644
+--- a/src/rendering/imgui_menus.cpp
++++ b/src/rendering/imgui_menus.cpp
+@@ -35,9 +35,6 @@ extern "C" void BetterVR_PS5_PadInputName(const char* button, char* out, int siz
+ // the runtime's: starts a burst of the two eye pictures as submitted to the headset (port/bettervr/xr/eye_capture.h);
+ // false, doing nothing, while a burst is running or being written
+ extern "C" bool BetterVR_PS5_CaptureBothEyes();
+-// the runtime's: for 5 s after the menu is closed, the last stereo picture is shown again with its own render pose and time,
+-// and no new game frame reaches the headset
+-extern "C" void BetterVR_PS5_HoldTest();
+ #endif
+ 
+ static constexpr ImVec4 kDescriptionColor = ImVec4(0.63f, 0.71f, 0.78f, 1.0f);
+@@ -1786,14 +1783,6 @@ void RND_Renderer::ImGuiOverlay::DrawSystemPage(bool* changed) {
+ #if defined(__PROSPERO__)
+         // the diagnostic rows left after the console tests, live: the defaults are what every earlier build did
+         if (BeginCard("##ReprojectionDebug", "Reprojection (Debug)", false)) {
+-            DrawSetting(nullptr, "Late Warp", "On asks for your head pose again just before each picture is sent to the headset and turns the picture to it, so a quick head turn lags less. Shake your head at bright lights, then try again with it Off. Off in every run.", [&]() {
+-                DrawDebugChoice("LateWarp", settings.lateWarp, "On", "Off", changed);
+-            });
+-            DrawSetting(nullptr, "Hold Test", "Press it, then close the menu: for 5 seconds the last picture is shown again with the head pose it was drawn from, while the game goes on, and then the game's pictures come back. Turn your head slowly about 30 degrees left and back, and say whether the picture stays fixed in the world or moves with your head.", [&]() {
+-                if (WideButton("Hold Test (5 s)")) {
+-                    BetterVR_PS5_HoldTest();
+-                }
+-            });
+             DrawSetting(nullptr, "Capture", "Saves about 1 second (60 frames) of the left and right pictures as they are sent to the headset, with each frame's head pose, to the captures folder. Does nothing while a capture is running.", [&]() {
+                 if (WideButton("Capture Both Eyes (Debug)")) {
+                     BetterVR_PS5_CaptureBothEyes();
+diff --git a/src/utils/mod_settings.h b/src/utils/mod_settings.h
+index 95494a5..7ba475f 100644
+--- a/src/utils/mod_settings.h
++++ b/src/utils/mod_settings.h
+@@ -7,11 +7,6 @@
+ 
+ class ModSettingBase;
+ 
+-#if defined(__PROSPERO__)
+-// port/bettervr/xr/runtime.cpp: the Reprojection (Debug) card's Late Warp value, stored where the frame is submitted
+-extern "C" void BetterVR_PS5_SetLateWarp(bool on);
+-#endif
+-
+ inline std::vector<ModSettingBase*>& SettingRegistry() {
+     static std::vector<ModSettingBase*> registry;
+     return registry;
+@@ -330,57 +325,6 @@ public:
+     }
+ };
+ 
+-#if defined(__PROSPERO__)
+-// A switch that is never kept: it starts at its default in every run (the file always says the default, and a value read
+-// from a file is ignored), for a debug row that must not outlive the session.
+-class SessionBoolSetting : public BoolSetting {
+-public:
+-    using BoolSetting::operator=;
+-    using BoolSetting::BoolSetting;
+-
+-    [[nodiscard]] std::string Serialize() const override {
+-        return defaultValue ? "true" : "false";
+-    }
+-
+-    void Deserialize(std::string_view) override {}
+-};
+-
+-// A choice among a few values (0 to count - 1) that is never kept either: the default in every run, an onChange call on
+-// every set.
+-class SessionChoiceSetting : public ModSetting<int> {
+-private:
+-    void (*m_onChange)(int);
+-    int m_count;
+-
+-public:
+-    using ModSetting<int>::operator=;
+-
+-    SessionChoiceSetting(const char* name, int defaultValue, int count, void (*onChange)(int) = nullptr): ModSetting<int>(name, defaultValue), m_onChange(onChange), m_count(count) {
+-        if (m_onChange != nullptr) {
+-            m_onChange(defaultValue);
+-        }
+-    }
+-
+-    int NormalizeValue(int value) const override {
+-        return value < 0 || value >= m_count ? defaultValue : value;
+-    }
+-
+-    int Set(const int value, std::memory_order order = std::memory_order_seq_cst) override {
+-        const int newValue = ModSetting<int>::Set(value, order);
+-        if (m_onChange != nullptr) {
+-            m_onChange(newValue);
+-        }
+-        return newValue;
+-    }
+-
+-    [[nodiscard]] std::string Serialize() const override {
+-        return std::to_string(defaultValue);
+-    }
+-
+-    void Deserialize(std::string_view) override {}
+-};
+-#endif
+-
+ template <typename T>
+ struct EnumEntry {
+     T value;
+@@ -772,16 +716,6 @@ struct ModSettings {
+     FloatSetting backdropSize{ "DivineBeastBackdropSize", 1.0f, 0.25f, 2.0f };
+     FloatSetting backdropEyeSeparation{ "DivineBeastBackdropEyeSeparation", 0.0f, 0.0f, 1.0f };
+ 
+-#if defined(__PROSPERO__)
+-    // Reprojection debug (port/bettervr/xr/runtime.cpp; the System page's Advanced section): the diagnostics left after the
+-    // console tests. The runtime keeps the value in an atomic it reads where the frame is submitted, so a row takes effect
+-    // on the next frame with no lock. An old settings file without the key keeps the default.
+-    // on: just before each frame is composed the headset's head pose is asked for again and each eye's picture is turned from the
+-    // pose it was drawn from to that one (rotation only), which is also the pose the headset is given with the picture; off:
+-    // the picture goes as drawn (every earlier build); never saved, off in every run
+-    SessionBoolSetting lateWarp{ "LateWarp", false, &BetterVR_PS5_SetLateWarp };
+-#endif
+-
+     // Vibration (the Vibration page, rendering/imgui_menus.cpp): one on/off, strength and set of devices per
+     // situation, and the headset motor's own cap. The defaults are what v0.5.0 did: BetterVR's rumbles and the
+     // game's own pattern on the Sense controllers at full strength, nothing on the headset or the pad. Damage taken
