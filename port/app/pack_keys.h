@@ -102,8 +102,20 @@ namespace ps5emu
 	}
 
 	// The packs BetterVR keeps on in VR, so the title page labels them instead of the choice
-	// reaching the headset.
+	// reaching the headset. rel is the path a pack's rules.txt names, without the game the path
+	// starts with (graphic_packs.cpp, ListGraphicPacks): the Reshade pack's folder is
+	// Workarounds/ReshadeCompatibility, but its path = option calls it "Workarounds/Reshade
+	// Compatibility (Enable Only When Using Reshade)" (.deps/BotW-BetterVR/.../ReshadeCompatibility/rules.txt:4).
 	inline bool ForcedInVr(const std::string& rel)
+	{
+		return rel == "Graphics" || rel == "Mods/FPS++" ||
+			   rel == "Workarounds/Reshade Compatibility (Enable Only When Using Reshade)";
+	}
+
+	// The folder under BreathOfTheWild of one of those packs, as a bundled or downloaded key names
+	// it (BundledRel, DownloadedRel): SavedKey's keys are folders, not paths, so the Reshade pack is
+	// ForcedFolder's "Workarounds/ReshadeCompatibility" and not its path above.
+	inline bool ForcedFolder(const std::string& rel)
 	{
 		return rel == "Graphics" || rel == "Mods/FPS++" || rel == "Workarounds/ReshadeCompatibility";
 	}
@@ -116,7 +128,7 @@ namespace ps5emu
 		const std::string rel = BundledRel(key);
 		if (rel.empty())
 			return key;
-		return ForcedInVr(rel) ? std::string() : DownloadedKey(rel);
+		return ForcedFolder(rel) ? std::string() : DownloadedKey(rel);
 	}
 
 	// One pack as SaveState writes it: the key Cemu knows it by (GraphicPack2::GetNormalizedPathString)

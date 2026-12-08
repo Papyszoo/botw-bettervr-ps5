@@ -63,9 +63,16 @@ int main()
 	Check(DownloadedRel(DownloadedKey("Cheats/Durability")) == "Cheats/Durability" && BundledKey("Mods/FPS++") == "bundled/BreathOfTheWild/Mods/FPS++/rules.txt",
 		"downloaded -> rel -> bundled round trip");
 
-	Check(ForcedInVr("Graphics") && ForcedInVr("Mods/FPS++") && ForcedInVr("Workarounds/ReshadeCompatibility"),
+	// rel as ListGraphicPacks builds it: the pack's rules.txt path without the game it starts
+	// with. The Reshade pack's folder is Workarounds/ReshadeCompatibility, but its path names it
+	// longer (.deps/BotW-BetterVR/resources/graphicPacks/BreathOfTheWild/Workarounds/ReshadeCompatibility/rules.txt:4).
+	const std::string reshade = "Workarounds/Reshade Compatibility (Enable Only When Using Reshade)";
+	Check(ForcedInVr("Graphics") && ForcedInVr("Mods/FPS++") && ForcedInVr(reshade),
 		"the three forced packs are marked TV only");
 	Check(!ForcedInVr("Cheats/Durability") && !ForcedInVr("Graphics ") && !ForcedInVr(""), "another pack is not");
+	Check(ForcedFolder("Graphics") && ForcedFolder("Mods/FPS++") && ForcedFolder("Workarounds/ReshadeCompatibility") &&
+			  !ForcedFolder(reshade),
+		"the keys' folders are forced, and the Reshade pack's folder is not the path it labels with");
 
 	Check(BundledRel(BundledKey("Cheats/Durability")) == "Cheats/Durability" && BundledRel(DownloadedKey("Cheats/Durability")).empty(),
 		"BundledRel reads a bundled key and leaves a downloaded one alone");
