@@ -32,7 +32,7 @@ namespace ps5emu
 		// (:246-270: only successful activations are logged).
 		bool RunsHere(const PackPtr& pack)
 		{
-			const auto data = FileStream::LoadIntoMemory(pack->GetRulesPath());
+			auto data = FileStream::LoadIntoMemory(pack->GetRulesPath());
 			if (!data)
 				return true;
 			IniParser rules(*data);
