@@ -2328,6 +2328,24 @@ extern "C" void BetterVR_PS5_SetStagedViewFix(int mode)
 		Log("Reprojection (Debug) row changed: Staged View Fix %s", names[mode]);
 }
 
+// The Backdrop Staged Pose row (Divine Beast Backdrop (Debug) card; never saved, Off in every run): the host asks for the
+// value (stereo_view.cpp, hook_PrepareBackdropStagedViews), 0 Off, 1 Delta
+static std::atomic<int> s_backdropStagedPose{0};
+
+extern "C" int BetterVR_PS5_BackdropStagedPose()
+{
+	return s_backdropStagedPose.load(std::memory_order_relaxed);
+}
+
+extern "C" void BetterVR_PS5_SetBackdropStagedPose(int mode)
+{
+	static const char* const names[2] = {"Off", "Delta"};
+	if (mode < 0 || mode > 1)
+		mode = 0;
+	if (s_backdropStagedPose.exchange(mode, std::memory_order_relaxed) != mode)
+		Log("Divine Beast Backdrop (Debug) row changed: Backdrop Staged Pose %s", names[mode]);
+}
+
 // The System page's Picture Scaling row (rendering/imgui_menus.cpp, patches/bettervr 0088): Fast is
 // bettervr.json's fastCompose 1, the default, and Sharp its 0. The runtime reads the key at session
 // start as before; a row change is live and writes it back beside the file's other keys.
