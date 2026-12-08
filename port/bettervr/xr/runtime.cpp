@@ -441,8 +441,6 @@ struct XrSession_T
 	// the display time (us) composeHead was predicted for, and the wall time (us, console clock) its views were located at,
 	// 0 when not known: kept with composeHead so the frame goes to Hmd2 with a pose and time that belong together
 	uint64_t composeTimeUs = 0, composeLatchAt = 0;
-	// the Landing lead inside composeTimeUs (0 in the other modes), so the gap measured is the one to the open slot
-	uint64_t composeLeadUs = 0;
 	// the landing-minus-render gaps since the last 600-frame probe line
 	ps5ft::GapStats gapStats;
 	// the latch-to-display lateness (ms) of the frames since the last 600-frame state line, for the render time and for the landing time
@@ -611,7 +609,6 @@ namespace
 		Vec3 shownEye{};
 		Pose shownHead{}; // the tracker's pose of the pair the compositor shows again, for Hmd2
 		uint64_t shownTimeUs = 0; // the display time (us) shownHead was predicted for
-		uint64_t shownLeadUs = 0; // the Landing lead inside shownTimeUs
 		uint64_t shownAtFrame = 0;
 		bool reproject = true; // bettervr.json's "reproject": 0 submits every frame as rendered from the display time's pose
 		// bettervr.json's "asyncCompose": the frame pump's xrWaitFrame, not xrEndFrame on Cemu's GPU thread, waits for a
@@ -663,7 +660,6 @@ namespace
 			Pose trackerHead;
 			uint64_t timeUs;  // the display time (us) trackerHead was predicted for: xrLocateViews's displayTime
 			uint64_t latchAt; // sceKernelGetProcessTime (us) when the views were located
-			uint64_t leadUs;  // how much of timeUs is the Head Pose row's Landing lead past the open slot's display time
 		};
 		Located located[256]; // BetterVR's pose thread locates at 250 Hz: 32 held only 128 ms
 		int nextLocated = 0;
@@ -1343,18 +1339,6 @@ namespace
 		if (s.session == XR_NULL_HANDLE || !s.session->hmdUp)
 			return s.lastHead;
 		const hmd2::Pose head = hmd2::predicted_pose((uint64_t)(time / 1000));
-		if (head.tracked)
-			s.lastHead = FromHmd(head);
-		return s.lastHead;
-	}
-
-	// the head in tracker space as Hmd2 recorded it when it began the open frame (the Head Pose row's Begin Pose); the last
-	// one when it has none
-	Pose TrackerHeadBegin()
-	{
-		if (s.session == XR_NULL_HANDLE || !s.session->hmdUp)
-			return s.lastHead;
-		const hmd2::Pose head = hmd2::predicted_pose();
 		if (head.tracked)
 			s.lastHead = FromHmd(head);
 		return s.lastHead;
@@ -2326,127 +2310,23 @@ extern "C" int BetterVR_PS5_PadTriggersAvailable()
 	return hmd2::pad_triggers_available() ? 1 : 0;
 }
 
-// The menu's Reprojection (Debug) rows (BetterVR's ReprojectionOn, ReprojectionPosition and ReprojectionFrameTimeRender
-// settings, and the Head Pose row below), read where the frame is submitted. Atomics with no lock: the menu's thread
-// stores, the submit reads, and a setting built at startup calls the setter before any session exists.
-// Frame Time: Render (default) submits each frame with the display time its views were located with, Landing with the
-// display time of the Hmd2 frame it lands on (earlier builds).
-static std::atomic<bool> s_reprojectionOn{true}, s_reprojectionPosition{true}, s_frameTimeRender{true};
-// Head Pose (never saved, Latch Slot in every run; ps5ft::HeadPose as an int): the head pose xrLocateViews gives the game's
-// eyes. s_predictLeadUs is the Landing lead measured so far (us, FinishCompose writes it, xrLocateViews reads it).
-static std::atomic<int> s_headPose{(int)ps5ft::HeadPose::LatchSlot};
-static std::atomic<uint64_t> s_predictLeadUs{0};
-// Reflection Eye Shift (also never saved, On in every run): Off makes the pack's water reflection plane use the same point in
-// both eyes (hook_NoteReflectionEyeShift, stereo_view.cpp reads it). It is not read at the submit; only the rows' text names it.
-static std::atomic<bool> s_reflectionEyeShift{true};
-// Light Cap (also never saved, 160 in every run): how many point light blocks of a frame the pack keeps, 48 (earlier builds) or
-// 160 (hook_NoteLightCap, stereo_view.cpp reads it once a frame)
-static std::atomic<bool> s_lightCap48{false};
-// Glow Test (also never saved, Off in every run; ps5ft::GlowTest as an int): which per-eye rewrite of the pack's lights or
-// particles is left out or changed, for the red floor glow in Vah Ruta (hook_NoteGlowTest, stereo_view.cpp reads it)
-static std::atomic<int> s_glowTest{(int)ps5ft::GlowTest::Off};
-// Beast Clouds (also never saved, Main View in every run; ps5ft::BeastClouds as an int): which view the cloud layers of a Divine
-// Beast's background are written with, for the soft green circle in Vah Ruta (hook_NoteCloudView, stereo_view.cpp)
-static std::atomic<int> s_beastClouds{(int)ps5ft::BeastClouds::MainView};
-// Late Warp (also never saved, Off in every run): xrEndFrame asks for a fresh head pose just before the compose and compose.comp
-// turns each eye's picture to it (ps5ft::WarpDelta); that pose and its display time go to Hmd2 with the picture
+// Late Warp (the Reprojection (Debug) card's only setting, never saved, Off in every run): xrEndFrame asks for a fresh
+// head pose just before the compose and compose.comp turns each eye's picture to it (ps5ft::WarpDelta); that pose and its
+// display time go to Hmd2 with the picture
 static std::atomic<bool> s_lateWarp{false};
 
-// The rows' state as the two log lines below print it
+// The row's state as the two log lines below print it
 static void ReprojectionRowsText(char* out, size_t size)
 {
-	std::snprintf(out, size, "Reprojection %s, Position %s, Frame Time %s, Head Pose %s, Reflection Eye Shift %s, Light Cap %u, Glow Test %s, Beast Clouds %s, Late Warp %s",
-		s_reprojectionOn.load(std::memory_order_relaxed) ? "On" : "Off",
-		s_reprojectionPosition.load(std::memory_order_relaxed) ? "On" : "Off",
-		s_frameTimeRender.load(std::memory_order_relaxed) ? "Render" : "Landing",
-		ps5ft::HeadPoseName(ps5ft::HeadPoseFromValue(s_headPose.load(std::memory_order_relaxed))),
-		s_reflectionEyeShift.load(std::memory_order_relaxed) ? "On" : "Off",
-		s_lightCap48.load(std::memory_order_relaxed) ? 48u : 160u,
-		ps5ft::GlowTestName(ps5ft::GlowTestFromValue(s_glowTest.load(std::memory_order_relaxed))),
-		ps5ft::BeastCloudsName(ps5ft::BeastCloudsFromValue(s_beastClouds.load(std::memory_order_relaxed))),
-		s_lateWarp.load(std::memory_order_relaxed) ? "On" : "Off");
+	std::snprintf(out, size, "Late Warp %s", s_lateWarp.load(std::memory_order_relaxed) ? "On" : "Off");
 }
 
-// A row that changes value says so once, with all rows' state, in a line of its own (the 600-frame line below is cut at
-// the log's 512 characters and only names a row while it is off at the print)
+// A row that changes value says so once, with the row's state, in a line of its own
 static void LogReprojectionRows()
 {
-	char rows[224];
+	char rows[32];
 	ReprojectionRowsText(rows, sizeof(rows));
 	Log("Reprojection (Debug) row changed: %s", rows);
-}
-
-extern "C" void BetterVR_PS5_SetReprojection(bool on)
-{
-	if (s_reprojectionOn.exchange(on, std::memory_order_relaxed) != on)
-		LogReprojectionRows();
-}
-
-extern "C" void BetterVR_PS5_SetReprojectionPosition(bool on)
-{
-	if (s_reprojectionPosition.exchange(on, std::memory_order_relaxed) != on)
-		LogReprojectionRows();
-}
-
-extern "C" void BetterVR_PS5_SetFrameTimeRender(bool render)
-{
-	if (s_frameTimeRender.exchange(render, std::memory_order_relaxed) != render)
-		LogReprojectionRows();
-}
-
-// The Reflection Eye Shift row's own calls: the pack asks (through the host's hook) once per eye and frame
-extern "C" bool BetterVR_PS5_ReflectionEyeShift()
-{
-	return s_reflectionEyeShift.load(std::memory_order_relaxed);
-}
-
-extern "C" void BetterVR_PS5_SetReflectionEyeShift(bool on)
-{
-	if (s_reflectionEyeShift.exchange(on, std::memory_order_relaxed) != on)
-		LogReprojectionRows();
-}
-
-// The Light Cap row's own calls: the pack asks (through the host's hook) once a frame
-extern "C" uint32_t BetterVR_PS5_LightCap()
-{
-	return s_lightCap48.load(std::memory_order_relaxed) ? 48u : 160u;
-}
-
-extern "C" void BetterVR_PS5_SetLightCap48(bool on)
-{
-	if (s_lightCap48.exchange(on, std::memory_order_relaxed) != on)
-		LogReprojectionRows();
-}
-
-// The Glow Test row's own calls: the pack asks (through the host's hook) once per eye and frame, the probe line names it
-extern "C" int BetterVR_PS5_GlowTest()
-{
-	return s_glowTest.load(std::memory_order_relaxed);
-}
-
-extern "C" const char* BetterVR_PS5_GlowTestName()
-{
-	return ps5ft::GlowTestName(ps5ft::GlowTestFromValue(s_glowTest.load(std::memory_order_relaxed)));
-}
-
-extern "C" void BetterVR_PS5_SetGlowTest(int mode)
-{
-	const int value = (int)ps5ft::GlowTestFromValue(mode);
-	if (s_glowTest.exchange(value, std::memory_order_relaxed) != value)
-		LogReprojectionRows();
-}
-
-// The Beast Clouds row's own calls: the host's cloud hook asks once per eye and frame inside a Beast
-extern "C" int BetterVR_PS5_BeastCloudsAnswer(bool haveBackdropView)
-{
-	return ps5ft::BeastCloudsAnswer(ps5ft::BeastCloudsFromValue(s_beastClouds.load(std::memory_order_relaxed)), haveBackdropView);
-}
-
-extern "C" void BetterVR_PS5_SetBeastClouds(int mode)
-{
-	const int value = (int)ps5ft::BeastCloudsFromValue(mode);
-	if (s_beastClouds.exchange(value, std::memory_order_relaxed) != value)
-		LogReprojectionRows();
 }
 
 // The Late Warp row's own call
@@ -2463,14 +2343,6 @@ extern "C" void BetterVR_PS5_HoldTest()
 {
 	if (!s_holdPressed.exchange(true, std::memory_order_relaxed))
 		Log("Hold Test: pressed, it starts with the first stereo picture after the menu is closed");
-}
-
-// The Head Pose row's own call: 0 Latch Slot, 1 Landing, 2 Begin Pose
-extern "C" void BetterVR_PS5_SetHeadPose(int mode)
-{
-	const int value = (int)ps5ft::HeadPoseFromValue(mode);
-	if (s_headPose.exchange(value, std::memory_order_relaxed) != value)
-		LogReprojectionRows();
 }
 
 // The menu's Capture Both Eyes (Debug) row (s_eyeCapture, above StartSession).
@@ -3055,14 +2927,10 @@ XRAPI_ATTR XrResult XRAPI_CALL xrLocateViews(XrSession session, const XrViewLoca
 		return XR_SUCCESS;
 	if (capacity < 2)
 		return XR_ERROR_SIZE_INSUFFICIENT;
-	// The Head Pose row: Latch Slot asks the tracker for the open slot's display time (every build so far), Landing for that
-	// time plus the measured landing gap (capped), Begin Pose takes the pose Hmd2 recorded at the open frame's begin, for that
-	// slot's display time. The time stored with the pose in the ring is the one it was asked for, so the pair stays whole.
-	// Hands and controllers are not asked for a time (the latest sample, in the tracker's frame) and the other callers of
-	// info->displayTime (the base space, gaze) keep the open slot, whatever the mode.
-	const ps5ft::HeadPose mode = ps5ft::HeadPoseFromValue(s_headPose.load(std::memory_order_relaxed));
-	const uint64_t leadUs = ps5ft::LeadUs(mode, s_predictLeadUs.load(std::memory_order_relaxed));
-	const Pose trackerHead = mode == ps5ft::HeadPose::BeginPose ? TrackerHeadBegin() : TrackerHeadAt(info->displayTime + (XrTime)leadUs * 1000);
+	// The tracker is asked for the open slot's display time; the time stored with the pose in the ring is the one it was
+	// asked for, so the pair stays whole. Hands and controllers are not asked for a time (the latest sample, in the
+	// tracker's frame) and the other callers of info->displayTime (the base space, gaze) keep the open slot.
+	const Pose trackerHead = TrackerHeadAt(info->displayTime);
 	const Pose head = Compose(s.seat, trackerHead);
 	const Pose base = SpacePose(info->space, info->displayTime);
 	const Pose toBase = Inverse(base);
@@ -3075,7 +2943,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrLocateViews(XrSession session, const XrViewLoca
 		views[eye].fov = eye == 0 ? XrFovf{-out, in, up, -down} : XrFovf{-in, out, up, -down};
 		if (eye == 0)
 		{
-			s.located[s.nextLocated] = {eyePose.p, eyePose.q, trackerHead, (uint64_t)(info->displayTime / 1000) + leadUs, sceKernelGetProcessTime(), leadUs};
+			s.located[s.nextLocated] = {eyePose.p, eyePose.q, trackerHead, (uint64_t)(info->displayTime / 1000), sceKernelGetProcessTime()};
 			s.nextLocated = (s.nextLocated + 1) % (int)(sizeof(s.located) / sizeof(s.located[0]));
 		}
 	}
@@ -3294,19 +3162,13 @@ namespace
 		const uint32_t flags = session->composeFlags;
 		const uint64_t submitStarted = s.profile ? sceKernelGetProcessTime() : 0;
 		// The compositor re-aims a frame by the difference between the pose it is given as the render pose and the
-		// pose it is shown at. The menu's Reprojection (Debug) rows and bettervr.json's "reproject" (already in
-		// renderHead: the display time's own pose when it is 0) decide what it is told: Off submits no render pose,
-		// which is the shown pose (hmd2.cpp: submit() takes the pose begin_frame predicted); Position Off keeps the
-		// render pose's rotation with the shown pose's position.
-		const bool reprojectionOn = s_reprojectionOn.load(std::memory_order_relaxed);
-		const bool reprojectionPosition = s_reprojectionPosition.load(std::memory_order_relaxed);
-		const bool frameTimeRender = s_frameTimeRender.load(std::memory_order_relaxed);
-		// The frame's display time with its pose (hmd2.h: render from exactly these values and this display time). Render
-		// submits the pair xrLocateViews made (composeTimeUs with composeHead, kept together from xrEndFrame, also when
-		// the compose finishes on the frame pump); Landing the display time of the frame it lands on. With Reprojection
-		// Off the pose is Hmd2's own for its own frame, so Frame Time does not apply.
-		// A time more than a display period plus the largest latch-to-display lateness measured so far before the landing slot
-		// is held to that (a kept pair can be seconds old); such frames are counted in the state line.
+		// pose it is shown at; bettervr.json's "reproject" (already in renderHead: the display time's own pose when it
+		// is 0) decides which pose that is.
+		// The frame's display time with its pose (hmd2.h: render from exactly these values and this display time): the
+		// pair xrLocateViews made (composeTimeUs with composeHead, kept together from xrEndFrame, also when the compose
+		// finishes on the frame pump). A time more than a display period plus the largest latch-to-display lateness
+		// measured so far before the landing slot is held to that (a kept pair can be seconds old); such frames are
+		// counted in the state line.
 		const uint64_t landingTimeUs = hmd2::display_time_us();
 		if (session->composeLatchAt != 0 && landingTimeUs != 0)
 			session->latchToDisplayMaxMs = std::max(session->latchToDisplayMaxMs, ps5ft::LatenessMs(landingTimeUs, session->composeLatchAt));
@@ -3314,14 +3176,13 @@ namespace
 		const uint64_t renderTimeUs = ps5ft::ClampRenderTimeUs(session->composeTimeUs, landingTimeUs, (uint64_t)(kFramePeriod / 1000), session->latchToDisplayMaxMs, &timeClamped);
 		session->timeClamps += timeClamped ? 1 : 0;
 		// a frame turned to a fresh head pose (Late Warp) goes to Hmd2 with that pose and its display time
-		const uint64_t submitTimeUs = session->composeWarp ? session->composeFreshTimeUs : ps5ft::SubmitTimeUs(frameTimeRender, renderTimeUs);
-		// how late the slot this frame landed on is after the one its views were located for (the Head Pose row's lead left
-		// out, so the number means the same in every mode): the lead the Landing mode uses, and the probe line's distribution
+		const uint64_t submitTimeUs = session->composeWarp ? session->composeFreshTimeUs : renderTimeUs;
+		// how late the slot this frame landed on is after the one its views were located for, for the probe line's
+		// distribution
 		if (session->composeTimeUs != 0 && landingTimeUs != 0)
 		{
-			const int64_t gapUs = (int64_t)landingTimeUs - (int64_t)(session->composeTimeUs - session->composeLeadUs);
+			const int64_t gapUs = (int64_t)landingTimeUs - (int64_t)session->composeTimeUs;
 			session->gapStats.Add(gapUs);
-			s_predictLeadUs.store(ps5ft::NextLeadUs(s_predictLeadUs.load(std::memory_order_relaxed), gapUs), std::memory_order_relaxed);
 		}
 		// the latch-to-display lateness of both times, for the state line; a frame whose views were not located (no latch) has none
 		if (session->composeLatchAt != 0 && renderTimeUs != 0 && landingTimeUs != 0)
@@ -3332,14 +3193,7 @@ namespace
 		// when our compose of the frame was submitted, against the display time of the slot it lands in
 		if (session->composeAt != 0 && landingTimeUs != 0)
 			session->latenessCompose.Add(ps5ft::LatenessMs(landingTimeUs, session->composeAt));
-		hmd2::Pose renderPose = reprojectionOn ? (session->composeWarp ? session->composeFreshPose : ToHmd(renderHead)) : hmd2::predicted_pose();
-		if (reprojectionOn && !reprojectionPosition)
-		{
-			const hmd2::Pose shownPose = hmd2::predicted_pose();
-			if (shownPose.tracked)
-				for (int i = 0; i < 3; i++)
-					renderPose.pos[i] = shownPose.pos[i];
-		}
+		const hmd2::Pose renderPose = session->composeWarp ? session->composeFreshPose : ToHmd(renderHead);
 		// the Hold Test: while it holds, the frame's own picture is dropped and the last submitted one goes out again with its
 		// own pose and time; every other frame, and every frame with no hold, is submitted as always
 		const ps5ft::HoldAction holdAction = ps5ft::HoldStep(session->hold, s_holdPressed.exchange(false, std::memory_order_relaxed), session->composeHoldable, sceKernelGetProcessTime());
@@ -3347,7 +3201,7 @@ namespace
 		if (submitted)
 			session->holdFrames++; // only a hold's frames get here: submit_last runs for no other action
 		if (!submitted)
-			submitted = reprojectionOn ? hmd2::submit(renderPose, submitTimeUs) : hmd2::submit();
+			submitted = hmd2::submit(renderPose, submitTimeUs);
 		if (holdAction == ps5ft::HoldAction::Start)
 		{
 			if (submitted)
@@ -3398,11 +3252,8 @@ namespace
 			const uint64_t now = sceKernelGetProcessTime();
 			const double seconds = session->lastFrameLogAt ? (double)(now - session->lastFrameLogAt) / 1e6 : 0.0;
 			session->lastFrameLogAt = now;
-			// the Reprojection (Debug) rows, named only while one is off
-			const char* reprojectionText = !reprojectionOn ? "; reprojection off"
-				: !reprojectionPosition ? "; reprojection position off" : "";
-			// the Reprojection (Debug) rows' state and the latch-to-display lateness in a line of their own, not cut by the log's buffer
-			char rows[224], lateness[160];
+			// the Reprojection (Debug) row's state and the latch-to-display lateness in a line of their own, not cut by the log's buffer
+			char rows[32], lateness[160];
 			ReprojectionRowsText(rows, sizeof(rows));
 			ps5ft::FormatLateness(lateness, sizeof(lateness), session->latenessRender, session->latenessLanding);
 			Log("Reprojection (Debug) state: %s; latch to display ms min/avg/max: %s; render time clamped %llu, no matching pair %llu", rows, lateness,
@@ -3463,7 +3314,7 @@ namespace
 				(unsigned long long)session->poseLost, (unsigned long long)session->poseKept, renderHead.p.x, renderHead.p.y, renderHead.p.z,
 				s.handLocated[0].p.x, s.handLocated[0].p.y, s.handLocated[0].p.z, s.handLocated[1].p.x, s.handLocated[1].p.y, s.handLocated[1].p.z,
 				s.hands[0].poseValid ? 1 : 0, s.hands[1].poseValid ? 1 : 0, (unsigned long long)session->planeQuads, s.tv ? "on" : "off",
-				(unsigned long long)session->tvShown, (unsigned long long)session->tvSkipped, reprojectionText);
+				(unsigned long long)session->tvShown, (unsigned long long)session->tvSkipped, "");
 		}
 		if (s.profile)
 		{
@@ -3647,7 +3498,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInf
 	// Hmd2 compares it with the headset's own pose for reprojection. The seat is the game's frame only.
 	Pose renderHead = TrackerHeadAt(info->displayTime);
 	// the display time (us) renderHead was predicted for, and when its views were located (0: not known)
-	uint64_t renderTimeUs = (uint64_t)(info->displayTime / 1000), renderLatchAt = 0, renderLeadUs = 0;
+	uint64_t renderTimeUs = (uint64_t)(info->displayTime / 1000), renderLatchAt = 0;
 	struct
 	{
 		int32_t eyeSize[2];
@@ -3729,12 +3580,10 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInf
 					renderHead = located.trackerHead;
 					renderTimeUs = located.timeUs;
 					renderLatchAt = located.latchAt;
-					renderLeadUs = located.leadUs;
 					found = true;
 					s.shownEye = eyePoses[0].p;
 					s.shownHead = located.trackerHead;
 					s.shownTimeUs = located.timeUs;
-					s.shownLeadUs = located.leadUs;
 					s.shownKnown = true;
 					s.shownAtFrame = session->frames;
 					s.poseKeepLogged = false;
@@ -3750,7 +3599,6 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInf
 			{
 				renderHead = s.shownHead;
 				renderTimeUs = s.shownTimeUs;
-				renderLeadUs = s.shownLeadUs;
 				found = true;
 				kept = true;
 				if (!s.poseKeepLogged)
@@ -3768,7 +3616,6 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInf
 		{
 			renderTimeUs = 0;
 			renderLatchAt = 0;
-			renderLeadUs = 0;
 			++session->timeNoMatch;
 		}
 	}
@@ -3794,7 +3641,6 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInf
 		renderHead = TrackerHeadAt(info->displayTime);
 		renderTimeUs = (uint64_t)(info->displayTime / 1000);
 		renderLatchAt = 0;
-		renderLeadUs = 0;
 	}
 	// The HUD quad is placed with the real eyes, not with the projection's shared view: for a mono
 	// picture both views carry the left eye's pose/FOV, and using that for QuadInEye put the right
@@ -3943,8 +3789,8 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInf
 	hmd2::Pose freshPose{};
 	uint64_t freshTimeUs = 0;
 	double warpDegrees = 0, warpHorizonMs = 0;
-	if (ps5ft::WarpFrameWanted(s_lateWarp.load(std::memory_order_relaxed), s_reprojectionOn.load(std::memory_order_relaxed),
-			compose == ComposeMode::Stereo, (params.flags & 3u) == 3u, found, stalePair, monoViews, session->hmdUp))
+	if (ps5ft::WarpFrameWanted(s_lateWarp.load(std::memory_order_relaxed), compose == ComposeMode::Stereo, (params.flags & 3u) == 3u, found,
+			stalePair, monoViews, session->hmdUp))
 	{
 		float tl[2], tr[2], tu[2], td[2];
 		bool whole = true;
@@ -4220,7 +4066,6 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInf
 	session->composeHead = renderHead;
 	session->composeTimeUs = renderTimeUs;
 	session->composeLatchAt = renderLatchAt;
-	session->composeLeadUs = renderLeadUs;
 	session->composeFlags = params.flags;
 	session->composeAt = sceKernelGetProcessTime();
 	session->composeWarp = lateWarp;

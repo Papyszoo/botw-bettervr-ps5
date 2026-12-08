@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The Reprojection (Debug) card's Frame Time and Head Pose rows (port/bettervr/xr/frame_time.h): which display time a frame
-// is submitted with, the Head Pose row's modes and lead, the lateness statistics and the probe line, and the wiring in runtime.cpp.
+// The Reprojection (Debug) card's remaining diagnostics (port/bettervr/xr/frame_time.h): the render time a frame is
+// submitted with, the lateness statistics and the probe line, the Late Warp and Hold Test steps, and the wiring in runtime.cpp.
 // Run from the repository root.
 #include "bettervr/xr/frame_time.h"
 
@@ -32,36 +32,6 @@ static bool Contains(const std::string& text, const char* needle) {
 }
 
 int main() {
-    // the time a frame goes with
-    Check(ps5ft::SubmitTimeUs(true, 123456) == 123456, "Render submits the time the views were located with");
-    Check(ps5ft::SubmitTimeUs(false, 123456) == 0, "Landing submits 0, which hmd2 takes as the landing frame's own time");
-    Check(ps5ft::SubmitTimeUs(true, 0) == 0, "Render with no known time falls back to the landing time");
-
-    // the Glow Test row: four values, anything else reads Off, the names the row-changed and probe lines print
-    Check(ps5ft::GlowTestFromValue(0) == ps5ft::GlowTest::Off && ps5ft::GlowTestFromValue(1) == ps5ft::GlowTest::SkipLightRow6 &&
-              ps5ft::GlowTestFromValue(2) == ps5ft::GlowTest::SkipParticleRewrite && ps5ft::GlowTestFromValue(3) == ps5ft::GlowTest::LightRow6PerEye,
-        "Glow Test values 0 to 3 are Off, Skip Light Row 6, Skip Particle Rewrite, Light Row 6 Per Eye");
-    Check(ps5ft::GlowTestFromValue(-1) == ps5ft::GlowTest::Off && ps5ft::GlowTestFromValue(ps5ft::kGlowTestCount) == ps5ft::GlowTest::Off,
-        "a Glow Test value out of range reads Off");
-    Check(std::string(ps5ft::GlowTestName(ps5ft::GlowTest::Off)) == "Off" && std::string(ps5ft::GlowTestName(ps5ft::GlowTest::SkipLightRow6)) == "Skip Light Row 6" &&
-              std::string(ps5ft::GlowTestName(ps5ft::GlowTest::SkipParticleRewrite)) == "Skip Particle Rewrite" &&
-              std::string(ps5ft::GlowTestName(ps5ft::GlowTest::LightRow6PerEye)) == "Light Row 6 Per Eye",
-        "Glow Test names");
-
-    // the Beast Clouds row: three values, anything else reads Main View, the names the row-changed line prints, and the host's
-    // answer (0 main eye view, 1 recorded view, 2 background eye view, which needs a background view to have been written)
-    Check(ps5ft::BeastCloudsFromValue(0) == ps5ft::BeastClouds::MainView && ps5ft::BeastCloudsFromValue(1) == ps5ft::BeastClouds::Recorded &&
-              ps5ft::BeastCloudsFromValue(2) == ps5ft::BeastClouds::BackdropView && ps5ft::BeastCloudsFromValue(-1) == ps5ft::BeastClouds::MainView &&
-              ps5ft::BeastCloudsFromValue(ps5ft::kBeastCloudsCount) == ps5ft::BeastClouds::MainView,
-        "Beast Clouds values 0 to 2 are Main View, Recorded, Backdrop View and anything else reads Main View");
-    Check(std::string(ps5ft::BeastCloudsName(ps5ft::BeastClouds::MainView)) == "Main View" && std::string(ps5ft::BeastCloudsName(ps5ft::BeastClouds::Recorded)) == "Recorded" &&
-              std::string(ps5ft::BeastCloudsName(ps5ft::BeastClouds::BackdropView)) == "Backdrop View",
-        "Beast Clouds names");
-    Check(ps5ft::BeastCloudsAnswer(ps5ft::BeastClouds::MainView, true) == 0 && ps5ft::BeastCloudsAnswer(ps5ft::BeastClouds::MainView, false) == 0 &&
-              ps5ft::BeastCloudsAnswer(ps5ft::BeastClouds::Recorded, false) == 1 && ps5ft::BeastCloudsAnswer(ps5ft::BeastClouds::Recorded, true) == 1 &&
-              ps5ft::BeastCloudsAnswer(ps5ft::BeastClouds::BackdropView, true) == 2 && ps5ft::BeastCloudsAnswer(ps5ft::BeastClouds::BackdropView, false) == 0,
-        "Beast Clouds answers: Main View 0, Recorded 1, Backdrop View 2 once a background view exists (0 before)");
-
     // the ring match: newest first, on position and orientation
     {
         struct Entry { float x, z, q[4]; unsigned time; };
@@ -112,36 +82,8 @@ int main() {
         Check(ps5ft::ClampRenderTimeUs(1010000, 1000000, 16667, 10.0, &clamped) == 1010000 && !clamped, "a time after the landing slot is not touched");
     }
 
-    // the Head Pose row: the mode behind each value, and the lead Landing asks for
+    // the landing-minus-render gap and the probe line
     {
-        Check(ps5ft::HeadPoseFromValue(0) == ps5ft::HeadPose::LatchSlot && ps5ft::HeadPoseFromValue(1) == ps5ft::HeadPose::Landing &&
-                  ps5ft::HeadPoseFromValue(2) == ps5ft::HeadPose::BeginPose,
-            "the row's values 0, 1 and 2 are Latch Slot, Landing and Begin Pose");
-        Check(ps5ft::HeadPoseFromValue(-1) == ps5ft::HeadPose::LatchSlot && ps5ft::HeadPoseFromValue(3) == ps5ft::HeadPose::LatchSlot,
-            "a value out of range is Latch Slot, today's behaviour");
-        Check(std::string(ps5ft::HeadPoseName(ps5ft::HeadPose::LatchSlot)) == "Latch Slot" && std::string(ps5ft::HeadPoseName(ps5ft::HeadPose::Landing)) == "Landing" &&
-                  std::string(ps5ft::HeadPoseName(ps5ft::HeadPose::BeginPose)) == "Begin Pose",
-            "the mode names the log prints");
-        Check(ps5ft::LeadUs(ps5ft::HeadPose::LatchSlot, 5000) == 0 && ps5ft::LeadUs(ps5ft::HeadPose::BeginPose, 5000) == 0, "only Landing has a lead");
-        Check(ps5ft::LeadUs(ps5ft::HeadPose::Landing, 5000) == 5000, "Landing's lead is the measured gap");
-        Check(ps5ft::LeadUs(ps5ft::HeadPose::Landing, 16667) == 8300 && ps5ft::LeadUs(ps5ft::HeadPose::Landing, 8300) == 8300 && ps5ft::LeadUs(ps5ft::HeadPose::Landing, 8299) == 8299,
-            "the lead is capped at 8.3 ms");
-        Check(ps5ft::LeadUs(ps5ft::HeadPose::Landing, 0) == 0, "no measured gap, no lead");
-
-        Check(ps5ft::NextLeadUs(0, 8000) == 1000, "the measured lead moves an eighth of the way to a gap");
-        Check(ps5ft::NextLeadUs(8000, 0) == 7000, "and an eighth of the way back");
-        Check(ps5ft::NextLeadUs(0, -5000) == 0 && ps5ft::NextLeadUs(100, -5000) <= 100, "a landing before the views' slot is a gap of 0");
-        Check(ps5ft::NextLeadUs(0, 16667) == 1037, "a gap above the cap counts as the cap (8300 / 8)");
-        Check(ps5ft::NextLeadUs(4000, 4 * 16667 + 1) == 4000 && ps5ft::NextLeadUs(4000, 3600000) == 4000, "a gap of more than four slots (a kept pair) is left out");
-        uint64_t lead = 0;
-        for (int i = 0; i < 200; i++)
-            lead = ps5ft::NextLeadUs(lead, 16667);
-        Check(lead <= ps5ft::kMaxLeadUs && lead >= 8290, "a long run of late frames settles at the cap and never above it");
-        lead = 8300;
-        for (int i = 0; i < 200; i++)
-            lead = ps5ft::NextLeadUs(lead, 0);
-        Check(lead < 8, "a long run of on-time frames brings the lead back to about 0");
-
         Check(ps5ft::GapSlots(0) == 0 && ps5ft::GapSlots(-3000) == 0 && ps5ft::GapSlots(8332) == 0, "a gap under half a slot is 0 slots");
         Check(ps5ft::GapSlots(8333) == 1 && ps5ft::GapSlots(16667) == 1 && ps5ft::GapSlots(24999) == 1, "a gap of about one slot is 1");
         Check(ps5ft::GapSlots(25000) == 2 && ps5ft::GapSlots(1000000) == 2, "a longer gap is more");
@@ -340,13 +282,12 @@ int main() {
 
         // which frames Late Warp is tried for: a kept pair (found, not stale) is turned from its own render pose, a stale pair, a mono
         // picture and a frame without a render pose are not
-        Check(ps5ft::WarpFrameWanted(true, true, true, true, true, false, false, true), "Late Warp: a stereo picture with a known render pose is turned");
-        Check(ps5ft::WarpFrameWanted(true, true, true, true, true, false, false, true) && !ps5ft::WarpFrameWanted(false, true, true, true, true, false, false, true) &&
-                  !ps5ft::WarpFrameWanted(true, false, true, true, true, false, false, true) && !ps5ft::WarpFrameWanted(true, true, false, true, true, false, false, true) &&
-                  !ps5ft::WarpFrameWanted(true, true, true, false, true, false, false, true) && !ps5ft::WarpFrameWanted(true, true, true, true, false, false, false, true) &&
-                  !ps5ft::WarpFrameWanted(true, true, true, true, true, true, false, true) && !ps5ft::WarpFrameWanted(true, true, true, true, true, false, true, true) &&
-                  !ps5ft::WarpFrameWanted(true, true, true, true, true, false, false, false),
-            "Late Warp: each of row off, Reprojection off, mono compose, one eye, no render pose, stale pair, mono picture and no headset leaves a frame as it was");
+        Check(ps5ft::WarpFrameWanted(true, true, true, true, false, false, true), "Late Warp: a stereo picture with a known render pose is turned");
+        Check(ps5ft::WarpFrameWanted(true, true, true, true, false, false, true) && !ps5ft::WarpFrameWanted(false, true, true, true, false, false, true) &&
+                  !ps5ft::WarpFrameWanted(true, false, true, true, false, false, true) && !ps5ft::WarpFrameWanted(true, true, false, true, false, false, true) &&
+                  !ps5ft::WarpFrameWanted(true, true, true, false, false, false, true) && !ps5ft::WarpFrameWanted(true, true, true, true, true, false, true) &&
+                  !ps5ft::WarpFrameWanted(true, true, true, true, false, true, true) && !ps5ft::WarpFrameWanted(true, true, true, true, false, false, false),
+            "Late Warp: each of row off, mono compose, one eye, no render pose, stale pair, mono picture and no headset leaves a frame as it was");
         const float goodQ[4] = {0, 0, 0, 1}, goodP[3] = {0.1f, 1.6f, -0.2f};
         const float inf = std::numeric_limits<float>::infinity(), nan = std::numeric_limits<float>::quiet_NaN();
         const float nanQ[4] = {0, nan, 0, 1}, infQ[4] = {0, 0, 0, inf}, nanP[3] = {0, 1, nan}, infP[3] = {-inf, 0, 0};
@@ -366,9 +307,9 @@ int main() {
         stats.Add(123456.78, 123456.78);
         ps5ft::FormatLateWarp(text, sizeof(text), stats, 600);
         Check(std::string(text).size() < 140, "Late Warp: the worst-case line fits its buffer, far inside the log's 512");
-        // the rows' state text with every row at its longest value
-        const char worstRows[] = "Reprojection Off, Position Off, Frame Time Render, Head Pose Begin Pose, Reflection Eye Shift Off, Light Cap 160, Glow Test Skip Particle Rewrite, Beast Clouds Backdrop View, Late Warp Off";
-        Check(sizeof(worstRows) < 224 && sizeof(worstRows) + 28 + 36 + 100 + 80 < 512, "Late Warp: the rows' text with every row at its longest fits its buffer and the state line fits the log's");
+        // the row's state text
+        const char worstRows[] = "Late Warp Off";
+        Check(sizeof(worstRows) < 32 && sizeof(worstRows) + 28 + 36 + 100 + 80 < 512, "Late Warp: the row's text fits its buffer and the state line fits the log's");
     }
 
     // the whole state line stays well inside the log's 512 characters
@@ -383,10 +324,10 @@ int main() {
     // the wiring in runtime.cpp: the pair is kept from xrEndFrame to the submit, and the frames line is not lengthened
     {
         const std::string runtime = FileText("port/bettervr/xr/runtime.cpp");
-        Check(Contains(runtime, "s.located[s.nextLocated] = {eyePose.p, eyePose.q, trackerHead, (uint64_t)(info->displayTime / 1000) + leadUs, sceKernelGetProcessTime(), leadUs};"),
-            "the located ring keeps the time (with any Landing lead) and wall clock beside each pose");
-        Check(Contains(runtime, "renderHead = located.trackerHead;\n\t\t\t\t\trenderTimeUs = located.timeUs;\n\t\t\t\t\trenderLatchAt = located.latchAt;\n\t\t\t\t\trenderLeadUs = located.leadUs;"),
-            "a ring match takes the pose, its time and its lead together");
+        Check(Contains(runtime, "s.located[s.nextLocated] = {eyePose.p, eyePose.q, trackerHead, (uint64_t)(info->displayTime / 1000), sceKernelGetProcessTime()};"),
+            "the located ring keeps the time and wall clock beside each pose");
+        Check(Contains(runtime, "renderHead = located.trackerHead;") && Contains(runtime, "renderTimeUs = located.timeUs;") && Contains(runtime, "renderLatchAt = located.latchAt;"),
+            "a ring match takes the pose, its time and its latch together");
         Check(Contains(runtime, "ps5ft::NewestMatch(s.located,") && Contains(runtime, "ps5ft::SameEyePose(located.leftEye.x"), "the ring is searched newest first on the eye's pose");
         Check(Contains(runtime, "\t\trenderHead = TrackerHeadAt(info->displayTime);\n\t\trenderTimeUs = (uint64_t)(info->displayTime / 1000);\n\t\trenderLatchAt = 0;"),
             "a stale pair takes the live head with the frame's own time (removing the time assignment must fail this test)");
@@ -394,36 +335,22 @@ int main() {
             "a frame with no matching pair goes with the landing time and is counted");
         Check(Contains(runtime, "ps5ft::ClampRenderTimeUs(session->composeTimeUs, landingTimeUs,") && Contains(runtime, "session->timeClamps += timeClamped ? 1 : 0;"),
             "the render time is clamped before the submit and the clamps are counted");
-        Check(Contains(runtime, "renderHead = s.shownHead;\n\t\t\t\trenderTimeUs = s.shownTimeUs;\n\t\t\t\trenderLeadUs = s.shownLeadUs;"),
-            "a kept pair takes the pose, its time and its lead together");
-        Check(Contains(runtime, "session->composeHead = renderHead;\n\tsession->composeTimeUs = renderTimeUs;\n\tsession->composeLatchAt = renderLatchAt;\n\tsession->composeLeadUs = renderLeadUs;"),
-            "xrEndFrame stores the time and lead with composeHead");
-        Check(Contains(runtime, "reprojectionOn ? hmd2::submit(renderPose, submitTimeUs) : hmd2::submit()"), "the submit passes the render time");
-        Check(Contains(runtime, "static std::atomic<bool> s_reprojectionOn{true}, s_reprojectionPosition{true}, s_frameTimeRender{true};") &&
-                  Contains(runtime, "static std::atomic<int> s_headPose{(int)ps5ft::HeadPose::LatchSlot};") && !Contains(runtime, "s_poseTestYaw") && !Contains(runtime, "YawedQuat"),
-            "Frame Time defaults to Render, Head Pose to Latch Slot, and Pose Test is gone");
-        Check(Contains(runtime, "const Pose trackerHead = mode == ps5ft::HeadPose::BeginPose ? TrackerHeadBegin() : TrackerHeadAt(info->displayTime + (XrTime)leadUs * 1000);") &&
-                  Contains(runtime, "const uint64_t leadUs = ps5ft::LeadUs(mode, s_predictLeadUs.load(std::memory_order_relaxed));"),
-            "xrLocateViews asks Latch Slot for the open slot, Landing for the slot plus the lead, Begin Pose for Hmd2's own pose");
-        Check(Contains(runtime, "const int64_t gapUs = (int64_t)landingTimeUs - (int64_t)(session->composeTimeUs - session->composeLeadUs);") &&
-                  Contains(runtime, "s_predictLeadUs.store(ps5ft::NextLeadUs("),
-            "the gap is measured from the open slot (the lead taken out) and feeds the lead");
+        Check(Contains(runtime, "renderHead = s.shownHead;") && Contains(runtime, "renderTimeUs = s.shownTimeUs;"),
+            "a kept pair takes the pose and its time together");
+        Check(Contains(runtime, "session->composeHead = renderHead;\n\tsession->composeTimeUs = renderTimeUs;\n\tsession->composeLatchAt = renderLatchAt;"),
+            "xrEndFrame stores the time with composeHead");
+        Check(Contains(runtime, "submitted = hmd2::submit(renderPose, submitTimeUs);"), "the submit passes the render time");
+        Check(!Contains(runtime, "s_reprojectionOn") && !Contains(runtime, "s_reprojectionPosition") && !Contains(runtime, "s_frameTimeRender") &&
+                  !Contains(runtime, "s_headPose") && !Contains(runtime, "s_reflectionEyeShift") && !Contains(runtime, "s_lightCap48") &&
+                  !Contains(runtime, "s_glowTest") && !Contains(runtime, "s_beastClouds") && !Contains(runtime, "s_poseTestYaw") && !Contains(runtime, "YawedQuat"),
+            "the removed rows have no setting left; Pose Test stays gone");
+        Check(Contains(runtime, "const Pose trackerHead = TrackerHeadAt(info->displayTime);"),
+            "xrLocateViews asks for the open slot's display time, as Latch Slot did");
+        Check(Contains(runtime, "const int64_t gapUs = (int64_t)landingTimeUs - (int64_t)session->composeTimeUs;") && !Contains(runtime, "NextLeadUs"),
+            "the gap is measured from the open slot and the Landing lead is gone");
         Check(Contains(runtime, "ps5ft::FormatProbe(probe, sizeof(probe), probed,") && Contains(runtime, "Log(\"%s\", probe);"), "the probe line is its own Log call");
-        Check(Contains(runtime, "static std::atomic<bool> s_reflectionEyeShift{true};") &&
-                  Contains(runtime, "Head Pose %s, Reflection Eye Shift %s"),
-            "Reflection Eye Shift defaults to On and the rows' text names it");
-        Check(Contains(runtime, "static std::atomic<bool> s_lightCap48{false};") &&
-                  Contains(runtime, "Reflection Eye Shift %s, Light Cap %u") &&
-                  Contains(runtime, "s_lightCap48.load(std::memory_order_relaxed) ? 48u : 160u"),
-            "Light Cap defaults to 160 and the rows' text names it");
-        Check(Contains(runtime, "static std::atomic<int> s_glowTest{(int)ps5ft::GlowTest::Off};") &&
-                  Contains(runtime, "Light Cap %u, Glow Test %s") && Contains(runtime, "ps5ft::GlowTestName(ps5ft::GlowTestFromValue(s_glowTest.load(std::memory_order_relaxed)))") &&
-                  Contains(runtime, "extern \"C\" int BetterVR_PS5_GlowTest()") && Contains(runtime, "extern \"C\" void BetterVR_PS5_SetGlowTest(int mode)"),
-            "Glow Test defaults to Off, the rows' text names it and the host reads it through BetterVR_PS5_GlowTest");
-        Check(Contains(runtime, "static std::atomic<int> s_beastClouds{(int)ps5ft::BeastClouds::MainView};") &&
-                  Contains(runtime, "Glow Test %s, Beast Clouds %s") && Contains(runtime, "ps5ft::BeastCloudsName(ps5ft::BeastCloudsFromValue(s_beastClouds.load(std::memory_order_relaxed)))") &&
-                  Contains(runtime, "extern \"C\" int BetterVR_PS5_BeastCloudsAnswer(bool haveBackdropView)") && Contains(runtime, "extern \"C\" void BetterVR_PS5_SetBeastClouds(int mode)"),
-            "Beast Clouds defaults to Main View, the rows' text names it and the host reads it through BetterVR_PS5_BeastCloudsAnswer");
+        Check(Contains(runtime, "\"Late Warp %s\"") && Contains(runtime, "s_lateWarp.load(std::memory_order_relaxed) ? \"On\" : \"Off\""),
+            "the row-changed and state lines name only Late Warp");
         Check(Contains(runtime, "ps5ft::FormatComposeToDisplay(composeLate, sizeof(composeLate), session->latenessCompose);") && Contains(runtime, "Log(\"%s\", composeLate);") &&
                   Contains(runtime, "session->latenessCompose.Add(ps5ft::LatenessMs(landingTimeUs, session->composeAt));") &&
                   Contains(runtime, "session->composeAt = sceKernelGetProcessTime();"),
@@ -433,14 +360,14 @@ int main() {
                   Contains(runtime, "extern \"C\" void BetterVR_PS5_HoldTest()") &&
                   Contains(runtime, "session->composeHoldable = compose == ComposeMode::Stereo && (params.flags & 3u) == 3u && projection && found && !kept && !stalePair && !monoViews;"),
             "the Hold Test submits the held picture again only while the frame is a stereo picture, and every other frame is submitted as before");
-        // Late Warp: Off by default and named in the rows' text; the warp is decided and queried before the compose is recorded; a frame
+        // Late Warp: Off by default and named in the row's text; the warp is decided and queried before the compose is recorded; a frame
         // that is turned goes through the shader with its rotation and the eyes' tangents; Hmd2 is given the fresh pose and time
         const std::string shader = FileText("port/bettervr/xr/shaders/compose.comp");
-        Check(Contains(runtime, "static std::atomic<bool> s_lateWarp{false};") && Contains(runtime, "Beast Clouds %s, Late Warp %s") &&
-                  Contains(runtime, "extern \"C\" void BetterVR_PS5_SetLateWarp(bool on)") && Contains(runtime, "char rows[224];") && Contains(runtime, "char rows[224], lateness[160];"),
-            "Late Warp defaults to Off, the rows' text names it and the menu sets it through BetterVR_PS5_SetLateWarp");
-        Check(Contains(runtime, "if (ps5ft::WarpFrameWanted(s_lateWarp.load(std::memory_order_relaxed), s_reprojectionOn.load(std::memory_order_relaxed),") &&
-                  Contains(runtime, "compose == ComposeMode::Stereo, (params.flags & 3u) == 3u, found, stalePair, monoViews, session->hmdUp))") &&
+        Check(Contains(runtime, "static std::atomic<bool> s_lateWarp{false};") && Contains(runtime, "extern \"C\" void BetterVR_PS5_SetLateWarp(bool on)") &&
+                  Contains(runtime, "char rows[32];") && Contains(runtime, "char rows[32], lateness[160];"),
+            "Late Warp defaults to Off, the row's text names it and the menu sets it through BetterVR_PS5_SetLateWarp");
+        Check(Contains(runtime, "if (ps5ft::WarpFrameWanted(s_lateWarp.load(std::memory_order_relaxed), compose == ComposeMode::Stereo, (params.flags & 3u) == 3u, found,") &&
+                  Contains(runtime, "stalePair, monoViews, session->hmdUp))") &&
                   Contains(runtime, "if (freshPose.tracked && ps5ft::WarpPoseFinite(freshPose.quat, freshPose.pos))") &&
                   Contains(runtime, "freshPose = hmd2::predicted_pose(freshTimeUs);") && Contains(runtime, "ps5ft::WarpDelta(renderQ, freshPose.quat, delta);") &&
                   Contains(runtime, "const float tangents[4] = {-tl[0], tr[0], tu[0], td[0]};") && Contains(runtime, "params.flags |= 128u;"),
@@ -449,8 +376,8 @@ int main() {
             "Late Warp: a kept pair has its own render pose (s.shownHead) and the warp gate no longer excludes it");
         Check(Contains(runtime, "bool eyeCopy = !lateWarp && !(params.flags & 16u)") && Contains(runtime, "if (s.fastCompose && !lateWarp && !eyeCopy &&"),
             "a frame Late Warp turns goes through the shader, not the 1x copy or the scaled blit");
-        Check(Contains(runtime, "session->composeWarp ? session->composeFreshTimeUs : ps5ft::SubmitTimeUs(frameTimeRender, renderTimeUs);") &&
-                  Contains(runtime, "(session->composeWarp ? session->composeFreshPose : ToHmd(renderHead))") && Contains(runtime, "session->composeWarp = lateWarp;") &&
+        Check(Contains(runtime, "session->composeWarp ? session->composeFreshTimeUs : renderTimeUs;") &&
+                  Contains(runtime, "session->composeWarp ? session->composeFreshPose : ToHmd(renderHead)") && Contains(runtime, "session->composeWarp = lateWarp;") &&
                   Contains(runtime, "session->warpStats.Add(warpDegrees, warpHorizonMs);") && Contains(runtime, "ps5ft::FormatLateWarp(warpLine, sizeof(warpLine), session->warpStats, 600);"),
             "Hmd2 is given the fresh pose and time of a turned frame, and the 600-frame Late Warp line is its own Log call");
         Check(Contains(shader, "128u") && Contains(shader, "vec2 warpUv(int eye, vec2 uv)") && Contains(shader, "const float tl = eye == 0 ? -t4.x : -t4.y;") &&
@@ -459,7 +386,7 @@ int main() {
                   Contains(shader, "return clamp(vec2((xy.x - tl) / (tr - tl), (t4.z - xy.y) / (t4.z - t4.w)), 0.0, 1.0);") && Contains(shader, "uv = warpUv(eye, uv);") && Contains(shader, "const float single = warped ? 1.25 : 1.0;") &&
                   Contains(shader, "if (ratio.x <= single && ratio.y <= single)"),
             "compose.comp's warpUv is ps5ft::WarpSource, with the tangents in the order the runtime packs them (out, in, up, down)");
-        Check(Contains(runtime, "if (!submitted)\n\t\t\tsubmitted = reprojectionOn ? hmd2::submit(renderPose, submitTimeUs) : hmd2::submit();"), "a frame with no hold is submitted exactly as before");
+        Check(Contains(runtime, "if (!submitted)\n\t\t\tsubmitted = hmd2::submit(renderPose, submitTimeUs);"), "a frame with no hold is submitted exactly as before");
         Check(Contains(runtime, "Log(\"Reprojection (Debug) state: %s; latch to display ms min/avg/max: %s; render time clamped %llu, no matching pair %llu\", rows, lateness,"), "the state line is its own Log call");
         Check(Contains(runtime, "\"plane quads %llu; TV mirror %s, shown %llu skipped %llu%s\""), "the frames line's format is unchanged");
     }

@@ -71,6 +71,15 @@ angles and a whole burst, then `tools/eye-capture.py` over the folder), `tools/t
 `tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
 `python3 -B tools/lang.py check` pass.
 
+## 2026-12-08: the answered Reprojection (Debug) rows are removed; built, untested on console
+
+The console tests answered most of the Reprojection (Debug) card's rows, so they are removed and their values are fixed:
+Reprojection **On**, Position **On**, Frame Time **Render**, Head Pose **Latch Slot**, Reflection Eye Shift **On**, Light Cap
+**160**, Glow Test **Off** and Beast Clouds **Main View**. The card keeps Late Warp, Hold Test (5 s) and Capture Both Eyes
+(Debug). The row-changed and state lines name Late Warp only; the other diagnostic lines ([effects], [bgcam], the glow probe,
+the Head probe, compose-to-display and Late Warp) stay. The pack source is regenerated: the light cap is fixed at 160, the
+reflection plane shifts per eye and the cloud layers use the main view, as those rows did at their defaults.
+
 ## 2026-12-08: a Late Warp row in the Reprojection (Debug) card; built, untested on console
 
 **Change.** Patch 0084 (menu only), `port/bettervr/xr/runtime.cpp`, `frame_time.h` and `shaders/compose.comp` (with the regenerated

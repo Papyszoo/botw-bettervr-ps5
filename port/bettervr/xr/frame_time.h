@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// BotW-BetterVR on PS5: the pure parts of the Reprojection (Debug) card's Frame Time and Head Pose rows
-// (runtime.cpp's submit and xrLocateViews): which display time a frame goes to Hmd2 with, how far ahead of the open slot
-// the Landing head pose looks, the min/avg/max of the latch-to-display lateness the short state line prints, and the
-// landing-minus-render gap and head-pose probe lines, the compose-to-display line, the Late Warp row's rotation and its line, and the Hold Test's steps.
+// BotW-BetterVR on PS5: the pure parts of the Reprojection (Debug) card's remaining rows (runtime.cpp's submit and
+// xrLocateViews): which display time a frame goes to Hmd2 with, the min/avg/max of the latch-to-display lateness the
+// short state line prints, and the landing-minus-render gap and head-pose probe lines, the compose-to-display line, the
+// Late Warp row's rotation and its line, and the Hold Test's steps.
 #ifndef PS5_BETTERVR_FRAME_TIME_H
 #define PS5_BETTERVR_FRAME_TIME_H
 
@@ -12,97 +12,7 @@
 
 namespace ps5ft
 {
-	// The Head Pose row (session only): which head pose xrLocateViews gives the game's eyes. Latch Slot is the pose predicted
-	// for the display time of the open Hmd2 frame (every build so far); Landing looks a lead further ahead, the measured gap
-	// between the slot a frame lands on and the slot its views were located for; Begin Pose is the pose Hmd2 itself
-	// recorded when it began the open frame.
-	enum class HeadPose : int
-	{
-		LatchSlot = 0,
-		Landing = 1,
-		BeginPose = 2
-	};
-	constexpr int kHeadPoseCount = 3;
 	constexpr uint64_t kSlotUs = 16667;       // one 60 Hz display slot
-	constexpr uint64_t kMaxLeadUs = 8300;     // the Landing lead never exceeds 8.3 ms
-	constexpr int64_t kLeadIgnoreGapUs = 4 * (int64_t)kSlotUs; // a gap this long is a kept or stale pair, not a late landing
-
-	inline HeadPose HeadPoseFromValue(int value)
-	{
-		return value == 1 ? HeadPose::Landing : value == 2 ? HeadPose::BeginPose : HeadPose::LatchSlot;
-	}
-
-	inline const char* HeadPoseName(HeadPose mode)
-	{
-		return mode == HeadPose::Landing ? "Landing" : mode == HeadPose::BeginPose ? "Begin Pose" : "Latch Slot";
-	}
-
-	// The Glow Test row (session only), a diagnostic for the red floor glow in Vah Ruta: what the pack's per-eye rewrites leave
-	// out or change. Off is every build so far.
-	enum class GlowTest : int
-	{
-		Off = 0,
-		SkipLightRow6 = 1,
-		SkipParticleRewrite = 2,
-		LightRow6PerEye = 3
-	};
-	constexpr int kGlowTestCount = 4;
-
-	inline GlowTest GlowTestFromValue(int value)
-	{
-		return value == 1 ? GlowTest::SkipLightRow6 : value == 2 ? GlowTest::SkipParticleRewrite : value == 3 ? GlowTest::LightRow6PerEye : GlowTest::Off;
-	}
-
-	inline const char* GlowTestName(GlowTest mode)
-	{
-		return mode == GlowTest::SkipLightRow6 ? "Skip Light Row 6" : mode == GlowTest::SkipParticleRewrite ? "Skip Particle Rewrite"
-			: mode == GlowTest::LightRow6PerEye ? "Light Row 6 Per Eye" : "Off";
-	}
-
-	// The Beast Clouds row (session only), a diagnostic for the soft green circle in Vah Ruta at night: which view the cloud layers
-	// recorded in a Divine Beast's background frame are written with. Main View is every build so far.
-	enum class BeastClouds : int
-	{
-		MainView = 0,
-		Recorded = 1,
-		BackdropView = 2
-	};
-	constexpr int kBeastCloudsCount = 3;
-
-	inline BeastClouds BeastCloudsFromValue(int value)
-	{
-		return value == 1 ? BeastClouds::Recorded : value == 2 ? BeastClouds::BackdropView : BeastClouds::MainView;
-	}
-
-	inline const char* BeastCloudsName(BeastClouds mode)
-	{
-		return mode == BeastClouds::Recorded ? "Recorded" : mode == BeastClouds::BackdropView ? "Backdrop View" : "Main View";
-	}
-
-	// The host's answer to the pack's cloud recalc inside a Beast: 0 the main eye view, 1 keep the recorded view, 2 the background
-	// eye view. Backdrop View falls back to the main view while no background view has been written yet.
-	inline int BeastCloudsAnswer(BeastClouds mode, bool haveBackdropView)
-	{
-		return mode == BeastClouds::Recorded ? 1 : mode == BeastClouds::BackdropView && haveBackdropView ? 2 : 0;
-	}
-
-	// How far past the open slot's display time the eyes' pose is asked for (us): the measured landing gap, held to the cap,
-	// in Landing mode only
-	inline uint64_t LeadUs(HeadPose mode, uint64_t measuredUs)
-	{
-		return mode == HeadPose::Landing ? (measuredUs < kMaxLeadUs ? measuredUs : kMaxLeadUs) : 0;
-	}
-
-	// The measured lead after a frame whose landing slot came `gapUs` after the slot its views were located for: an average
-	// of about 8 frames of the gap, held between 0 and the cap. A gap of several slots (a kept pair) is left out.
-	inline uint64_t NextLeadUs(uint64_t leadUs, int64_t gapUs)
-	{
-		if (gapUs > kLeadIgnoreGapUs)
-			return leadUs;
-		const int64_t sample = gapUs < 0 ? 0 : gapUs > (int64_t)kMaxLeadUs ? (int64_t)kMaxLeadUs : gapUs;
-		const int64_t next = (int64_t)leadUs + (sample - (int64_t)leadUs) / 8;
-		return next < 0 ? 0 : next > (int64_t)kMaxLeadUs ? kMaxLeadUs : (uint64_t)next;
-	}
 
 	// 0 for a frame that landed on the slot its views were for (under half a slot late), 1 for one slot, 2 for more
 	inline int GapSlots(int64_t gapUs)
@@ -150,15 +60,6 @@ namespace ps5ft
 			std::snprintf(poses, sizeof(poses), "no tracked pose");
 		return std::snprintf(out, size, "Head probe: yaw/pitch deg from now to %s; landing minus render gap slots 0/1/more %u/%u/%u, avg %.1f ms (%u frames)", poses,
 			(unsigned)gap.slots[0], (unsigned)gap.slots[1], (unsigned)gap.slots[2], gap.AvgMs(), (unsigned)gap.count);
-	}
-
-	// The display time (us, the console clock) a frame is submitted with. Render is the time the frame's views were
-	// located with, the one its pose was predicted for (hmd2.h: render from exactly these values and this display
-	// time); Landing is the display time of the Hmd2 frame it lands on, which earlier builds submitted. 0 means the
-	// render time is not known: the landing time is used. A result of 0 asks hmd2 for the landing time itself.
-	inline uint64_t SubmitTimeUs(bool render, uint64_t renderTimeUs)
-	{
-		return render ? renderTimeUs : 0;
 	}
 
 	// The render time a frame is submitted with, kept inside what the display can still use: no earlier than one display
@@ -272,12 +173,12 @@ namespace ps5ft
 			&& std::isfinite(pos[1]) && std::isfinite(pos[2]);
 	}
 
-	// Whether Late Warp is tried for a frame: the row and Reprojection are on, the compose is stereo with both eyes' pictures,
-	// the render pose is known (found: in the ring, or kept from when a re-shown pair was published, which is turned from its
-	// own render pose), the pair is not a stale one drawn as the HUD quad's frame, not a mono picture, and the headset is up
-	inline bool WarpFrameWanted(bool rowOn, bool reprojectionOn, bool stereo, bool bothEyes, bool found, bool stalePair, bool monoViews, bool hmdUp)
+	// Whether Late Warp is tried for a frame: the row is on, the compose is stereo with both eyes' pictures, the render
+	// pose is known (found: in the ring, or kept from when a re-shown pair was published, which is turned from its own
+	// render pose), the pair is not a stale one drawn as the HUD quad's frame, not a mono picture, and the headset is up
+	inline bool WarpFrameWanted(bool rowOn, bool stereo, bool bothEyes, bool found, bool stalePair, bool monoViews, bool hmdUp)
 	{
-		return rowOn && reprojectionOn && stereo && bothEyes && found && !stalePair && !monoViews && hmdUp;
+		return rowOn && stereo && bothEyes && found && !stalePair && !monoViews && hmdUp;
 	}
 
 	// the angle of a WarpDelta, in degrees
