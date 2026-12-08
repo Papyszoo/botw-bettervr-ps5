@@ -47,6 +47,20 @@ int main() {
               std::string(ps5ft::GlowTestName(ps5ft::GlowTest::LightRow6PerEye)) == "Light Row 6 Per Eye",
         "Glow Test names");
 
+    // the Beast Clouds row: three values, anything else reads Main View, the names the row-changed line prints, and the host's
+    // answer (0 main eye view, 1 recorded view, 2 background eye view, which needs a background view to have been written)
+    Check(ps5ft::BeastCloudsFromValue(0) == ps5ft::BeastClouds::MainView && ps5ft::BeastCloudsFromValue(1) == ps5ft::BeastClouds::Recorded &&
+              ps5ft::BeastCloudsFromValue(2) == ps5ft::BeastClouds::BackdropView && ps5ft::BeastCloudsFromValue(-1) == ps5ft::BeastClouds::MainView &&
+              ps5ft::BeastCloudsFromValue(ps5ft::kBeastCloudsCount) == ps5ft::BeastClouds::MainView,
+        "Beast Clouds values 0 to 2 are Main View, Recorded, Backdrop View and anything else reads Main View");
+    Check(std::string(ps5ft::BeastCloudsName(ps5ft::BeastClouds::MainView)) == "Main View" && std::string(ps5ft::BeastCloudsName(ps5ft::BeastClouds::Recorded)) == "Recorded" &&
+              std::string(ps5ft::BeastCloudsName(ps5ft::BeastClouds::BackdropView)) == "Backdrop View",
+        "Beast Clouds names");
+    Check(ps5ft::BeastCloudsAnswer(ps5ft::BeastClouds::MainView, true) == 0 && ps5ft::BeastCloudsAnswer(ps5ft::BeastClouds::MainView, false) == 0 &&
+              ps5ft::BeastCloudsAnswer(ps5ft::BeastClouds::Recorded, false) == 1 && ps5ft::BeastCloudsAnswer(ps5ft::BeastClouds::Recorded, true) == 1 &&
+              ps5ft::BeastCloudsAnswer(ps5ft::BeastClouds::BackdropView, true) == 2 && ps5ft::BeastCloudsAnswer(ps5ft::BeastClouds::BackdropView, false) == 0,
+        "Beast Clouds answers: Main View 0, Recorded 1, Backdrop View 2 once a background view exists (0 before)");
+
     // the ring match: newest first, on position and orientation
     {
         struct Entry { float x, z, q[4]; unsigned time; };
@@ -225,6 +239,10 @@ int main() {
                   Contains(runtime, "Light Cap %u, Glow Test %s") && Contains(runtime, "ps5ft::GlowTestName(ps5ft::GlowTestFromValue(s_glowTest.load(std::memory_order_relaxed)))") &&
                   Contains(runtime, "extern \"C\" int BetterVR_PS5_GlowTest()") && Contains(runtime, "extern \"C\" void BetterVR_PS5_SetGlowTest(int mode)"),
             "Glow Test defaults to Off, the rows' text names it and the host reads it through BetterVR_PS5_GlowTest");
+        Check(Contains(runtime, "static std::atomic<int> s_beastClouds{(int)ps5ft::BeastClouds::MainView};") &&
+                  Contains(runtime, "Glow Test %s, Beast Clouds %s") && Contains(runtime, "ps5ft::BeastCloudsName(ps5ft::BeastCloudsFromValue(s_beastClouds.load(std::memory_order_relaxed)))") &&
+                  Contains(runtime, "extern \"C\" int BetterVR_PS5_BeastCloudsAnswer(bool haveBackdropView)") && Contains(runtime, "extern \"C\" void BetterVR_PS5_SetBeastClouds(int mode)"),
+            "Beast Clouds defaults to Main View, the rows' text names it and the host reads it through BetterVR_PS5_BeastCloudsAnswer");
         Check(Contains(runtime, "Log(\"Reprojection (Debug) state: %s; latch to display ms min/avg/max: %s; render time clamped %llu, no matching pair %llu\", rows, lateness,"), "the state line is its own Log call");
         Check(Contains(runtime, "\"plane quads %llu; TV mirror %s, shown %llu skipped %llu%s\""), "the frames line's format is unchanged");
     }

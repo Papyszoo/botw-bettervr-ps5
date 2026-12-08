@@ -48,3 +48,13 @@ for line in \
 done
 "${CXX:-c++}" -std=c++20 -Wall -Wextra -Werror -pthread -I"$work" "$root/tools/tests/test-bettervr-glow-probe.cpp" -o "$work/test-glow-probe"
 "$work/test-glow-probe"
+# the Beast Clouds hook (the pack's call and the host's registration), for the cloud layers' view inside a Divine Beast
+for line in \
+    '^+extern "C" uint32 _IMPORT_COREINIT_hook_NoteCloudView(float\* out, uint32 right, float mainTx, float mainTy, float mainTz, float monoTx, float monoTy, float monoTz);$' \
+    '^+    if (cloudView == 2) eyeView = s_cloudBackdropView;$' \
+    '^+        if (c->valid == 0 || c->uniformBlock == 0 || cloudView == 1) continue;$' \
+    '^+    CemuHost::RegisterHook("hook_NoteCloudView", &hook_NoteCloudView);$' \
+    '^+    const int answer = BetterVR_PS5_BeastCloudsAnswer(haveBackdropView);$'; do
+    grep -q "$line" "$root"/patches/bettervr/*.patch || { echo "no patch carries: $line" >&2; exit 1; }
+done
+echo "PASS the Beast Clouds hook is in the patches"

@@ -59,6 +59,33 @@ namespace ps5ft
 			: mode == GlowTest::LightRow6PerEye ? "Light Row 6 Per Eye" : "Off";
 	}
 
+	// The Beast Clouds row (session only), a diagnostic for the soft green circle in Vah Ruta at night: which view the cloud layers
+	// recorded in a Divine Beast's background frame are written with. Main View is every build so far.
+	enum class BeastClouds : int
+	{
+		MainView = 0,
+		Recorded = 1,
+		BackdropView = 2
+	};
+	constexpr int kBeastCloudsCount = 3;
+
+	inline BeastClouds BeastCloudsFromValue(int value)
+	{
+		return value == 1 ? BeastClouds::Recorded : value == 2 ? BeastClouds::BackdropView : BeastClouds::MainView;
+	}
+
+	inline const char* BeastCloudsName(BeastClouds mode)
+	{
+		return mode == BeastClouds::Recorded ? "Recorded" : mode == BeastClouds::BackdropView ? "Backdrop View" : "Main View";
+	}
+
+	// The host's answer to the pack's cloud recalc inside a Beast: 0 the main eye view, 1 keep the recorded view, 2 the background
+	// eye view. Backdrop View falls back to the main view while no background view has been written yet.
+	inline int BeastCloudsAnswer(BeastClouds mode, bool haveBackdropView)
+	{
+		return mode == BeastClouds::Recorded ? 1 : mode == BeastClouds::BackdropView && haveBackdropView ? 2 : 0;
+	}
+
 	// How far past the open slot's display time the eyes' pose is asked for (us): the measured landing gap, held to the cap,
 	// in Landing mode only
 	inline uint64_t LeadUs(HeadPose mode, uint64_t measuredUs)

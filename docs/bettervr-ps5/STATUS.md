@@ -50,7 +50,9 @@ what to send are in its own section below.
 17. **Test request 109 (head pose, and the glow test).** At bright lights: Reprojection (Debug) Head Pose Latch Slot,
     Landing and Begin Pose, shaking the head 15 s each. Say which lags least and which is easiest on the eyes. Then at the
     red light in Vah Ruta, holding still: Capture Both Eyes once per Glow Test value (Off, Skip Light Row 6, Skip Particle
-    Rewrite, Light Row 6 Per Eye), and say for each whether the floor glow moved or vanished. Send the boot log.
+    Rewrite, Light Row 6 Per Eye), and say for each whether the floor glow moved or vanished. Then in Vah Ruta at night,
+    looking at the soft green circle in front of the view: Beast Clouds Main View, Recorded and Backdrop View, and say for
+    each whether the circle stayed, moved or vanished. Send the boot log.
 
 Built, untested on console. **Checks.** The patch check applies all 81 BetterVR patches from `07abe223` and
 all 76 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa patches 0006, 0008 and 0009
@@ -62,6 +64,30 @@ compiled from the patch and run), `tools/tests/test-bettervr-frame-time.cpp` (co
 angles and a whole burst, then `tools/eye-capture.py` over the folder), `tools/tests/test-prompt-diag.sh`,
 `tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
 `python3 -B tools/lang.py check` pass.
+
+## 2026-12-08: a Beast Clouds row for the soft green circle in Vah Ruta at night; built, untested on console
+
+**Change.** Patch 0082 (pack source and regenerated `patch_compiled.asm`), `port/bettervr/xr/runtime.cpp` and `frame_time.h`.
+A diagnostic only: at **Main View**, the default in every run, the cloud layers are written as before (the build adds one host
+call per eye and frame, which answers 0 at once outside a Divine Beast). Inside a Beast the pack writes the cloud layers recorded
+in the background frame (translation about 3,679) with the main eye view (investigation an3); this may draw the circle. System >
+Advanced > Reprojection (Debug) has a session-only **Beast Clouds** row, acting inside a Divine Beast only:
+- **Main View:** nothing changes.
+- **Recorded:** the layers keep the view the game recorded them with, as the star dome does.
+- **Backdrop View:** the layers are written with the background camera's eye view, the one the backdrop block was last written
+  with. The right eye's cloud recalc runs before its backdrop block is written each frame, so that eye uses the previous
+  frame's view (one frame old; invisible while the head is still). Before any background view exists it behaves as Main View.
+
+**Log.** Changes of the row appear in the `Reprojection (Debug) row changed` and `state` lines as `Beast Clouds <name>`. The
+five-second `[bgcam] summary` gains ` cloudWrittenTranslation min X max Y` right after the recorded `cloudViewTranslation`: the
+length of the translation of the view the cloud layers were written with (Main View: the main eye view's; Recorded: the recorded
+one; Backdrop View: the background eye view's). In Recorded the `cloudViewTranslation` fields read 0.0 with `rewritten 0`, because
+nothing is rewritten.
+
+**Test request 109 (extended, 13.60 console; new in this build).** In Vah Ruta at night, standing where the soft green circle
+shows, head turned the same way each time: Reprojection (Debug) Beast Clouds **Main View**, **Recorded**, **Backdrop View**. For
+each, say whether the circle stayed, moved or vanished (Capture Both Eyes once per value helps), and send the boot log (the
+`[bgcam] summary` and `row changed` lines).
 
 ## 2026-12-08: a Glow Test row and a glow probe line for the Vah Ruta floor glow; built, untested on console
 

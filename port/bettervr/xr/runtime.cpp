@@ -2329,18 +2329,22 @@ static std::atomic<bool> s_lightCap48{false};
 // Glow Test (also never saved, Off in every run; ps5ft::GlowTest as an int): which per-eye rewrite of the pack's lights or
 // particles is left out or changed, for the red floor glow in Vah Ruta (hook_NoteGlowTest, stereo_view.cpp reads it)
 static std::atomic<int> s_glowTest{(int)ps5ft::GlowTest::Off};
+// Beast Clouds (also never saved, Main View in every run; ps5ft::BeastClouds as an int): which view the cloud layers of a Divine
+// Beast's background are written with, for the soft green circle in Vah Ruta (hook_NoteCloudView, stereo_view.cpp)
+static std::atomic<int> s_beastClouds{(int)ps5ft::BeastClouds::MainView};
 
 // The rows' state as the two log lines below print it
 static void ReprojectionRowsText(char* out, size_t size)
 {
-	std::snprintf(out, size, "Reprojection %s, Position %s, Frame Time %s, Head Pose %s, Reflection Eye Shift %s, Light Cap %u, Glow Test %s",
+	std::snprintf(out, size, "Reprojection %s, Position %s, Frame Time %s, Head Pose %s, Reflection Eye Shift %s, Light Cap %u, Glow Test %s, Beast Clouds %s",
 		s_reprojectionOn.load(std::memory_order_relaxed) ? "On" : "Off",
 		s_reprojectionPosition.load(std::memory_order_relaxed) ? "On" : "Off",
 		s_frameTimeRender.load(std::memory_order_relaxed) ? "Render" : "Landing",
 		ps5ft::HeadPoseName(ps5ft::HeadPoseFromValue(s_headPose.load(std::memory_order_relaxed))),
 		s_reflectionEyeShift.load(std::memory_order_relaxed) ? "On" : "Off",
 		s_lightCap48.load(std::memory_order_relaxed) ? 48u : 160u,
-		ps5ft::GlowTestName(ps5ft::GlowTestFromValue(s_glowTest.load(std::memory_order_relaxed))));
+		ps5ft::GlowTestName(ps5ft::GlowTestFromValue(s_glowTest.load(std::memory_order_relaxed))),
+		ps5ft::BeastCloudsName(ps5ft::BeastCloudsFromValue(s_beastClouds.load(std::memory_order_relaxed))));
 }
 
 // A row that changes value says so once, with all rows' state, in a line of its own (the 600-frame line below is cut at
@@ -2409,6 +2413,19 @@ extern "C" void BetterVR_PS5_SetGlowTest(int mode)
 {
 	const int value = (int)ps5ft::GlowTestFromValue(mode);
 	if (s_glowTest.exchange(value, std::memory_order_relaxed) != value)
+		LogReprojectionRows();
+}
+
+// The Beast Clouds row's own calls: the host's cloud hook asks once per eye and frame inside a Beast
+extern "C" int BetterVR_PS5_BeastCloudsAnswer(bool haveBackdropView)
+{
+	return ps5ft::BeastCloudsAnswer(ps5ft::BeastCloudsFromValue(s_beastClouds.load(std::memory_order_relaxed)), haveBackdropView);
+}
+
+extern "C" void BetterVR_PS5_SetBeastClouds(int mode)
+{
+	const int value = (int)ps5ft::BeastCloudsFromValue(mode);
+	if (s_beastClouds.exchange(value, std::memory_order_relaxed) != value)
 		LogReprojectionRows();
 }
 
