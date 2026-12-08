@@ -54,11 +54,13 @@ what to send are in its own section below.
     looking at the soft green circle in front of the view: Beast Clouds Main View, Recorded and Backdrop View, and say for
     each whether the circle stayed, moved or vanished. Send the boot log. (The Glow Test buttons now read Off, No Row6, No Part
     and Per Eye; the Beast Clouds buttons Main, Recorded and Backdrop.)
-18. **Test request 110 (hold test).** In the open world, standing still: Reprojection (Debug) Hold Test (5 s), close the menu,
-    and turn the head slowly about 30 degrees left and back within the 5 seconds. Say whether the frozen picture stays fixed
-    in the world or moves with the head. Send the boot log.
+18. **Test request 110 (hold test, and late warp).** In the open world, standing still: Reprojection (Debug) Hold Test (5 s), close
+    the menu, and turn the head slowly about 30 degrees left and back within the 5 seconds. Say whether the frozen picture stays fixed
+    in the world or moves with the head. Then do it again with Late Warp On; the frozen picture should look fixed in the world.
+    Then shake the head at bright lights and at the Vah Ruta mountain shadows with Late Warp Off, then On, 15 s each. Say which lags
+    less, and whether the edges wobble or black borders show with it On. Send the boot log.
 
-Built, untested on console. **Checks.** The patch check applies all 82 BetterVR patches from `07abe223` and
+Built, untested on console. **Checks.** The patch check applies all 83 BetterVR patches from `07abe223` and
 all 76 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa patches 0006, 0008 and 0009
 and 0001-0006 to `75238ae4` in a temporary index. `tools/tests/test-bettervr-relation.sh` (the relation tracker,
 compiled from the patch and run), `tools/tests/test-bettervr-late-frame.cpp` (compiled and
@@ -68,6 +70,34 @@ compiled from the patch and run), `tools/tests/test-bettervr-frame-time.cpp` (co
 angles and a whole burst, then `tools/eye-capture.py` over the folder), `tools/tests/test-prompt-diag.sh`,
 `tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
 `python3 -B tools/lang.py check` pass.
+
+## 2026-12-08: a Late Warp row in the Reprojection (Debug) card; built, untested on console
+
+**Change.** Patch 0084 (menu only), `port/bettervr/xr/runtime.cpp`, `frame_time.h` and `shaders/compose.comp` (with the regenerated
+`shaders.h`). The pack source and `patch_compiled.asm` are not touched. Each frame is drawn from a head pose predicted about 37 ms
+ahead and nothing corrects it at display time (investigation hl1), so a fast head shake leaves a 1-5 degree error in the whole
+picture. A session-only **Late Warp** row, **Off** in every run, adds a late rotational correction:
+- **Off:** the picture and its timing are the previous build's (one atomic read a frame).
+- **On:** just before xrEndFrame records the compose, the head pose is asked for again for the display time of the slot the picture
+  lands in. `compose.comp` takes each pixel's ray through the eye's own field of view, turns it by the rotation from the pose the
+  picture was drawn from to that fresh pose, and reads the picture there (rotation only; a source outside the picture is held at its
+  edge). The fresh pose and its display time are what Hmd2 is given with the picture. A repeat of an older picture that goes through
+  the compose (a kept pair) is turned from its own render pose. The HUD quad is placed as before, not turned.
+- A frame is turned only when it is a complete stereo picture with a known render pose (not a mono or flat picture, a stale pair or
+  a frame without eye pictures), the eye images are the whole images, the two fields of view are mirrored and the tracker has a
+  pose; any other frame goes as with Off. Reprojection Off also leaves Late Warp without effect.
+- A turned frame goes through the compose shader, not the 1x copy or the scaled blit, which cost less GPU time (the `[draws]` line
+  names the path: `full shader`); with Late Warp On the compose takes longer, which the compose-to-display line shows.
+- Hold Test with Late Warp On: the held picture is the last turned one, submitted again with its fresh pose and time.
+
+**Log.** Changes of the row appear in the `Reprojection (Debug) row changed` and `state` lines as `Late Warp On` or `Off`. With Late Warp On,
+one line every 600 frames after the compose-to-display line:
+`Late Warp: on, warp angle deg avg/max <a>/<b>, fresh pose horizon ms avg/max <c>/<d> (<n> of 600 frames)`, the horizon being the time
+from the fresh query to the display time of the slot (or `Late Warp: on, no frame was warped in these 600`).
+
+**Test request 110 (extended, 13.60 console; new in this build).** Shake the head at bright lights and at the Vah Ruta mountain
+shadows with Late Warp Off, then On, 15 s each. Which lags less? Do the edges wobble, or do black borders show with it On? With
+Late Warp On, the Hold Test (5 s) picture should look fixed in the world. Send the boot log (the `Late Warp:` and `Compose to display` lines).
 
 ## 2026-12-08: a Hold Test button, a compose-to-display line and shorter labels in the Reprojection (Debug) card; built, untested on console
 

@@ -237,6 +237,123 @@ int main() {
         Check(!failed.holding && failed.armed && ps5ft::HoldStep(failed, false, true, now + 1) == HoldAction::Start, "a failed start tries again on the next stereo frame");
     }
 
+    // the Late Warp row's rotation and its mapping to an eye's image coordinates (compose.comp's warpUv is WarpSource)
+    {
+        const double pi = 3.14159265358979323846;
+        const auto yaw = [&](double degrees, float q[4]) { q[0] = 0, q[1] = (float)std::sin(degrees * pi / 360.0), q[2] = 0, q[3] = (float)std::cos(degrees * pi / 360.0); };
+        const auto pitch = [&](double degrees, float q[4]) { q[0] = (float)std::sin(degrees * pi / 360.0), q[1] = 0, q[2] = 0, q[3] = (float)std::cos(degrees * pi / 360.0); };
+        const auto mul = [](const float a[4], const float b[4], float out[4]) {
+            out[0] = a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], out[1] = a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0];
+            out[2] = a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], out[3] = a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2];
+        };
+        const double width = 1984.0, height = 2048.0;
+        // a symmetric field of view, tangents 1 each way (90 degrees), and the two eyes' own: left eye left -1.2 right 1.0, right eye left -1.0 right 1.2
+        const float tl = -1.0f, tr = 1.0f, tu = 1.0f, td = -1.0f;
+        float delta[4], su = 0, sv = 0;
+
+        // identity: the same pose gives no rotation and every pixel is taken from itself
+        const float head[4] = {0.1f, 0.5f, -0.2f, 0.8348f};
+        float unit[4];
+        {
+            const float length = std::sqrt(head[0] * head[0] + head[1] * head[1] + head[2] * head[2] + head[3] * head[3]);
+            for (int i = 0; i < 4; i++) unit[i] = head[i] / length;
+        }
+        ps5ft::WarpDelta(unit, unit, delta);
+        bool identity = std::fabs(delta[0]) < 1e-6f && std::fabs(delta[1]) < 1e-6f && std::fabs(delta[2]) < 1e-6f && std::fabs(delta[3] - 1.0f) < 1e-6f && ps5ft::WarpAngleDegrees(delta) < 1e-4;
+        for (int i = 0; i < 25 && identity; i++)
+        {
+            const float u = (float)(i % 5) / 4.0f * 0.9f + 0.05f, v = (float)(i / 5) / 4.0f * 0.9f + 0.05f;
+            ps5ft::WarpSource(delta, tl, tr, tu, td, u, v, &su, &sv);
+            identity = std::fabs(su - u) < 1e-5f && std::fabs(sv - v) < 1e-5f;
+        }
+        Check(identity, "Late Warp: the same pose is an identity rotation and gives no shift at any pixel");
+
+        // a known yaw of 1 degree to the left: the centre pixel is taken from tan(1 deg) / 2 of the picture to the left of the centre,
+        // 17.3 px of 1984, and its row does not move
+        float turn[4], fresh[4];
+        yaw(1.0, turn);
+        mul(unit, turn, fresh);
+        ps5ft::WarpDelta(unit, fresh, delta);
+        ps5ft::WarpSource(delta, tl, tr, tu, td, 0.5f, 0.5f, &su, &sv);
+        const double expectedShift = 0.5 * std::tan(pi / 180.0) * width;
+        Check(std::fabs(ps5ft::WarpAngleDegrees(delta) - 1.0) < 1e-4, "Late Warp: a turn of 1 degree is a warp of 1 degree, whatever the pose it is made from");
+        Check(std::fabs((0.5 - su) * width - expectedShift) < 0.01 && std::fabs(expectedShift - 17.31) < 0.01 && std::fabs(sv - 0.5f) < 1e-5f,
+            "Late Warp: 1 degree of yaw shifts the centre pixel 17.31 px in a 90 degree eye, to the left of the picture, and no pixel rows");
+        // a turn of the head to the right takes it from the right
+        yaw(-1.0, turn);
+        mul(unit, turn, fresh);
+        ps5ft::WarpDelta(unit, fresh, delta);
+        ps5ft::WarpSource(delta, tl, tr, tu, td, 0.5f, 0.5f, &su, &sv);
+        Check(std::fabs((su - 0.5) * width - expectedShift) < 0.01, "Late Warp: a turn to the right shifts the same amount to the right of the picture");
+        // pitch up by 1 degree: the centre pixel is taken from above the picture's centre, a smaller v
+        pitch(1.0, turn);
+        mul(unit, turn, fresh);
+        ps5ft::WarpDelta(unit, fresh, delta);
+        ps5ft::WarpSource(delta, tl, tr, tu, td, 0.5f, 0.5f, &su, &sv);
+        Check(std::fabs((0.5 - sv) * height - 0.5 * std::tan(pi / 180.0) * height) < 0.01 && std::fabs(su - 0.5f) < 1e-5f,
+            "Late Warp: 1 degree of pitch up shifts the centre pixel 17.9 px up the picture and no pixel columns");
+
+        // the two eyes use their own field of view: a yaw of 10 degrees against the closed form x' = (x cos a - sin a) / (x sin a + cos a)
+        yaw(10.0, turn);
+        mul(unit, turn, fresh);
+        ps5ft::WarpDelta(unit, fresh, delta);
+        const float eyeLeft[4] = {-1.2f, 1.0f, 1.0f, -1.0f}, eyeRight[4] = {-1.0f, 1.2f, 1.0f, -1.0f}; // tl, tr, tu, td
+        float uvEye[2];
+        double closedEye[2];
+        const float* eyes[2] = {eyeLeft, eyeRight};
+        for (int eye = 0; eye < 2; eye++)
+        {
+            ps5ft::WarpSource(delta, eyes[eye][0], eyes[eye][1], eyes[eye][2], eyes[eye][3], 0.5f, 0.5f, &su, &sv);
+            uvEye[eye] = su;
+            const double x = eyes[eye][0] + (eyes[eye][1] - eyes[eye][0]) * 0.5, a = 10.0 * pi / 180.0;
+            const double xr = (x * std::cos(a) - std::sin(a)) / (x * std::sin(a) + std::cos(a));
+            closedEye[eye] = (xr - eyes[eye][0]) / (eyes[eye][1] - eyes[eye][0]);
+        }
+        Check(std::fabs(uvEye[0] - closedEye[0]) < 1e-5 && std::fabs(uvEye[1] - closedEye[1]) < 1e-5 && std::fabs(uvEye[0] - uvEye[1]) > 1e-3,
+            "Late Warp: each eye's pixel is mapped through that eye's own projection (left and right differ and both match the closed form)");
+        // outside the picture: a turn of 30 degrees takes the left pixels from beyond the edge, and the UV is held at it
+        yaw(30.0, turn);
+        mul(unit, turn, fresh);
+        ps5ft::WarpDelta(unit, fresh, delta);
+        ps5ft::WarpSource(delta, tl, tr, tu, td, 0.02f, 0.5f, &su, &sv);
+        Check(su == 0.0f && sv >= 0.0f && sv <= 1.0f, "Late Warp: a source outside the picture is held at its edge");
+        // a turn that puts the ray behind the picture's eye keeps the pixel where it is, and the opposite quaternion is the same turn
+        yaw(179.0, turn);
+        mul(unit, turn, fresh);
+        ps5ft::WarpDelta(unit, fresh, delta);
+        ps5ft::WarpSource(delta, tl, tr, tu, td, 0.3f, 0.6f, &su, &sv);
+        Check(su == 0.3f && sv == 0.6f, "Late Warp: a ray turned behind the picture's eye keeps its pixel");
+        float negated[4] = {-fresh[0], -fresh[1], -fresh[2], -fresh[3]}, deltaNegated[4];
+        yaw(2.0, turn);
+        mul(unit, turn, fresh);
+        for (int i = 0; i < 4; i++) negated[i] = -fresh[i];
+        ps5ft::WarpDelta(unit, fresh, delta);
+        ps5ft::WarpDelta(unit, negated, deltaNegated);
+        Check(delta[3] > 0.0f && std::fabs(delta[0] - deltaNegated[0]) < 1e-6f && std::fabs(delta[1] - deltaNegated[1]) < 1e-6f && std::fabs(delta[3] - deltaNegated[3]) < 1e-6f,
+            "Late Warp: a pose and its negated quaternion give the same short rotation");
+
+        // the fields of view the warp can take: the left eye's left edge is the right eye's right one, the same up and down
+        const float mtl[2] = {-1.2f, -1.0f}, mtr[2] = {1.0f, 1.2f}, mtu[2] = {1.1f, 1.1f}, mtd[2] = {-1.3f, -1.3f};
+        const float otl[2] = {-1.2f, -1.2f};
+        Check(ps5ft::WarpFovMirrored(mtl, mtr, mtu, mtd) && !ps5ft::WarpFovMirrored(otl, mtr, mtu, mtd), "Late Warp: mirrored fields of view are taken, others are not");
+
+        // the statistics and the line they print every 600 frames
+        ps5ft::WarpStats stats;
+        char text[160];
+        ps5ft::FormatLateWarp(text, sizeof(text), stats, 600);
+        Check(std::string(text) == "Late Warp: on, no frame was warped in these 600", "Late Warp: a window with no warped frame says so");
+        stats.Add(0.5, 14.0), stats.Add(3.0, 20.0), stats.Add(1.0, 12.0);
+        ps5ft::FormatLateWarp(text, sizeof(text), stats, 600);
+        Check(std::string(text) == "Late Warp: on, warp angle deg avg/max 1.50/3.00, fresh pose horizon ms avg/max 15.3/20.0 (3 of 600 frames)", "Late Warp: the line has the average and maximum of angle and horizon");
+        stats.Reset();
+        stats.Add(123456.78, 123456.78);
+        ps5ft::FormatLateWarp(text, sizeof(text), stats, 600);
+        Check(std::string(text).size() < 140, "Late Warp: the worst-case line fits its buffer, far inside the log's 512");
+        // the rows' state text with every row at its longest value
+        const char worstRows[] = "Reprojection Off, Position Off, Frame Time Render, Head Pose Begin Pose, Reflection Eye Shift Off, Light Cap 160, Glow Test Skip Particle Rewrite, Beast Clouds Backdrop View, Late Warp Off";
+        Check(sizeof(worstRows) < 224 && sizeof(worstRows) + 28 + 36 + 100 + 80 < 512, "Late Warp: the rows' text with every row at its longest fits its buffer and the state line fits the log's");
+    }
+
     // the whole state line stays well inside the log's 512 characters
     {
         ps5ft::Lateness render, landing;
@@ -299,6 +416,28 @@ int main() {
                   Contains(runtime, "extern \"C\" void BetterVR_PS5_HoldTest()") &&
                   Contains(runtime, "session->composeHoldable = compose == ComposeMode::Stereo && (params.flags & 3u) == 3u && projection && found && !kept && !stalePair && !monoViews;"),
             "the Hold Test submits the held picture again only while the frame is a stereo picture, and every other frame is submitted as before");
+        // Late Warp: Off by default and named in the rows' text; the warp is decided and queried before the compose is recorded; a frame
+        // that is turned goes through the shader with its rotation and the eyes' tangents; Hmd2 is given the fresh pose and time
+        const std::string shader = FileText("port/bettervr/xr/shaders/compose.comp");
+        Check(Contains(runtime, "static std::atomic<bool> s_lateWarp{false};") && Contains(runtime, "Beast Clouds %s, Late Warp %s") &&
+                  Contains(runtime, "extern \"C\" void BetterVR_PS5_SetLateWarp(bool on)") && Contains(runtime, "char rows[224];") && Contains(runtime, "char rows[224], lateness[160];"),
+            "Late Warp defaults to Off, the rows' text names it and the menu sets it through BetterVR_PS5_SetLateWarp");
+        Check(Contains(runtime, "if (s_lateWarp.load(std::memory_order_relaxed) && s_reprojectionOn.load(std::memory_order_relaxed) && compose == ComposeMode::Stereo") &&
+                  Contains(runtime, "&& (params.flags & 3u) == 3u && found && !kept && !stalePair && !monoViews && session->hmdUp") &&
+                  Contains(runtime, "freshPose = hmd2::predicted_pose(freshTimeUs);") && Contains(runtime, "ps5ft::WarpDelta(renderQ, freshPose.quat, delta);") &&
+                  Contains(runtime, "const float tangents[4] = {-tl[0], tr[0], tu[0], td[0]};") && Contains(runtime, "params.flags |= 128u;"),
+            "Late Warp turns a complete stereo picture with a known render pose, from its own render pose to a pose asked for before the compose, with the eyes' tangents");
+        Check(Contains(runtime, "bool eyeCopy = !lateWarp && !(params.flags & 16u)") && Contains(runtime, "if (s.fastCompose && !lateWarp && !eyeCopy &&"),
+            "a frame Late Warp turns goes through the shader, not the 1x copy or the scaled blit");
+        Check(Contains(runtime, "session->composeWarp ? session->composeFreshTimeUs : ps5ft::SubmitTimeUs(frameTimeRender, renderTimeUs);") &&
+                  Contains(runtime, "(session->composeWarp ? session->composeFreshPose : ToHmd(renderHead))") && Contains(runtime, "session->composeWarp = lateWarp;") &&
+                  Contains(runtime, "session->warpStats.Add(warpDegrees, warpHorizonMs);") && Contains(runtime, "ps5ft::FormatLateWarp(warpLine, sizeof(warpLine), session->warpStats, 600);"),
+            "Hmd2 is given the fresh pose and time of a turned frame, and the 600-frame Late Warp line is its own Log call");
+        Check(Contains(shader, "128u") && Contains(shader, "vec2 warpUv(int eye, vec2 uv)") && Contains(shader, "const float tl = eye == 0 ? -t4.x : -t4.y;") &&
+                  Contains(shader, "const float tr = eye == 0 ? t4.y : t4.x;") && Contains(shader, "const vec3 d = vec3(tl + (tr - tl) * uv.x, t4.z + (t4.w - t4.z) * uv.y, -1.0);") &&
+                  Contains(shader, "const vec3 t = 2.0 * cross(q.xyz, d);") && Contains(shader, "const vec3 r = d + q.w * t + cross(q.xyz, t);") && Contains(shader, "if (!(r.z < -0.01))") &&
+                  Contains(shader, "return clamp(vec2((xy.x - tl) / (tr - tl), (t4.z - xy.y) / (t4.z - t4.w)), 0.0, 1.0);") && Contains(shader, "uv = warpUv(eye, uv);"),
+            "compose.comp's warpUv is ps5ft::WarpSource, with the tangents in the order the runtime packs them (out, in, up, down)");
         Check(Contains(runtime, "if (!submitted)\n\t\t\tsubmitted = reprojectionOn ? hmd2::submit(renderPose, submitTimeUs) : hmd2::submit();"), "a frame with no hold is submitted exactly as before");
         Check(Contains(runtime, "Log(\"Reprojection (Debug) state: %s; latch to display ms min/avg/max: %s; render time clamped %llu, no matching pair %llu\", rows, lateness,"), "the state line is its own Log call");
         Check(Contains(runtime, "\"plane quads %llu; TV mirror %s, shown %llu skipped %llu%s\""), "the frames line's format is unchanged");

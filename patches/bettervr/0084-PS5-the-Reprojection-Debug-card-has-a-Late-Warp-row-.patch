@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Tue, 8 Dec 2026 13:01:15 +0100
+Subject: [PATCH] PS5: the Reprojection (Debug) card has a Late Warp row (Off,
+ On) that turns each eye's picture to a head pose asked for just before the
+ compose; built, untested on console
+
+---
+ src/rendering/imgui_menus.cpp | 3 +++
+ src/utils/mod_settings.cpp    | 1 +
+ src/utils/mod_settings.h      | 5 +++++
+ 3 files changed, 9 insertions(+)
+
+diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
+index 2c1a809..11fdb41 100644
+--- a/src/rendering/imgui_menus.cpp
++++ b/src/rendering/imgui_menus.cpp
+@@ -1841,6 +1841,9 @@ void RND_Renderer::ImGuiOverlay::DrawSystemPage(bool* changed) {
+                     *changed = true;
+                 }
+             });
++            DrawSetting(nullptr, "Late Warp", "On asks for your head pose again just before each picture is sent to the headset and turns the picture to it, so a quick head turn lags less. Has no effect while Reprojection is Off. Shake your head at bright lights, then try again with it Off. Off in every run.", [&]() {
++                DrawDebugChoice("LateWarp", settings.lateWarp, "On", "Off", changed);
++            });
+             DrawSetting(nullptr, "Hold Test", "Press it, then close the menu: for 5 seconds the last picture is shown again with the head pose it was drawn from, while the game goes on, and then the game's pictures come back. Turn your head slowly about 30 degrees left and back, and say whether the picture stays fixed in the world or moves with your head.", [&]() {
+                 if (WideButton("Hold Test (5 s)")) {
+                     BetterVR_PS5_HoldTest();
+diff --git a/src/utils/mod_settings.cpp b/src/utils/mod_settings.cpp
+index 8d4aeca..3baf67b 100644
+--- a/src/utils/mod_settings.cpp
++++ b/src/utils/mod_settings.cpp
+@@ -50,6 +50,7 @@ void ModSettings::ResetReprojectionDebug() {
+     lightCap48.Reset();
+     glowTest.Reset();
+     beastClouds.Reset();
++    lateWarp.Reset();
+ }
+ #endif
+ 
+diff --git a/src/utils/mod_settings.h b/src/utils/mod_settings.h
+index b9b117c..896db71 100644
+--- a/src/utils/mod_settings.h
++++ b/src/utils/mod_settings.h
+@@ -17,6 +17,7 @@ extern "C" void BetterVR_PS5_SetReflectionEyeShift(bool on);
+ extern "C" void BetterVR_PS5_SetLightCap48(bool on);
+ extern "C" void BetterVR_PS5_SetGlowTest(int mode);
+ extern "C" void BetterVR_PS5_SetBeastClouds(int mode);
++extern "C" void BetterVR_PS5_SetLateWarp(bool on);
+ #endif
+ 
+ inline std::vector<ModSettingBase*>& SettingRegistry() {
+@@ -808,6 +809,10 @@ struct ModSettings {
+     // the main eye view (every earlier build), 1 they keep the view they were recorded with, 2 they are written with the background
+     // camera's eye view; never saved, 0 in every run
+     SessionChoiceSetting beastClouds{ "BeastClouds", 0, 3, &BetterVR_PS5_SetBeastClouds };
++    // on: just before each frame is composed the headset's head pose is asked for again and each eye's picture is turned from the
++    // pose it was drawn from to that one (rotation only), which is also the pose the headset is given with the picture; off:
++    // the picture goes as drawn (every earlier build); never saved, off in every run
++    SessionBoolSetting lateWarp{ "LateWarp", false, &BetterVR_PS5_SetLateWarp };
+ #endif
+ 
+     // Vibration (the Vibration page, rendering/imgui_menus.cpp): one on/off, strength and set of devices per

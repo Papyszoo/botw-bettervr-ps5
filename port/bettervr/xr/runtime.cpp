@@ -460,6 +460,13 @@ struct XrSession_T
 	// (a mono picture, a kept or stale pair and a frame without eye pictures are not)
 	ps5ft::HoldState hold;
 	bool composeHoldable = false;
+	// the Late Warp row: whether the frame composed was turned to a fresh head pose (then Hmd2 is given that pose and its
+	// display time, not the render pose), that pose and time, and the warp angle and horizon of the frames since the last
+	// 600-frame line
+	bool composeWarp = false;
+	hmd2::Pose composeFreshPose{};
+	uint64_t composeFreshTimeUs = 0;
+	ps5ft::WarpStats warpStats;
 	uint64_t holdStartedAt = 0, holdFrames = 0;
 	// what xrEndFrame knew of the frame it composed, kept only while a Capture Both Eyes (Debug) burst runs: the
 	// finish takes it for its own frame (`meta.frame` equals the submitted-frame count then), else the frame is dropped
@@ -2341,11 +2348,14 @@ static std::atomic<int> s_glowTest{(int)ps5ft::GlowTest::Off};
 // Beast Clouds (also never saved, Main View in every run; ps5ft::BeastClouds as an int): which view the cloud layers of a Divine
 // Beast's background are written with, for the soft green circle in Vah Ruta (hook_NoteCloudView, stereo_view.cpp)
 static std::atomic<int> s_beastClouds{(int)ps5ft::BeastClouds::MainView};
+// Late Warp (also never saved, Off in every run): xrEndFrame asks for a fresh head pose just before the compose and compose.comp
+// turns each eye's picture to it (ps5ft::WarpDelta); that pose and its display time go to Hmd2 with the picture
+static std::atomic<bool> s_lateWarp{false};
 
 // The rows' state as the two log lines below print it
 static void ReprojectionRowsText(char* out, size_t size)
 {
-	std::snprintf(out, size, "Reprojection %s, Position %s, Frame Time %s, Head Pose %s, Reflection Eye Shift %s, Light Cap %u, Glow Test %s, Beast Clouds %s",
+	std::snprintf(out, size, "Reprojection %s, Position %s, Frame Time %s, Head Pose %s, Reflection Eye Shift %s, Light Cap %u, Glow Test %s, Beast Clouds %s, Late Warp %s",
 		s_reprojectionOn.load(std::memory_order_relaxed) ? "On" : "Off",
 		s_reprojectionPosition.load(std::memory_order_relaxed) ? "On" : "Off",
 		s_frameTimeRender.load(std::memory_order_relaxed) ? "Render" : "Landing",
@@ -2353,14 +2363,15 @@ static void ReprojectionRowsText(char* out, size_t size)
 		s_reflectionEyeShift.load(std::memory_order_relaxed) ? "On" : "Off",
 		s_lightCap48.load(std::memory_order_relaxed) ? 48u : 160u,
 		ps5ft::GlowTestName(ps5ft::GlowTestFromValue(s_glowTest.load(std::memory_order_relaxed))),
-		ps5ft::BeastCloudsName(ps5ft::BeastCloudsFromValue(s_beastClouds.load(std::memory_order_relaxed))));
+		ps5ft::BeastCloudsName(ps5ft::BeastCloudsFromValue(s_beastClouds.load(std::memory_order_relaxed))),
+		s_lateWarp.load(std::memory_order_relaxed) ? "On" : "Off");
 }
 
 // A row that changes value says so once, with all rows' state, in a line of its own (the 600-frame line below is cut at
 // the log's 512 characters and only names a row while it is off at the print)
 static void LogReprojectionRows()
 {
-	char rows[192];
+	char rows[224];
 	ReprojectionRowsText(rows, sizeof(rows));
 	Log("Reprojection (Debug) row changed: %s", rows);
 }
@@ -2435,6 +2446,13 @@ extern "C" void BetterVR_PS5_SetBeastClouds(int mode)
 {
 	const int value = (int)ps5ft::BeastCloudsFromValue(mode);
 	if (s_beastClouds.exchange(value, std::memory_order_relaxed) != value)
+		LogReprojectionRows();
+}
+
+// The Late Warp row's own call
+extern "C" void BetterVR_PS5_SetLateWarp(bool on)
+{
+	if (s_lateWarp.exchange(on, std::memory_order_relaxed) != on)
 		LogReprojectionRows();
 }
 
@@ -3295,7 +3313,8 @@ namespace
 		bool timeClamped = false;
 		const uint64_t renderTimeUs = ps5ft::ClampRenderTimeUs(session->composeTimeUs, landingTimeUs, (uint64_t)(kFramePeriod / 1000), session->latchToDisplayMaxMs, &timeClamped);
 		session->timeClamps += timeClamped ? 1 : 0;
-		const uint64_t submitTimeUs = ps5ft::SubmitTimeUs(frameTimeRender, renderTimeUs);
+		// a frame turned to a fresh head pose (Late Warp) goes to Hmd2 with that pose and its display time
+		const uint64_t submitTimeUs = session->composeWarp ? session->composeFreshTimeUs : ps5ft::SubmitTimeUs(frameTimeRender, renderTimeUs);
 		// how late the slot this frame landed on is after the one its views were located for (the Head Pose row's lead left
 		// out, so the number means the same in every mode): the lead the Landing mode uses, and the probe line's distribution
 		if (session->composeTimeUs != 0 && landingTimeUs != 0)
@@ -3313,7 +3332,7 @@ namespace
 		// when our compose of the frame was submitted, against the display time of the slot it lands in
 		if (session->composeAt != 0 && landingTimeUs != 0)
 			session->latenessCompose.Add(ps5ft::LatenessMs(landingTimeUs, session->composeAt));
-		hmd2::Pose renderPose = reprojectionOn ? ToHmd(renderHead) : hmd2::predicted_pose();
+		hmd2::Pose renderPose = reprojectionOn ? (session->composeWarp ? session->composeFreshPose : ToHmd(renderHead)) : hmd2::predicted_pose();
 		if (reprojectionOn && !reprojectionPosition)
 		{
 			const hmd2::Pose shownPose = hmd2::predicted_pose();
@@ -3383,7 +3402,7 @@ namespace
 			const char* reprojectionText = !reprojectionOn ? "; reprojection off"
 				: !reprojectionPosition ? "; reprojection position off" : "";
 			// the Reprojection (Debug) rows' state and the latch-to-display lateness in a line of their own, not cut by the log's buffer
-			char rows[192], lateness[160];
+			char rows[224], lateness[160];
 			ReprojectionRowsText(rows, sizeof(rows));
 			ps5ft::FormatLateness(lateness, sizeof(lateness), session->latenessRender, session->latenessLanding);
 			Log("Reprojection (Debug) state: %s; latch to display ms min/avg/max: %s; render time clamped %llu, no matching pair %llu", rows, lateness,
@@ -3395,6 +3414,14 @@ namespace
 			ps5ft::FormatComposeToDisplay(composeLate, sizeof(composeLate), session->latenessCompose);
 			Log("%s", composeLate);
 			session->latenessCompose.Reset();
+			// Late Warp's own line while it is on: the warp angle and the fresh pose's horizon of the frames it turned
+			if (s_lateWarp.load(std::memory_order_relaxed))
+			{
+				char warpLine[160];
+				ps5ft::FormatLateWarp(warpLine, sizeof(warpLine), session->warpStats, 600);
+				Log("%s", warpLine);
+			}
+			session->warpStats.Reset();
 			// the probe line: does the tracker honour the time it is asked for (the head at the open slot's display time T and at
 			// T + one slot, against the head at now), and how late the landing slot is after the slot the views were located for
 			{
@@ -3907,12 +3934,50 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInf
 				(unsigned long long)session->frames + 1, cost);
 	}
 
+	// Late Warp: a complete stereo picture with a known render pose is turned to the head's pose as it is predicted for the
+	// slot the picture lands in, asked for now, just before the compose is recorded (a repeat of an older picture, a kept
+	// pair, is turned from its own render pose). compose.comp takes the whole eye image and the rotation in place of the
+	// source rects, so the frame goes through the shader, not the 1x copy or the scaled blit. A frame the warp cannot take
+	// (rects that are not the whole image, fields of view that are not mirrored, no tracked pose) goes as without it.
+	bool lateWarp = false;
+	hmd2::Pose freshPose{};
+	uint64_t freshTimeUs = 0;
+	double warpDegrees = 0, warpHorizonMs = 0;
+	if (s_lateWarp.load(std::memory_order_relaxed) && s_reprojectionOn.load(std::memory_order_relaxed) && compose == ComposeMode::Stereo
+		&& (params.flags & 3u) == 3u && found && !kept && !stalePair && !monoViews && session->hmdUp)
+	{
+		float tl[2], tr[2], tu[2], td[2];
+		bool whole = true;
+		for (int eye = 0; eye < 2; eye++)
+		{
+			tl[eye] = Tan(eyeFov[eye].angleLeft), tr[eye] = Tan(eyeFov[eye].angleRight), tu[eye] = Tan(eyeFov[eye].angleUp), td[eye] = Tan(eyeFov[eye].angleDown);
+			whole = whole && params.source[eye][0] == 0.0f && params.source[eye][1] == 0.0f && params.source[eye][2] == 1.0f && params.source[eye][3] == 1.0f;
+		}
+		const uint64_t queriedAt = sceKernelGetProcessTime();
+		freshTimeUs = hmd2::display_time_us();
+		if (whole && freshTimeUs != 0 && ps5ft::WarpFovMirrored(tl, tr, tu, td))
+			freshPose = hmd2::predicted_pose(freshTimeUs);
+		if (freshPose.tracked)
+		{
+			const float renderQ[4] = {renderHead.q.x, renderHead.q.y, renderHead.q.z, renderHead.q.w};
+			float delta[4];
+			ps5ft::WarpDelta(renderQ, freshPose.quat, delta);
+			std::copy(delta, delta + 4, params.source[0]);
+			const float tangents[4] = {-tl[0], tr[0], tu[0], td[0]};
+			std::copy(tangents, tangents + 4, params.source[1]);
+			params.flags |= 128u;
+			lateWarp = true;
+			warpDegrees = ps5ft::WarpAngleDegrees(delta);
+			warpHorizonMs = ps5ft::LatenessMs(freshTimeUs, queriedAt);
+		}
+	}
+
 	// 1x: each eye's image is the eye's own pixels and rect, in the byte order Hmd2's buffer takes, so
 	// the copy engine can fill the two halves and the shader only has to blend the HUD's box over
 	// them. A VR Resolution above 1.25x keeps the shader's scaled sample, and the mono picture keeps the
 	// black outside its quad. These bytes are the same ones the shader wrote before, alpha included:
 	// the 3D present writes the eye pictures opaque (patch bettervr 0023).
-	bool eyeCopy = !(params.flags & 16u) && (params.flags & 3u) == 3u && eyeImages[0] && eyeImages[0] != eyeImages[1]
+	bool eyeCopy = !lateWarp && !(params.flags & 16u) && (params.flags & 3u) == 3u && eyeImages[0] && eyeImages[0] != eyeImages[1]
 		&& (!hudImage || (hudImage != eyeImages[0] && hudImage != eyeImages[1]));
 	for (int eye = 0; eye < 2 && eyeCopy; eye++)
 	{
@@ -3929,7 +3994,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInf
 	// the HUD's box. The four-tap box stays for 1.5x and above (one bilinear tap would alias there),
 	// for a mono picture and for a source rect that is not the whole image.
 	bool fastCompose = false;
-	if (s.fastCompose && !eyeCopy && (params.flags & 3u) == 3u && !(params.flags & 16u) && eyeImages[0] && eyeImages[1]
+	if (s.fastCompose && !lateWarp && !eyeCopy && (params.flags & 3u) == 3u && !(params.flags & 16u) && eyeImages[0] && eyeImages[1]
 		&& eyeImages[0] != eyeImages[1] && (!hudImage || (hudImage != eyeImages[0] && hudImage != eyeImages[1])))
 	{
 		fastCompose = true;
@@ -4158,6 +4223,11 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInf
 	session->composeLeadUs = renderLeadUs;
 	session->composeFlags = params.flags;
 	session->composeAt = sceKernelGetProcessTime();
+	session->composeWarp = lateWarp;
+	session->composeFreshPose = freshPose;
+	session->composeFreshTimeUs = freshTimeUs;
+	if (lateWarp)
+		session->warpStats.Add(warpDegrees, warpHorizonMs);
 	session->composeHoldable = compose == ComposeMode::Stereo && (params.flags & 3u) == 3u && projection && found && !kept && !stalePair && !monoViews;
 	if (s_eyeCapture.Wanted())
 	{
