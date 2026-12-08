@@ -37,6 +37,28 @@ namespace ps5ft
 		return mode == HeadPose::Landing ? "Landing" : mode == HeadPose::BeginPose ? "Begin Pose" : "Latch Slot";
 	}
 
+	// The Glow Test row (session only), a diagnostic for the red floor glow in Vah Ruta: what the pack's per-eye rewrites leave
+	// out or change. Off is every build so far.
+	enum class GlowTest : int
+	{
+		Off = 0,
+		SkipLightRow6 = 1,
+		SkipParticleRewrite = 2,
+		LightRow6PerEye = 3
+	};
+	constexpr int kGlowTestCount = 4;
+
+	inline GlowTest GlowTestFromValue(int value)
+	{
+		return value == 1 ? GlowTest::SkipLightRow6 : value == 2 ? GlowTest::SkipParticleRewrite : value == 3 ? GlowTest::LightRow6PerEye : GlowTest::Off;
+	}
+
+	inline const char* GlowTestName(GlowTest mode)
+	{
+		return mode == GlowTest::SkipLightRow6 ? "Skip Light Row 6" : mode == GlowTest::SkipParticleRewrite ? "Skip Particle Rewrite"
+			: mode == GlowTest::LightRow6PerEye ? "Light Row 6 Per Eye" : "Off";
+	}
+
 	// How far past the open slot's display time the eyes' pose is asked for (us): the measured landing gap, held to the cap,
 	// in Landing mode only
 	inline uint64_t LeadUs(HeadPose mode, uint64_t measuredUs)

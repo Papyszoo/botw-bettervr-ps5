@@ -29,3 +29,22 @@ for line in \
 done
 "${CXX:-c++}" -std=c++20 -Wall -Wextra -Werror -pthread -I"$work" "$root/tools/tests/test-bettervr-effect-diag.cpp" -o "$work/test-effect-diag"
 "$work/test-effect-diag"
+# the glow probe's block (patch 0081) and the calls that feed it
+glow_patch=$(grep -l '^+// BEGIN glow probe' "$root"/patches/bettervr/*.patch | tail -n 1)
+[[ -n $glow_patch ]] || { echo "no patch carries the glow probe block" >&2; exit 1; }
+sed -n '/^+\/\/ BEGIN glow probe/,/^+\/\/ END glow probe/p' "$glow_patch" | sed 's/^+//' >"$work/glow_probe.inc"
+[[ $(wc -l <"$work/glow_probe.inc") -gt 30 ]] || { echo "the extracted glow probe block is empty" >&2; exit 1; }
+for line in \
+    '^+extern "C" void _IMPORT_COREINIT_hook_NoteGlowProbe(uint32 index, uint32 captured, uint32 seen, uint32 spotSkipped, float m2, float v2,$' \
+    '^+    float mismatch, float rayX, float mono60, float mono64, float minAbsM2);$' \
+    '^+extern "C" uint32 _IMPORT_COREINIT_hook_NoteGlowTest(void);$' \
+    '^+    const std::string line = s_glowProbe.Take(BetterVR_PS5_GlowTestName());$' \
+    '^+    CemuHost::RegisterHook("hook_NoteGlowTest", &hook_NoteGlowTest);$' \
+    '^+    CemuHost::RegisterHook("hook_NoteGlowProbe", &hook_NoteGlowProbe);$' \
+    '^+        _IMPORT_COREINIT_hook_NoteGlowProbe(stats.worstIndex, stats.pointCaptured, stats.pointSeen, s_spotDriftSkipped,$' \
+    '^+    const bool skipBlocks = glowTest() == GLOW_TEST_SKIP_PARTICLES;$' \
+    '^+            if (glow != GLOW_TEST_SKIP_LIGHT_ROW6) gpuWriteWordsLE(dst + 0x60, row6, 3);$'; do
+    grep -q "$line" "$glow_patch" || { echo "the glow patch lacks: $line" >&2; exit 1; }
+done
+"${CXX:-c++}" -std=c++20 -Wall -Wextra -Werror -pthread -I"$work" "$root/tools/tests/test-bettervr-glow-probe.cpp" -o "$work/test-glow-probe"
+"$work/test-glow-probe"

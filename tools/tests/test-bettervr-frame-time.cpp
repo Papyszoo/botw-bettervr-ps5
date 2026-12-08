@@ -36,6 +36,17 @@ int main() {
     Check(ps5ft::SubmitTimeUs(false, 123456) == 0, "Landing submits 0, which hmd2 takes as the landing frame's own time");
     Check(ps5ft::SubmitTimeUs(true, 0) == 0, "Render with no known time falls back to the landing time");
 
+    // the Glow Test row: four values, anything else reads Off, the names the row-changed and probe lines print
+    Check(ps5ft::GlowTestFromValue(0) == ps5ft::GlowTest::Off && ps5ft::GlowTestFromValue(1) == ps5ft::GlowTest::SkipLightRow6 &&
+              ps5ft::GlowTestFromValue(2) == ps5ft::GlowTest::SkipParticleRewrite && ps5ft::GlowTestFromValue(3) == ps5ft::GlowTest::LightRow6PerEye,
+        "Glow Test values 0 to 3 are Off, Skip Light Row 6, Skip Particle Rewrite, Light Row 6 Per Eye");
+    Check(ps5ft::GlowTestFromValue(-1) == ps5ft::GlowTest::Off && ps5ft::GlowTestFromValue(ps5ft::kGlowTestCount) == ps5ft::GlowTest::Off,
+        "a Glow Test value out of range reads Off");
+    Check(std::string(ps5ft::GlowTestName(ps5ft::GlowTest::Off)) == "Off" && std::string(ps5ft::GlowTestName(ps5ft::GlowTest::SkipLightRow6)) == "Skip Light Row 6" &&
+              std::string(ps5ft::GlowTestName(ps5ft::GlowTest::SkipParticleRewrite)) == "Skip Particle Rewrite" &&
+              std::string(ps5ft::GlowTestName(ps5ft::GlowTest::LightRow6PerEye)) == "Light Row 6 Per Eye",
+        "Glow Test names");
+
     // the ring match: newest first, on position and orientation
     {
         struct Entry { float x, z, q[4]; unsigned time; };
@@ -210,6 +221,10 @@ int main() {
                   Contains(runtime, "Reflection Eye Shift %s, Light Cap %u") &&
                   Contains(runtime, "s_lightCap48.load(std::memory_order_relaxed) ? 48u : 160u"),
             "Light Cap defaults to 160 and the rows' text names it");
+        Check(Contains(runtime, "static std::atomic<int> s_glowTest{(int)ps5ft::GlowTest::Off};") &&
+                  Contains(runtime, "Light Cap %u, Glow Test %s") && Contains(runtime, "ps5ft::GlowTestName(ps5ft::GlowTestFromValue(s_glowTest.load(std::memory_order_relaxed)))") &&
+                  Contains(runtime, "extern \"C\" int BetterVR_PS5_GlowTest()") && Contains(runtime, "extern \"C\" void BetterVR_PS5_SetGlowTest(int mode)"),
+            "Glow Test defaults to Off, the rows' text names it and the host reads it through BetterVR_PS5_GlowTest");
         Check(Contains(runtime, "Log(\"Reprojection (Debug) state: %s; latch to display ms min/avg/max: %s; render time clamped %llu, no matching pair %llu\", rows, lateness,"), "the state line is its own Log call");
         Check(Contains(runtime, "\"plane quads %llu; TV mirror %s, shown %llu skipped %llu%s\""), "the frames line's format is unchanged");
     }

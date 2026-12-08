@@ -47,19 +47,52 @@ what to send are in its own section below.
     with it Off. Say which looks right in the headset.
 16. **Test request 108 (light cap).** At Zora's Domain's lights: Reprojection (Debug) Light Cap 48, then 160, shaking the
     head each time. Say whether the light lag changes, and send the boot log. (Light Cap now starts at 160.)
-17. **Test request 109 (head pose).** At bright lights: Reprojection (Debug) Head Pose Latch Slot, Landing and Begin
-    Pose, shaking the head 15 s each. Say which lags least and which is easiest on the eyes, and send the boot log.
+17. **Test request 109 (head pose, and the glow test).** At bright lights: Reprojection (Debug) Head Pose Latch Slot,
+    Landing and Begin Pose, shaking the head 15 s each. Say which lags least and which is easiest on the eyes. Then at the
+    red light in Vah Ruta, holding still: Capture Both Eyes once per Glow Test value (Off, Skip Light Row 6, Skip Particle
+    Rewrite, Light Row 6 Per Eye), and say for each whether the floor glow moved or vanished. Send the boot log.
 
-Built, untested on console. **Checks.** The patch check applies all 79 BetterVR patches from `07abe223` and
+Built, untested on console. **Checks.** The patch check applies all 81 BetterVR patches from `07abe223` and
 all 76 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa patches 0006, 0008 and 0009
 and 0001-0006 to `75238ae4` in a temporary index. `tools/tests/test-bettervr-relation.sh` (the relation tracker,
 compiled from the patch and run), `tools/tests/test-bettervr-late-frame.cpp` (compiled and
 run), `tools/tests/test-bettervr-shadow-match.cpp` (compiled and run), `tools/tests/test-bettervr-star-camera.sh` (the star
-camera's model, compiled and run), `tools/tests/test-bettervr-effect-diag.sh` (the effect windows and lines,
+camera's model, compiled and run), `tools/tests/test-bettervr-effect-diag.sh` (the effect windows and lines and the glow probe,
 compiled from the patch and run), `tools/tests/test-bettervr-frame-time.cpp` (compiled and run), `tools/tests/test-bettervr-eye-capture.sh` (the capture's PNG writer, sampling,
 angles and a whole burst, then `tools/eye-capture.py` over the folder), `tools/tests/test-prompt-diag.sh`,
 `tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
 `python3 -B tools/lang.py check` pass.
+
+## 2026-12-08: a Glow Test row and a glow probe line for the Vah Ruta floor glow; built, untested on console
+
+**Change.** Patch 0081 (pack source and regenerated `patch_compiled.asm`), `port/bettervr/xr/runtime.cpp` and `frame_time.h`.
+A diagnostic only: at **Off**, the default in every run, the picture is what the previous build draws (the pack's writes are
+the same; the build adds a host call per eye for the row, one probe call a frame and a counter for dropped spot lights).
+The red floor glow in Vah Ruta sits differently in the two eyes (about -138 sampled pixels of disparity where about -160 is
+right); investigation s12 could not name the pass that draws it. System > Advanced > Reprojection (Debug) has a session-only
+**Glow Test** row:
+- **Off:** nothing changes.
+- **Skip Light Row 6:** the point lights keep the screen centre and scale the game staged (row 6), in both eyes; row 5 (the
+  eye's view-space position) is still written. Capsule lights are not touched.
+- **Skip Particle Rewrite:** the particle blocks keep the view and projection the game staged; the star cameras are still
+  rewritten.
+- **Light Row 6 Per Eye:** row 6's centre is written from the eye's own tangent (view x and y over view z) instead of the
+  staged centre plus the eye-minus-record difference. The y sign is picked as before; x assumes the staged centre is the
+  record camera's tangent, which the probe line's `rayX` against `mono60` shows (UNPROVEN until read from a log).
+
+**Log.** Changes of the row appear in the `Reprojection (Debug) row changed` and `state` lines as `Glow Test <name>`. A new
+line once a second while point lights are drawn, from the left eye's call:
+`[glow] probe: Off, 60 frames, worst light 3 of 7 (seen 7) m2 -8.4012 v2 -8.4010 mismatch 0.0123 mono60 0.1234 mono64 -0.2345
+rayX 0.1230, min |m2| 0.4310, spot drift skipped 12` (about 190 characters). `worst light i of N` is the point light with the
+largest mismatch (distance between the staged centre and the record camera's, lights within 0.05 of the view plane left out)
+among the N kept (`seen` is how many the game offered); `m2` and `v2` are its view z from the record camera and from the
+eye; `min |m2|` is the smallest |view z| of any light over the second; `spot drift skipped` is the spot lights the 0.01 drift
+gate dropped over the second, summed over frames.
+
+**Test request 109 (extended, 13.60 console; new in this build).** At the red light in Vah Ruta, holding still and with the
+head turned the same way each time: Reprojection (Debug) Glow Test **Off**, press Capture Both Eyes once; then **Skip Light
+Row 6**, **Skip Particle Rewrite** and **Light Row 6 Per Eye**, once each. For each value say whether the floor glow moved or
+vanished, and send the boot log (the `[glow] probe` and `row changed` lines) with the captures.
 
 ## 2026-12-08: a Head Pose row, Pose Test removed, Light Cap starts at 160; built, untested on console
 

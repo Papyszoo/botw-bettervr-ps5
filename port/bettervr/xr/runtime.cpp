@@ -2326,24 +2326,28 @@ static std::atomic<bool> s_reflectionEyeShift{true};
 // Light Cap (also never saved, 160 in every run): how many point light blocks of a frame the pack keeps, 48 (earlier builds) or
 // 160 (hook_NoteLightCap, stereo_view.cpp reads it once a frame)
 static std::atomic<bool> s_lightCap48{false};
+// Glow Test (also never saved, Off in every run; ps5ft::GlowTest as an int): which per-eye rewrite of the pack's lights or
+// particles is left out or changed, for the red floor glow in Vah Ruta (hook_NoteGlowTest, stereo_view.cpp reads it)
+static std::atomic<int> s_glowTest{(int)ps5ft::GlowTest::Off};
 
 // The rows' state as the two log lines below print it
 static void ReprojectionRowsText(char* out, size_t size)
 {
-	std::snprintf(out, size, "Reprojection %s, Position %s, Frame Time %s, Head Pose %s, Reflection Eye Shift %s, Light Cap %u",
+	std::snprintf(out, size, "Reprojection %s, Position %s, Frame Time %s, Head Pose %s, Reflection Eye Shift %s, Light Cap %u, Glow Test %s",
 		s_reprojectionOn.load(std::memory_order_relaxed) ? "On" : "Off",
 		s_reprojectionPosition.load(std::memory_order_relaxed) ? "On" : "Off",
 		s_frameTimeRender.load(std::memory_order_relaxed) ? "Render" : "Landing",
 		ps5ft::HeadPoseName(ps5ft::HeadPoseFromValue(s_headPose.load(std::memory_order_relaxed))),
 		s_reflectionEyeShift.load(std::memory_order_relaxed) ? "On" : "Off",
-		s_lightCap48.load(std::memory_order_relaxed) ? 48u : 160u);
+		s_lightCap48.load(std::memory_order_relaxed) ? 48u : 160u,
+		ps5ft::GlowTestName(ps5ft::GlowTestFromValue(s_glowTest.load(std::memory_order_relaxed))));
 }
 
 // A row that changes value says so once, with all rows' state, in a line of its own (the 600-frame line below is cut at
 // the log's 512 characters and only names a row while it is off at the print)
 static void LogReprojectionRows()
 {
-	char rows[160];
+	char rows[192];
 	ReprojectionRowsText(rows, sizeof(rows));
 	Log("Reprojection (Debug) row changed: %s", rows);
 }
@@ -2387,6 +2391,24 @@ extern "C" uint32_t BetterVR_PS5_LightCap()
 extern "C" void BetterVR_PS5_SetLightCap48(bool on)
 {
 	if (s_lightCap48.exchange(on, std::memory_order_relaxed) != on)
+		LogReprojectionRows();
+}
+
+// The Glow Test row's own calls: the pack asks (through the host's hook) once per eye and frame, the probe line names it
+extern "C" int BetterVR_PS5_GlowTest()
+{
+	return s_glowTest.load(std::memory_order_relaxed);
+}
+
+extern "C" const char* BetterVR_PS5_GlowTestName()
+{
+	return ps5ft::GlowTestName(ps5ft::GlowTestFromValue(s_glowTest.load(std::memory_order_relaxed)));
+}
+
+extern "C" void BetterVR_PS5_SetGlowTest(int mode)
+{
+	const int value = (int)ps5ft::GlowTestFromValue(mode);
+	if (s_glowTest.exchange(value, std::memory_order_relaxed) != value)
 		LogReprojectionRows();
 }
 
@@ -3300,7 +3322,7 @@ namespace
 			const char* reprojectionText = !reprojectionOn ? "; reprojection off"
 				: !reprojectionPosition ? "; reprojection position off" : "";
 			// the Reprojection (Debug) rows' state and the latch-to-display lateness in a line of their own, not cut by the log's buffer
-			char rows[160], lateness[160];
+			char rows[192], lateness[160];
 			ReprojectionRowsText(rows, sizeof(rows));
 			ps5ft::FormatLateness(lateness, sizeof(lateness), session->latenessRender, session->latenessLanding);
 			Log("Reprojection (Debug) state: %s; latch to display ms min/avg/max: %s; render time clamped %llu, no matching pair %llu", rows, lateness,
