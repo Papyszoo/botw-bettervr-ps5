@@ -442,13 +442,15 @@ namespace ps5shell
 		const ps5settings::N3ds& hand = m_side == System::Nds ? settings.nds : m_side == System::Switch ? settings.nx : settings.n3ds;
 		std::vector<Row> rows;
 		std::string group; // the › page the rows made now are on (sub)
-		auto toggle = [&](const char* id, const std::string& label, bool on, const std::string& description, const std::string& help) {
+		// suffix: a short note shown after the value, for a row that does nothing in "The game in 3D"
+		auto toggle = [&](const char* id, const std::string& label, bool on, const std::string& description, const std::string& help,
+						  const std::string& suffix = {}) {
 			Row row;
 			row.kind = Kind::Toggle;
 			row.id = id;
 			row.label = label;
 			row.on = on;
-			row.value = on ? Tr("On") : Tr("Off");
+			row.value = (on ? Tr("On") : Tr("Off")) + suffix;
 			row.description = description;
 			row.help = help;
 			row.group = group;
@@ -456,14 +458,14 @@ namespace ps5shell
 			return &rows.back();
 		};
 		auto choice = [&](const char* id, const std::string& label, std::vector<std::string> options, int index, const std::string& description,
-						  const std::string& help, Kind kind = Kind::Choice) {
+						  const std::string& help, Kind kind = Kind::Choice, const std::string& suffix = {}) {
 			Row row;
 			row.kind = kind;
 			row.id = id;
 			row.label = label;
 			row.options = std::move(options);
 			row.index = std::clamp(index, 0, (int)row.options.size() - 1);
-			row.value = row.options[row.index];
+			row.value = row.options[row.index] + suffix;
 			row.description = description;
 			row.help = help;
 			row.group = group;
@@ -532,7 +534,8 @@ namespace ps5shell
 		{
 			own(choice("upscaling", Tr("Upscaling to 4K"), Options(kUpscaleFilters), settings.upscaleFilter, Tr("How the picture is scaled to the TV."),
 					Tr("Bicubic is sharp, Bicubic Hermite a little softer, Bilinear softer still; Nearest neighbour keeps pixels square. AMD FSR 1 keeps "
-					   "edges clean for a game drawn below 4K, for a little more work by the GPU than Bicubic.")),
+					   "edges clean for a game drawn below 4K, for a little more work by the GPU than Bicubic."),
+					Kind::Choice, std::string(" · ") + Tr("TV only")),
 				"upscaleFilter");
 			// the display's rate and what a game's frames do in it
 			std::string rate = settings.highFrameRate ? "120 Hz" : "60 Hz";
@@ -546,7 +549,8 @@ namespace ps5shell
 				   "each says more."));
 			own(toggle("highframerate", Tr("120 Hz output"), settings.highFrameRate, Tr("For displays that take 120 Hz."),
 					Tr("The 119.88 Hz mode, on displays that support it. Games still run at their own speed, and a frame that misses a refresh "
-					"waits 8 ms for the next instead of 17.")),
+					"waits 8 ms for the next instead of 17."),
+					std::string(" · ") + Tr("TV only")),
 				"highFrameRate");
 			std::vector<std::string> pacing;
 			for (int i = 1; i <= 3; i++)
@@ -555,12 +559,13 @@ namespace ps5shell
 					Tr("Each frame stays on screen for at least two or three refreshes, so a game that cannot hold the display's rate runs at an "
 					"even one: 60 or 40 fps with 120 Hz output, 30 or 20 without. 60 fps with 120 Hz output suits a game at 4K that sometimes "
 					"drops under 60; 30 fps at 60 Hz suits one at 8K. Also in the in-game menu."),
-					Kind::Segmented),
+					Kind::Segmented, std::string(" · ") + Tr("TV only")),
 				"framePacing");
 			own(toggle("framegeneration", Tr("Frame generation"), settings.frameGeneration, Tr("A game held to 30 fps shown at 60."),
 					Tr("MihawkGen makes a picture between each two frames of a game that takes two refreshes a frame or more, so a game at 30 fps "
 					   "is shown at 60, or at 60 with 120 Hz output. A game that runs faster is shown as it is. It costs the GPU about 2 ms a "
-					   "picture at 4K, and adds a little delay. Also in the in-game menu.")),
+					   "picture at 4K, and adds a little delay. Also in the in-game menu."),
+					std::string(" · ") + Tr("TV only")),
 				"frameGeneration");
 			endSub();
 			// ReShade's preset, as a PC's ReShade makes it (port/cemu/ReShadePS5.h)
@@ -568,10 +573,12 @@ namespace ps5shell
 					TrF("Runs a ReShade preset made on a PC over the game's picture, before the GamePad's screen and the menus. Put "
 						"ReShadePreset.ini (or presets/<title ID>.ini for one game) with the Shaders and Textures folders it uses in {0}. "
 						"Compiled as the game starts; the boot log says what runs. Also in the in-game menu.",
-						ps5paths::CemuRoot() + "/reshade")),
+						ps5paths::CemuRoot() + "/reshade"),
+					std::string(" · ") + Tr("TV only")),
 				"reshade");
 			own(toggle("overlay", Tr("Performance overlay"), settings.overlay, Tr("Frame rate, CPU and memory in a corner."),
-					Tr("Frames per second, CPU and memory use in the top left corner, as Cemu shows them. Also in the in-game menu.")),
+					Tr("Frames per second, CPU and memory use in the top left corner, as Cemu shows them. Also in the in-game menu."),
+					std::string(" · ") + Tr("TV only")),
 				"overlay");
 			// tr: Settings > Graphics: a row that opens the shaders' settings
 			sub("shaders", Tr("Shaders"), "", Tr("How new shaders are built, and Cemu's notes about them."),
@@ -582,7 +589,8 @@ namespace ps5shell
 				"asyncShaders");
 			toggle("shadernotices", Tr("Shader notices"), settings.shaderNotices, Tr("Cemu's \"compiled shaders\" notes over a game."),
 				Tr("The notes Cemu shows in a corner while a game builds its shaders and pipelines (\"Loaded 1200 shaders\"). Off hides "
-				   "them; the shaders are built either way. Also in the in-game menu."));
+				   "them; the shaders are built either way. Also in the in-game menu."),
+				std::string(" · ") + Tr("TV only"));
 			endSub();
 		}
 		else if (page == "graphics" && Is3ds())
