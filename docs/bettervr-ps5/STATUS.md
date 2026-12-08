@@ -8,7 +8,7 @@ the console keyboard is 77, the tutorial shrine 78 and the cutscene height 79.
 
 ## v0.9 test build
 
-One install covers all sixteen requests this build adds: the `BotW-VR-v...zip` from the green "BetterVR build"
+One install covers all seventeen requests this build adds: the `BotW-VR-v...zip` from the green "BetterVR build"
 run on this head. Run them in this order so a setting is changed once; each request's steps, log lines and
 what to send are in its own section below.
 
@@ -41,14 +41,16 @@ what to send are in its own section below.
     Advanced > Reprojection (Debug) > Capture Both Eyes (Debug), then shake the head for a second. The folder
     is fetched afterwards.
 14. **Test request 106 (frame time and pose test).** At bright lights at night (Vah Ruta's red light, Zora's
-    Domain): Reprojection (Debug) Frame Time Render and Landing, shaking the head; then Pose Test Yaw +10 for a
-    few seconds. Send the `Reprojection (Debug) state` lines.
+    Domain): Reprojection (Debug) Frame Time Render and Landing, shaking the head. Send the `Reprojection (Debug)
+    state` lines. (Its Pose Test part is done: the headset ignored the pose, and the row is gone.)
 15. **Test request 107 (reflection eye shift).** At the red light in Vah Ruta: Capture Both Eyes with the row On, then
     with it Off. Say which looks right in the headset.
 16. **Test request 108 (light cap).** At Zora's Domain's lights: Reprojection (Debug) Light Cap 48, then 160, shaking the
-    head each time. Say whether the light lag changes, and send the boot log.
+    head each time. Say whether the light lag changes, and send the boot log. (Light Cap now starts at 160.)
+17. **Test request 109 (head pose).** At bright lights: Reprojection (Debug) Head Pose Latch Slot, Landing and Begin
+    Pose, shaking the head 15 s each. Say which lags least and which is easiest on the eyes, and send the boot log.
 
-Built, untested on console. **Checks.** The patch check applies all 78 BetterVR patches from `07abe223` and
+Built, untested on console. **Checks.** The patch check applies all 79 BetterVR patches from `07abe223` and
 all 76 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa patches 0006, 0008 and 0009
 and 0001-0006 to `75238ae4` in a temporary index. `tools/tests/test-bettervr-relation.sh` (the relation tracker,
 compiled from the patch and run), `tools/tests/test-bettervr-late-frame.cpp` (compiled and
@@ -58,6 +60,43 @@ compiled from the patch and run), `tools/tests/test-bettervr-frame-time.cpp` (co
 angles and a whole burst, then `tools/eye-capture.py` over the folder), `tools/tests/test-prompt-diag.sh`,
 `tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
 `python3 -B tools/lang.py check` pass.
+
+## 2026-12-08: a Head Pose row, Pose Test removed, Light Cap starts at 160; built, untested on console
+
+**Change.** Patch 0080 and `port/bettervr/xr/runtime.cpp`.
+- **Light Cap** starts at 160 in every run (the row is still session-only; 48 stays selectable). Nothing else in the light
+  code changes. On the console, 160 made Zora's Domain "way better" with no measured cost (frame time and draws equal at both).
+- **Pose Test** is removed: Yaw +10 changed nothing on the console, so the headset's compositor does not re-aim from the pose
+  the layer carries (why is UNPROVEN). Frame Time stays as it was.
+- **Head Pose** is a new session-only row in Reprojection (Debug), **Latch Slot** in every run. It changes only the head pose
+  `xrLocateViews` hands the game's eyes.
+  - **Latch Slot:** the pose predicted for the display time of the open headset frame, exactly as every build so far.
+  - **Landing:** the same, for that time plus a lead: the average (over about 8 frames) of how much later than the open slot a
+    frame landed, held between 0 and 8.3 ms.
+  - **Begin Pose:** the pose Hmd2 recorded itself when it began the open frame (`hmd2::predicted_pose()`), with that
+    frame's display time. It is the one mode where the headset's own record and the picture's pose are the same value.
+- **Pairs.** The ring entry carries the pose with the time it was asked for (the lead included), and the frame goes to Hmd2 with
+  that pair in every path: ring match, kept pair, late and async frames (`composeTimeUs` with `composeHead`), the eye capture's
+  render pose. The no-match and stale-pair paths take Latch Slot's pose and time, as before. A mono menu frame still places
+  its picture and HUD with the live head, as before (`monoViews`).
+- **Hands and controllers** are the latest sample of each Sense in the tracker's frame, not asked for a time, so they are the
+  same in all three modes; the HUD quad of a stereo frame is placed from the located eyes, so it follows the mode. Gaze and
+  view-space quads keep the open slot's head, so they differ from the eyes by the lead in Landing (at most 8.3 ms of head
+  motion) and by the head's motion since the frame began in Begin Pose.
+
+**Log.** The row-changed and 600-frame state lines name `Head Pose Latch Slot|Landing|Begin Pose`. A new line every 600
+frames: `[vr-xr] Head probe: yaw/pitch deg from now to T (+28.1 ms) +0.40/-0.02, T+16.7 +0.83/-0.05; landing minus render gap
+slots 0/1/more 350/220/30, avg 6.2 ms (600 frames)`. The two angle pairs are the head the tracker returns for the open slot's
+display time T and for T plus 16.7 ms, minus its head at the console clock's now; they grow with the horizon when the tracker
+honours the time it is asked for, and stay near 0 when it does not. The gap is the landing slot minus the slot the views were
+located for (the lead left out), in slots of 16.7 ms.
+
+**Test request 109 (head pose, 13.60 console; new in this build).** Install the `BotW-VR-v...zip` from the green "BetterVR
+build" run on this head.
+1. At bright lights (Vah Ruta's red light at night, or Zora's Domain), Reprojection (Debug) Head Pose **Latch Slot**: shake
+   the head left and right for 15 s.
+2. Same spot, Head Pose **Landing**, 15 s. 3. Same spot, Head Pose **Begin Pose**, 15 s.
+4. Say which lags least and which is easiest on the eyes, and send the boot log (the `Head probe` and `row changed` lines).
 
 ## 2026-12-07: a Light Cap row for the lights past 48; built, untested on console
 

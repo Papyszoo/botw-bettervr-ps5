@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// BotW-BetterVR on PS5: the pure parts of the Reprojection (Debug) card's Frame Time and Pose Test rows
-// (runtime.cpp's submit): which display time a frame goes to Hmd2 with, the yaw the Pose Test adds to the pose handed
-// over, and the min/avg/max of the latch-to-display lateness the short state line prints.
+// BotW-BetterVR on PS5: the pure parts of the Reprojection (Debug) card's Frame Time and Head Pose rows
+// (runtime.cpp's submit and xrLocateViews): which display time a frame goes to Hmd2 with, how far ahead of the open slot
+// the Landing head pose looks, the min/avg/max of the latch-to-display lateness the short state line prints, and the
+// landing-minus-render gap and head-pose probe lines.
 #ifndef PS5_BETTERVR_FRAME_TIME_H
 #define PS5_BETTERVR_FRAME_TIME_H
 
@@ -11,8 +12,96 @@
 
 namespace ps5ft
 {
-	// The Pose Test row: how many degrees of yaw the pose handed to Hmd2 with the frame is turned by while it is on
-	constexpr float kPoseTestYawDegrees = 10.0f;
+	// The Head Pose row (session only): which head pose xrLocateViews gives the game's eyes. Latch Slot is the pose predicted
+	// for the display time of the open Hmd2 frame (every build so far); Landing looks a lead further ahead, the measured gap
+	// between the slot a frame lands on and the slot its views were located for; Begin Pose is the pose Hmd2 itself
+	// recorded when it began the open frame.
+	enum class HeadPose : int
+	{
+		LatchSlot = 0,
+		Landing = 1,
+		BeginPose = 2
+	};
+	constexpr int kHeadPoseCount = 3;
+	constexpr uint64_t kSlotUs = 16667;       // one 60 Hz display slot
+	constexpr uint64_t kMaxLeadUs = 8300;     // the Landing lead never exceeds 8.3 ms
+	constexpr int64_t kLeadIgnoreGapUs = 4 * (int64_t)kSlotUs; // a gap this long is a kept or stale pair, not a late landing
+
+	inline HeadPose HeadPoseFromValue(int value)
+	{
+		return value == 1 ? HeadPose::Landing : value == 2 ? HeadPose::BeginPose : HeadPose::LatchSlot;
+	}
+
+	inline const char* HeadPoseName(HeadPose mode)
+	{
+		return mode == HeadPose::Landing ? "Landing" : mode == HeadPose::BeginPose ? "Begin Pose" : "Latch Slot";
+	}
+
+	// How far past the open slot's display time the eyes' pose is asked for (us): the measured landing gap, held to the cap,
+	// in Landing mode only
+	inline uint64_t LeadUs(HeadPose mode, uint64_t measuredUs)
+	{
+		return mode == HeadPose::Landing ? (measuredUs < kMaxLeadUs ? measuredUs : kMaxLeadUs) : 0;
+	}
+
+	// The measured lead after a frame whose landing slot came `gapUs` after the slot its views were located for: an average
+	// of about 8 frames of the gap, held between 0 and the cap. A gap of several slots (a kept pair) is left out.
+	inline uint64_t NextLeadUs(uint64_t leadUs, int64_t gapUs)
+	{
+		if (gapUs > kLeadIgnoreGapUs)
+			return leadUs;
+		const int64_t sample = gapUs < 0 ? 0 : gapUs > (int64_t)kMaxLeadUs ? (int64_t)kMaxLeadUs : gapUs;
+		const int64_t next = (int64_t)leadUs + (sample - (int64_t)leadUs) / 8;
+		return next < 0 ? 0 : next > (int64_t)kMaxLeadUs ? kMaxLeadUs : (uint64_t)next;
+	}
+
+	// 0 for a frame that landed on the slot its views were for (under half a slot late), 1 for one slot, 2 for more
+	inline int GapSlots(int64_t gapUs)
+	{
+		return gapUs < (int64_t)(kSlotUs / 2) ? 0 : gapUs < (int64_t)(kSlotUs * 3 / 2) ? 1 : 2;
+	}
+
+	// The landing-minus-render gaps since the last Take, by slots and their average
+	struct GapStats
+	{
+		uint32_t slots[3] = {0, 0, 0};
+		double sumMs = 0;
+		uint32_t count = 0;
+
+		void Add(int64_t gapUs)
+		{
+			slots[GapSlots(gapUs)]++;
+			sumMs += (double)gapUs / 1000.0;
+			count++;
+		}
+		double AvgMs() const { return count ? sumMs / count : 0.0; }
+		void Reset() { *this = GapStats{}; }
+	};
+
+	// b minus a in degrees, turned into -180..180
+	inline double AngleDiffDegrees(double a, double b)
+	{
+		double d = std::fmod(b - a, 360.0);
+		if (d > 180.0)
+			d -= 360.0;
+		else if (d < -180.0)
+			d += 360.0;
+		return d;
+	}
+
+	// The probe line: the tracker's head at the open slot's display time T and at T + one slot, as yaw/pitch degrees from its
+	// head at the console clock's now (the tracker honours the time it is asked for when these grow with the horizon), and
+	// the gap distribution. aheadMs is T minus now.
+	inline int FormatProbe(char* out, size_t size, bool tracked, double aheadMs, const double slotDiff[2], const double nextDiff[2], const GapStats& gap)
+	{
+		char poses[128];
+		if (tracked)
+			std::snprintf(poses, sizeof(poses), "T (%+.1f ms) %+.2f/%+.2f, T+16.7 %+.2f/%+.2f", aheadMs, slotDiff[0], slotDiff[1], nextDiff[0], nextDiff[1]);
+		else
+			std::snprintf(poses, sizeof(poses), "no tracked pose");
+		return std::snprintf(out, size, "Head probe: yaw/pitch deg from now to %s; landing minus render gap slots 0/1/more %u/%u/%u, avg %.1f ms (%u frames)", poses,
+			(unsigned)gap.slots[0], (unsigned)gap.slots[1], (unsigned)gap.slots[2], gap.AvgMs(), (unsigned)gap.count);
+	}
 
 	// The display time (us, the console clock) a frame is submitted with. Render is the time the frame's views were
 	// located with, the one its pose was predicted for (hmd2.h: render from exactly these values and this display
@@ -62,20 +151,6 @@ namespace ps5ft
 				return index;
 		}
 		return -1;
-	}
-
-	// q (x, y, z, w) turned by `degrees` about +y, applied after q (the world's yaw): out = yaw * q, normalised
-	inline void YawedQuat(const float q[4], float degrees, float out[4])
-	{
-		const float half = degrees * 3.14159265358979f / 360.0f;
-		const float s = std::sin(half), c = std::cos(half);
-		const float x = c * q[0] + s * q[2];
-		const float y = c * q[1] + s * q[3];
-		const float z = c * q[2] - s * q[0];
-		const float w = c * q[3] - s * q[1];
-		const float length = std::sqrt(x * x + y * y + z * z + w * w);
-		const float scale = length > 0.0f ? 1.0f / length : 1.0f;
-		out[0] = x * scale, out[1] = y * scale, out[2] = z * scale, out[3] = w * scale;
 	}
 
 	// min/avg/max of a lateness in milliseconds over the frames since the last Take

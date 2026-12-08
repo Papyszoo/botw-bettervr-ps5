@@ -1,0 +1,195 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Tue, 8 Dec 2026 01:07:10 +0100
+Subject: [PATCH] PS5: the Reprojection (Debug) card has a Head Pose row (Latch
+ Slot, Landing, Begin Pose), Pose Test is gone, Light Cap starts at 160;
+ built, untested on console
+
+Head Pose is a session-only choice (SessionChoiceSetting, Latch Slot in every run) read by the host's xrLocateViews:
+Latch Slot is what every build so far did, Landing asks the tracker for the open slot's display time plus the measured
+landing gap (at most 8.3 ms), Begin Pose takes the pose Hmd2 recorded at the open frame's begin. Pose Test answered its
+question (Hmd2 ignores the layer's pose) and is removed. Light Cap's session default is now 160; 48 stays selectable.
+DrawDebugChoice shares its button loop with the three-choice row.
+---
+ src/rendering/imgui_menus.cpp | 48 ++++++++++++++++++++++++---------
+ src/utils/mod_settings.cpp    |  2 +-
+ src/utils/mod_settings.h      | 50 ++++++++++++++++++++++++++++++-----
+ 3 files changed, 79 insertions(+), 21 deletions(-)
+
+diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
+index 77c4462..7197834 100644
+--- a/src/rendering/imgui_menus.cpp
++++ b/src/rendering/imgui_menus.cpp
+@@ -1565,15 +1565,15 @@ void RND_Renderer::ImGuiOverlay::DrawDisplayPage(bool* changed) {
+     }
+ }
+ 
+-// a two-choice debug row: the chosen one filled in, and the same per-control reset the sliders have
+-static void DrawDebugChoice(const char* id, BoolSetting& setting, const char* onLabel, const char* offLabel, bool* changed) {
++// a debug row of a few choices: the chosen one filled in, and the same per-control reset the sliders have; the index of
++// the choice pressed, or -1
++static int DrawDebugChoices(const char* id, int selected, const char* const* labels, int count, bool isDefault, bool* reset) {
+     ImGui::PushID(id);
+     const float spacing = 3.0f;
+     const float width = std::max(40.0f, ImGui::GetContentRegionAvail().x - ResetButtonReserve());
+-    const float buttonWidth = (width - spacing) * 0.5f;
+-    const char* labels[2] = { onLabel, offLabel };
+-    const int selected = setting.load() ? 0 : 1;
+-    for (int i = 0; i < 2; i++) {
++    const float buttonWidth = (width - spacing * (count - 1)) / count;
++    int pressed = -1;
++    for (int i = 0; i < count; i++) {
+         if (i > 0) {
+             ImGui::SameLine(0.0f, spacing);
+         }
+@@ -1582,16 +1582,28 @@ static void DrawDebugChoice(const char* id, BoolSetting& setting, const char* on
+         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, isSelected ? kAccentHoveredColor : kControlHoveredColor);
+         ImGui::PushStyleColor(ImGuiCol_ButtonActive, kAccentHoveredColor);
+         if (ImGui::Button(labels[i], ImVec2(buttonWidth, 0.0f)) && !isSelected) {
+-            setting = i == 0;
+-            *changed = true;
++            pressed = i;
+         }
+         ImGui::PopStyleColor(3);
+     }
+-    if (DrawResetButton(setting.load() != setting.defaultValue)) {
++    *reset = DrawResetButton(!isDefault);
++    ImGui::PopID();
++    return pressed;
++}
++
++// a two-choice debug row
++static void DrawDebugChoice(const char* id, BoolSetting& setting, const char* onLabel, const char* offLabel, bool* changed) {
++    const char* labels[2] = { onLabel, offLabel };
++    bool reset = false;
++    const int pressed = DrawDebugChoices(id, setting.load() ? 0 : 1, labels, 2, setting.load() == setting.defaultValue, &reset);
++    if (pressed >= 0) {
++        setting = pressed == 0;
++        *changed = true;
++    }
++    if (reset) {
+         setting.Reset();
+         *changed = true;
+     }
+-    ImGui::PopID();
+ }
+ 
+ static std::string BackdropLiveText() {
+@@ -1781,13 +1793,23 @@ void RND_Renderer::ImGuiOverlay::DrawSystemPage(bool* changed) {
+             DrawSetting(nullptr, "Frame Time", "Render sends each frame to the headset with the time its views were drawn for; Landing sends the time of the headset frame it appears on, as earlier builds did. Has no effect while Reprojection is Off.", [&]() {
+                 DrawDebugChoice("ReprojectionFrameTimeRender", settings.reprojectionFrameTimeRender, "Render", "Landing", changed);
+             });
+-            DrawSetting(nullptr, "Pose Test", "Yaw +10 turns the head pose sent to the headset with each frame by 10 degrees, not the one the picture is drawn from. If the headset re-aims from it the picture jumps sideways, briefly uncomfortable; if not, nothing changes. Off in every run.", [&]() {
+-                DrawDebugChoice("ReprojectionPoseTestYaw", settings.reprojectionPoseTestYaw, "Yaw +10", "Off", changed);
++            DrawSetting(nullptr, "Head Pose", "Which head pose the game's picture is drawn from. Latch Slot is the pose predicted for the headset frame that is open when the game asks, as every earlier build; Landing looks up to 8 ms further ahead, by how late frames have been landing; Begin Pose is the pose the headset itself recorded when it began that frame. Shake your head at bright lights to compare. Latch Slot in every run.", [&]() {
++                const char* labels[3] = { "Latch Slot", "Landing", "Begin Pose" };
++                bool reset = false;
++                const int pressed = DrawDebugChoices("HeadPose", settings.headPose.load(), labels, 3, settings.headPose.load() == settings.headPose.defaultValue, &reset);
++                if (pressed >= 0) {
++                    settings.headPose = pressed;
++                    *changed = true;
++                }
++                if (reset) {
++                    settings.headPose.Reset();
++                    *changed = true;
++                }
+             });
+             DrawSetting(nullptr, "Reflection Eye Shift", "On moves the water and floor reflection's plane with each eye, as earlier builds did; Off draws it the same for both eyes. Off in the headset shows whether a reflection glow that sits differently in the two eyes comes from that shift. On in every run.", [&]() {
+                 DrawDebugChoice("ReflectionEyeShift", settings.reflectionEyeShift, "On", "Off", changed);
+             });
+-            DrawSetting(nullptr, "Light Cap", "How many point lights per frame follow the head's view in each eye. 48 is what earlier builds do; 160 covers every light in Zora's Domain, at a cost in frame time. Lights past the cap keep the position the game gave them and can lag behind the head. 48 in every run.", [&]() {
++            DrawSetting(nullptr, "Light Cap", "How many point lights per frame follow the head's view in each eye. 48 is what earlier builds do; 160 covers every light in Zora's Domain, with no measured cost in frame time. Lights past the cap keep the position the game gave them and can lag behind the head. 160 in every run.", [&]() {
+                 DrawDebugChoice("LightCap", settings.lightCap48, "48", "160", changed);
+             });
+             DrawSetting(nullptr, "Capture", "Saves about 1 second (60 frames) of the left and right pictures as they are sent to the headset, with each frame's head pose, to the captures folder. Does nothing while a capture is running.", [&]() {
+diff --git a/src/utils/mod_settings.cpp b/src/utils/mod_settings.cpp
+index 060efd4..eec9223 100644
+--- a/src/utils/mod_settings.cpp
++++ b/src/utils/mod_settings.cpp
+@@ -45,7 +45,7 @@ void ModSettings::ResetReprojectionDebug() {
+     reprojectionOn.Reset();
+     reprojectionPosition.Reset();
+     reprojectionFrameTimeRender.Reset();
+-    reprojectionPoseTestYaw.Reset();
++    headPose.Reset();
+     reflectionEyeShift.Reset();
+     lightCap48.Reset();
+ }
+diff --git a/src/utils/mod_settings.h b/src/utils/mod_settings.h
+index 74d5f39..84d33bd 100644
+--- a/src/utils/mod_settings.h
++++ b/src/utils/mod_settings.h
+@@ -12,7 +12,7 @@ class ModSettingBase;
+ extern "C" void BetterVR_PS5_SetReprojection(bool on);
+ extern "C" void BetterVR_PS5_SetReprojectionPosition(bool on);
+ extern "C" void BetterVR_PS5_SetFrameTimeRender(bool render);
+-extern "C" void BetterVR_PS5_SetPoseTestYaw(bool on);
++extern "C" void BetterVR_PS5_SetHeadPose(int mode);
+ extern "C" void BetterVR_PS5_SetReflectionEyeShift(bool on);
+ extern "C" void BetterVR_PS5_SetLightCap48(bool on);
+ #endif
+@@ -349,6 +349,41 @@ public:
+ 
+     void Deserialize(std::string_view) override {}
+ };
++
++// A choice among a few values (0 to count - 1) that is never kept either: the default in every run, an onChange call on
++// every set.
++class SessionChoiceSetting : public ModSetting<int> {
++private:
++    void (*m_onChange)(int);
++    int m_count;
++
++public:
++    using ModSetting<int>::operator=;
++
++    SessionChoiceSetting(const char* name, int defaultValue, int count, void (*onChange)(int) = nullptr): ModSetting<int>(name, defaultValue), m_onChange(onChange), m_count(count) {
++        if (m_onChange != nullptr) {
++            m_onChange(defaultValue);
++        }
++    }
++
++    int NormalizeValue(int value) const override {
++        return value < 0 || value >= m_count ? defaultValue : value;
++    }
++
++    int Set(const int value, std::memory_order order = std::memory_order_seq_cst) override {
++        const int newValue = ModSetting<int>::Set(value, order);
++        if (m_onChange != nullptr) {
++            m_onChange(newValue);
++        }
++        return newValue;
++    }
++
++    [[nodiscard]] std::string Serialize() const override {
++        return std::to_string(defaultValue);
++    }
++
++    void Deserialize(std::string_view) override {}
++};
+ #endif
+ 
+ template <typename T>
+@@ -754,15 +789,16 @@ struct ModSettings {
+     // on: each frame is submitted with the display time its views were located with, as the headset's compositor asks
+     // for; off: with the display time of the headset frame it lands on, as earlier builds did
+     BoolSetting reprojectionFrameTimeRender{ "ReprojectionFrameTimeRender", true, &BetterVR_PS5_SetFrameTimeRender };
+-    // on: the pose handed to the headset with each frame (not the one the views were rendered from) is turned 10
+-    // degrees in yaw, to see whether the headset re-aims from it; never saved, off in every run
+-    SessionBoolSetting reprojectionPoseTestYaw{ "ReprojectionPoseTestYaw", false, &BetterVR_PS5_SetPoseTestYaw };
++    // the head pose the game's eyes are rendered from: 0 the pose predicted for the display time of the open headset frame
++    // (every earlier build), 1 that time plus the measured landing gap (at most 8.3 ms), 2 the pose the headset's own
++    // frame recorded when it began; never saved, 0 in every run
++    SessionChoiceSetting headPose{ "HeadPose", 0, 3, &BetterVR_PS5_SetHeadPose };
+     // on: the water reflection's plane point moves with each eye (as in every earlier build); off: both eyes use the
+     // unshifted plane, to see whether the floor glow in a Divine Beast comes from that shift; never saved, on in every run
+     SessionBoolSetting reflectionEyeShift{ "ReflectionEyeShift", true, &BetterVR_PS5_SetReflectionEyeShift };
+-    // on: the pack keeps the first 48 point light blocks of a frame (every earlier build); off: the first 160, to see whether
+-    // the lights past 48 in Zora's Domain are what lags behind the head; never saved, on (48) in every run
+-    SessionBoolSetting lightCap48{ "LightCap48", true, &BetterVR_PS5_SetLightCap48 };
++    // on: the pack keeps the first 48 point light blocks of a frame (every build before this one); off: the first 160, which
++    // covers every light in Zora's Domain; never saved, off (160) in every run
++    SessionBoolSetting lightCap48{ "LightCap48", false, &BetterVR_PS5_SetLightCap48 };
+ #endif
+ 
+     // Vibration (the Vibration page, rendering/imgui_menus.cpp): one on/off, strength and set of devices per

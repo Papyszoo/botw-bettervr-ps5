@@ -178,7 +178,7 @@ jobs:
             tools/tests/test-bettervr-late-frame.cpp -o test-bettervr-late-frame
           ./test-bettervr-late-frame
 
-      - name: BetterVR frame time and pose test rows
+      - name: BetterVR frame time and head pose rows
         run: |
           clang++-18 -std=c++20 -Wall -Wextra -Werror -I port \
             tools/tests/test-bettervr-frame-time.cpp -o test-bettervr-frame-time

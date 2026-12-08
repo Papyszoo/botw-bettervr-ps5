@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The Reprojection (Debug) card's Frame Time and Pose Test rows (port/bettervr/xr/frame_time.h): which display time a frame
-// is submitted with, the Pose Test's yaw, the lateness statistics and their log text, and the wiring in runtime.cpp.
+// The Reprojection (Debug) card's Frame Time and Head Pose rows (port/bettervr/xr/frame_time.h): which display time a frame
+// is submitted with, the Head Pose row's modes and lead, the lateness statistics and the probe line, and the wiring in runtime.cpp.
 // Run from the repository root.
 #include "bettervr/xr/frame_time.h"
 
@@ -28,13 +28,6 @@ static std::string FileText(const char* path) {
 
 static bool Contains(const std::string& text, const char* needle) {
     return text.find(needle) != std::string::npos;
-}
-
-// yaw (about +y) of a quaternion x, y, z, w, in degrees, from the forward vector it gives -z
-static float YawDegrees(const float q[4]) {
-    const float x = q[0], y = q[1], z = q[2], w = q[3];
-    const float fx = -2.0f * (x * z + w * y), fz = -(1.0f - 2.0f * (x * x + y * y));
-    return std::atan2(-fx, -fz) * 180.0f / 3.14159265358979f;
 }
 
 int main() {
@@ -93,26 +86,61 @@ int main() {
         Check(ps5ft::ClampRenderTimeUs(1010000, 1000000, 16667, 10.0, &clamped) == 1010000 && !clamped, "a time after the landing slot is not touched");
     }
 
-    // the Pose Test's yaw
+    // the Head Pose row: the mode behind each value, and the lead Landing asks for
     {
-        const float identity[4] = {0, 0, 0, 1};
-        float out[4];
-        ps5ft::YawedQuat(identity, ps5ft::kPoseTestYawDegrees, out);
-        Check(std::fabs(YawDegrees(out) - 10.0f) < 1e-3f, "Yaw +10 turns the identity pose by +10 degrees");
-        Check(std::fabs(out[0]) < 1e-6f && std::fabs(out[2]) < 1e-6f && out[1] > 0.0f, "the turn is about +y");
-        Check(std::fabs(out[0] * out[0] + out[1] * out[1] + out[2] * out[2] + out[3] * out[3] - 1.0f) < 1e-5f, "the result is a unit quaternion");
+        Check(ps5ft::HeadPoseFromValue(0) == ps5ft::HeadPose::LatchSlot && ps5ft::HeadPoseFromValue(1) == ps5ft::HeadPose::Landing &&
+                  ps5ft::HeadPoseFromValue(2) == ps5ft::HeadPose::BeginPose,
+            "the row's values 0, 1 and 2 are Latch Slot, Landing and Begin Pose");
+        Check(ps5ft::HeadPoseFromValue(-1) == ps5ft::HeadPose::LatchSlot && ps5ft::HeadPoseFromValue(3) == ps5ft::HeadPose::LatchSlot,
+            "a value out of range is Latch Slot, today's behaviour");
+        Check(std::string(ps5ft::HeadPoseName(ps5ft::HeadPose::LatchSlot)) == "Latch Slot" && std::string(ps5ft::HeadPoseName(ps5ft::HeadPose::Landing)) == "Landing" &&
+                  std::string(ps5ft::HeadPoseName(ps5ft::HeadPose::BeginPose)) == "Begin Pose",
+            "the mode names the log prints");
+        Check(ps5ft::LeadUs(ps5ft::HeadPose::LatchSlot, 5000) == 0 && ps5ft::LeadUs(ps5ft::HeadPose::BeginPose, 5000) == 0, "only Landing has a lead");
+        Check(ps5ft::LeadUs(ps5ft::HeadPose::Landing, 5000) == 5000, "Landing's lead is the measured gap");
+        Check(ps5ft::LeadUs(ps5ft::HeadPose::Landing, 16667) == 8300 && ps5ft::LeadUs(ps5ft::HeadPose::Landing, 8300) == 8300 && ps5ft::LeadUs(ps5ft::HeadPose::Landing, 8299) == 8299,
+            "the lead is capped at 8.3 ms");
+        Check(ps5ft::LeadUs(ps5ft::HeadPose::Landing, 0) == 0, "no measured gap, no lead");
 
-        // a head already yawed 90 degrees and pitched: the yaw is added in the world, the result stays 10 degrees on
-        const float half = 45.0f * 3.14159265358979f / 180.0f;
-        const float q[4] = {0, std::sin(half), 0, std::cos(half)};
-        ps5ft::YawedQuat(q, 10.0f, out);
-        Check(std::fabs(YawDegrees(out) - 100.0f) < 1e-3f, "a head at yaw 90 ends at 100");
-        float same[4] = {q[0], q[1], q[2], q[3]};
-        ps5ft::YawedQuat(same, 10.0f, same);
-        Check(std::fabs(same[1] - out[1]) < 1e-6f && std::fabs(same[3] - out[3]) < 1e-6f, "the quaternion may be turned in place");
-        const float tilted[4] = {0.2588190f, 0, 0, 0.9659258f}; // pitch 30 degrees
-        ps5ft::YawedQuat(tilted, 10.0f, out);
-        Check(std::fabs(out[0] * out[0] + out[1] * out[1] + out[2] * out[2] + out[3] * out[3] - 1.0f) < 1e-5f, "a pitched head stays a unit quaternion");
+        Check(ps5ft::NextLeadUs(0, 8000) == 1000, "the measured lead moves an eighth of the way to a gap");
+        Check(ps5ft::NextLeadUs(8000, 0) == 7000, "and an eighth of the way back");
+        Check(ps5ft::NextLeadUs(0, -5000) == 0 && ps5ft::NextLeadUs(100, -5000) <= 100, "a landing before the views' slot is a gap of 0");
+        Check(ps5ft::NextLeadUs(0, 16667) == 1037, "a gap above the cap counts as the cap (8300 / 8)");
+        Check(ps5ft::NextLeadUs(4000, 4 * 16667 + 1) == 4000 && ps5ft::NextLeadUs(4000, 3600000) == 4000, "a gap of more than four slots (a kept pair) is left out");
+        uint64_t lead = 0;
+        for (int i = 0; i < 200; i++)
+            lead = ps5ft::NextLeadUs(lead, 16667);
+        Check(lead <= ps5ft::kMaxLeadUs && lead >= 8290, "a long run of late frames settles at the cap and never above it");
+        lead = 8300;
+        for (int i = 0; i < 200; i++)
+            lead = ps5ft::NextLeadUs(lead, 0);
+        Check(lead < 8, "a long run of on-time frames brings the lead back to about 0");
+
+        Check(ps5ft::GapSlots(0) == 0 && ps5ft::GapSlots(-3000) == 0 && ps5ft::GapSlots(8332) == 0, "a gap under half a slot is 0 slots");
+        Check(ps5ft::GapSlots(8333) == 1 && ps5ft::GapSlots(16667) == 1 && ps5ft::GapSlots(24999) == 1, "a gap of about one slot is 1");
+        Check(ps5ft::GapSlots(25000) == 2 && ps5ft::GapSlots(1000000) == 2, "a longer gap is more");
+        ps5ft::GapStats gap;
+        Check(gap.count == 0 && gap.AvgMs() == 0.0, "no frame, no average gap");
+        gap.Add(0), gap.Add(16000), gap.Add(40000), gap.Add(2000);
+        Check(gap.slots[0] == 2 && gap.slots[1] == 1 && gap.slots[2] == 1 && gap.count == 4 && std::fabs(gap.AvgMs() - 14.5) < 1e-9, "the gap distribution and its average");
+        gap.Reset();
+        Check(gap.count == 0 && gap.slots[0] == 0 && gap.slots[2] == 0, "Reset starts the gap distribution again");
+
+        Check(std::fabs(ps5ft::AngleDiffDegrees(170.0, -170.0) - 20.0) < 1e-9 && std::fabs(ps5ft::AngleDiffDegrees(-170.0, 170.0) + 20.0) < 1e-9, "a yaw difference goes the short way round");
+        Check(std::fabs(ps5ft::AngleDiffDegrees(10.0, 12.5) - 2.5) < 1e-9, "a small yaw difference is the plain difference");
+
+        char probe[256];
+        const double slotDiff[2] = {0.4, -0.02}, nextDiff[2] = {0.83, -0.05};
+        gap.Add(0), gap.Add(16667), gap.Add(0);
+        ps5ft::FormatProbe(probe, sizeof(probe), true, 28.1, slotDiff, nextDiff, gap);
+        Check(std::string(probe) == "Head probe: yaw/pitch deg from now to T (+28.1 ms) +0.40/-0.02, T+16.7 +0.83/-0.05; landing minus render gap slots 0/1/more 2/1/0, avg 5.6 ms (3 frames)",
+            "the probe line");
+        ps5ft::FormatProbe(probe, sizeof(probe), false, 0.0, slotDiff, nextDiff, gap);
+        Check(Contains(probe, "no tracked pose; landing minus render gap slots 0/1/more 2/1/0"), "the probe line without a tracked pose");
+        gap.Add(-99999999), gap.Add(99999999);
+        const double big[2] = {-179.99, 179.99};
+        ps5ft::FormatProbe(probe, sizeof(probe), true, -9999.9, big, big, gap);
+        Check(std::string(probe).size() + 32 < 512, "the worst-case probe line fits the log's buffer");
     }
 
     // the lateness statistics
@@ -149,9 +177,10 @@ int main() {
     // the wiring in runtime.cpp: the pair is kept from xrEndFrame to the submit, and the frames line is not lengthened
     {
         const std::string runtime = FileText("port/bettervr/xr/runtime.cpp");
-        Check(Contains(runtime, "s.located[s.nextLocated] = {eyePose.p, eyePose.q, trackerHead, (uint64_t)(info->displayTime / 1000), sceKernelGetProcessTime()};"),
-            "the located ring keeps the time and wall clock beside each pose");
-        Check(Contains(runtime, "renderHead = located.trackerHead;\n\t\t\t\t\trenderTimeUs = located.timeUs;"), "a ring match takes the pose and its time together");
+        Check(Contains(runtime, "s.located[s.nextLocated] = {eyePose.p, eyePose.q, trackerHead, (uint64_t)(info->displayTime / 1000) + leadUs, sceKernelGetProcessTime(), leadUs};"),
+            "the located ring keeps the time (with any Landing lead) and wall clock beside each pose");
+        Check(Contains(runtime, "renderHead = located.trackerHead;\n\t\t\t\t\trenderTimeUs = located.timeUs;\n\t\t\t\t\trenderLatchAt = located.latchAt;\n\t\t\t\t\trenderLeadUs = located.leadUs;"),
+            "a ring match takes the pose, its time and its lead together");
         Check(Contains(runtime, "ps5ft::NewestMatch(s.located,") && Contains(runtime, "ps5ft::SameEyePose(located.leftEye.x"), "the ring is searched newest first on the eye's pose");
         Check(Contains(runtime, "\t\trenderHead = TrackerHeadAt(info->displayTime);\n\t\trenderTimeUs = (uint64_t)(info->displayTime / 1000);\n\t\trenderLatchAt = 0;"),
             "a stale pair takes the live head with the frame's own time (removing the time assignment must fail this test)");
@@ -159,18 +188,28 @@ int main() {
             "a frame with no matching pair goes with the landing time and is counted");
         Check(Contains(runtime, "ps5ft::ClampRenderTimeUs(session->composeTimeUs, landingTimeUs,") && Contains(runtime, "session->timeClamps += timeClamped ? 1 : 0;"),
             "the render time is clamped before the submit and the clamps are counted");
-        Check(Contains(runtime, "renderHead = s.shownHead;\n\t\t\t\trenderTimeUs = s.shownTimeUs;"), "a kept pair takes the pose and its time together");
-        Check(Contains(runtime, "session->composeHead = renderHead;\n\tsession->composeTimeUs = renderTimeUs;"), "xrEndFrame stores the time with composeHead");
-        Check(Contains(runtime, "hmd2::submit(renderPose, reprojectionOn ? submitTimeUs : 0)"), "the submit passes the render time");
-        Check(Contains(runtime, "static std::atomic<bool> s_reprojectionOn{true}, s_reprojectionPosition{true}, s_frameTimeRender{true}, s_poseTestYaw{false};"),
-            "Frame Time defaults to Render and Pose Test to Off");
+        Check(Contains(runtime, "renderHead = s.shownHead;\n\t\t\t\trenderTimeUs = s.shownTimeUs;\n\t\t\t\trenderLeadUs = s.shownLeadUs;"),
+            "a kept pair takes the pose, its time and its lead together");
+        Check(Contains(runtime, "session->composeHead = renderHead;\n\tsession->composeTimeUs = renderTimeUs;\n\tsession->composeLatchAt = renderLatchAt;\n\tsession->composeLeadUs = renderLeadUs;"),
+            "xrEndFrame stores the time and lead with composeHead");
+        Check(Contains(runtime, "reprojectionOn ? hmd2::submit(renderPose, submitTimeUs) : hmd2::submit()"), "the submit passes the render time");
+        Check(Contains(runtime, "static std::atomic<bool> s_reprojectionOn{true}, s_reprojectionPosition{true}, s_frameTimeRender{true};") &&
+                  Contains(runtime, "static std::atomic<int> s_headPose{(int)ps5ft::HeadPose::LatchSlot};") && !Contains(runtime, "s_poseTestYaw") && !Contains(runtime, "YawedQuat"),
+            "Frame Time defaults to Render, Head Pose to Latch Slot, and Pose Test is gone");
+        Check(Contains(runtime, "const Pose trackerHead = mode == ps5ft::HeadPose::BeginPose ? TrackerHeadBegin() : TrackerHeadAt(info->displayTime + (XrTime)leadUs * 1000);") &&
+                  Contains(runtime, "const uint64_t leadUs = ps5ft::LeadUs(mode, s_predictLeadUs.load(std::memory_order_relaxed));"),
+            "xrLocateViews asks Latch Slot for the open slot, Landing for the slot plus the lead, Begin Pose for Hmd2's own pose");
+        Check(Contains(runtime, "const int64_t gapUs = (int64_t)landingTimeUs - (int64_t)(session->composeTimeUs - session->composeLeadUs);") &&
+                  Contains(runtime, "s_predictLeadUs.store(ps5ft::NextLeadUs("),
+            "the gap is measured from the open slot (the lead taken out) and feeds the lead");
+        Check(Contains(runtime, "ps5ft::FormatProbe(probe, sizeof(probe), probed,") && Contains(runtime, "Log(\"%s\", probe);"), "the probe line is its own Log call");
         Check(Contains(runtime, "static std::atomic<bool> s_reflectionEyeShift{true};") &&
-                  Contains(runtime, "Pose Test %s, Reflection Eye Shift %s"),
+                  Contains(runtime, "Head Pose %s, Reflection Eye Shift %s"),
             "Reflection Eye Shift defaults to On and the rows' text names it");
-        Check(Contains(runtime, "static std::atomic<bool> s_lightCap48{true};") &&
+        Check(Contains(runtime, "static std::atomic<bool> s_lightCap48{false};") &&
                   Contains(runtime, "Reflection Eye Shift %s, Light Cap %u") &&
                   Contains(runtime, "s_lightCap48.load(std::memory_order_relaxed) ? 48u : 160u"),
-            "Light Cap defaults to 48 and the rows' text names it");
+            "Light Cap defaults to 160 and the rows' text names it");
         Check(Contains(runtime, "Log(\"Reprojection (Debug) state: %s; latch to display ms min/avg/max: %s; render time clamped %llu, no matching pair %llu\", rows, lateness,"), "the state line is its own Log call");
         Check(Contains(runtime, "\"plane quads %llu; TV mirror %s, shown %llu skipped %llu%s\""), "the frames line's format is unchanged");
     }
