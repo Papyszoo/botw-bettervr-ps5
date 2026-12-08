@@ -8,7 +8,7 @@ the console keyboard is 77, the tutorial shrine 78 and the cutscene height 79.
 
 ## v0.9 test build
 
-One install covers all eighteen requests this build adds: the `BotW-VR-v...zip` from the green "BetterVR build"
+One install covers all nineteen requests this build adds: the `BotW-VR-v...zip` from the green "BetterVR build"
 run on this head. Run them in this order so a setting is changed once; each request's steps, log lines and
 what to send are in its own section below.
 
@@ -59,6 +59,9 @@ what to send are in its own section below.
     in the world or moves with the head. Then do it again with Late Warp On; the frozen picture should look fixed in the world.
     Then shake the head at bright lights and at the Vah Ruta mountain shadows with Late Warp Off, then On, 15 s each. Say which lags
     less, and whether the edges wobble or black borders show with it On. Send the boot log.
+19. **Test request 112 (staged view fix).** At the lake with the sun glitter: Reprojection (Debug) Staged View Fix Off, then Env,
+    Env+Prev and All, pressing Capture Both Eyes while shaking the head each time. At Vah Ruta's mountains shake the head with
+    each value and say whether the shading lag changed. Say what lighting turns wrong, if any, and send the boot log.
 
 Built, untested on console. **Checks.** The patch check applies all 83 BetterVR patches from `07abe223` and
 all 76 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa patches 0006, 0008 and 0009
@@ -70,6 +73,23 @@ compiled from the patch and run), `tools/tests/test-bettervr-frame-time.cpp` (co
 angles and a whole burst, then `tools/eye-capture.py` over the folder), `tools/tests/test-prompt-diag.sh`,
 `tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
 `python3 -B tools/lang.py check` pass.
+
+## 2026-12-08: the Reprojection (Debug) card has a Staged View Fix row; built, untested on console
+
+The game stages some camera data at record time, and the mod rewrites only part of it for each eye. The Staged View Fix row (Off,
+Env, Env+Prev, All; never saved, Off in every run) rewrites more of it, each value including the ones before it. Off is the previous
+build. **Env** also writes the eye's view into the environment data's second matrix (the one 0x30 after the inverse view the mod
+already wrote). **Env+Prev** also gives the Divine Beast's background its own previous-view data (slots 11-14) instead of the game's
+recorded ones. **All** also corrects the point lights' second position row from the camera view the frame was recorded with, not
+the live camera. A row change prints `Reprojection (Debug) row changed: Staged View Fix <value>`.
+
+**Test request 112 (staged view fix, 13.60 console; new in this build).** At the lake with the sun glitter: Reprojection (Debug)
+Staged View Fix Off; press Capture Both Eyes (Debug) while shaking the head. Repeat at Env, Env+Prev and All. At Vah Ruta's mountains
+shake the head at each value and say whether the shading lag changed. Say what lighting turns wrong, if any (too bright, dark,
+flickering, in either eye). Send the boot log and the capture folders with the value in their names.
+
+Built, untested on console. **Checks.** The BetterVR patches apply with `git am` in a clean clone, the pack's `patch_compiled.asm`
+regenerates from its source, the three pack validators pass, and the host tests and `python3 -B tools/lang.py check` pass.
 
 ## 2026-12-08: the answered Late Warp row and Hold Test button are removed; built, untested on console
 

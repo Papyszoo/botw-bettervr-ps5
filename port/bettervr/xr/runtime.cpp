@@ -2306,6 +2306,25 @@ extern "C" bool BetterVR_PS5_CaptureBothEyes()
 	return s_eyeCapture.Request(folder, [](const std::string& line) { Log("%s", line.c_str()); });
 }
 
+// The Staged View Fix row (the same card; never saved, Off in every run): the pack asks the host for the value
+// (stereo_view.cpp, hook_NoteStagedViewFix), each value includes the ones before it
+static std::atomic<int> s_stagedViewFix{0};
+
+extern "C" int BetterVR_PS5_StagedViewFix()
+{
+	return s_stagedViewFix.load(std::memory_order_relaxed);
+}
+
+// A row that changes value says so once, with the row's state, in a line of its own
+extern "C" void BetterVR_PS5_SetStagedViewFix(int mode)
+{
+	static const char* const names[4] = {"Off", "Env", "Env+Prev", "All"};
+	if (mode < 0 || mode > 3)
+		mode = 0;
+	if (s_stagedViewFix.exchange(mode, std::memory_order_relaxed) != mode)
+		Log("Reprojection (Debug) row changed: Staged View Fix %s", names[mode]);
+}
+
 extern "C" void BetterVR_PS5_SetSenseTriggers(int on)
 {
 	std::lock_guard lock(s.lock);
