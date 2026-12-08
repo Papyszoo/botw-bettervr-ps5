@@ -134,5 +134,76 @@ int main()
 	for (const auto& save : saves)
 		Check(SavedEntries(save.packs, save.before) == save.after, std::string("SavedEntries: ") + save.name);
 
+	// PrepareVrPackChoices's mirror (pack_keys.h, MirroredVrChoices): the title page's downloaded
+	// entries go to the bundled keys VR loads; a forced pack, a pack this console cannot run and a
+	// pack BetterVR ships no copy of get no bundled key. The bundled keys are rebuilt, so a copy an
+	// earlier start left cannot outlive the downloaded entry it came from.
+	using Entries = std::map<std::string, std::map<std::string, std::string>>;
+	const auto allBundled = [](const std::string&) { return true; };
+	const auto noneDead = [](const std::string&) { return false; };
+	{
+		const Entries titles = {
+			{DownloadedKey("Cheats/Durability"), {{"Preset", "On"}}},
+			{DownloadedKey("Cheats/InfiniteHearts"), {{"Preset", "Off"}, {"_disabled", "false"}}},
+		};
+		const Entries expected = {
+			{DownloadedKey("Cheats/Durability"), {{"Preset", "On"}}},
+			{DownloadedKey("Cheats/InfiniteHearts"), {{"Preset", "Off"}, {"_disabled", "false"}}},
+			{BundledKey("Cheats/Durability"), {{"Preset", "On"}}},
+			{BundledKey("Cheats/InfiniteHearts"), {{"Preset", "Off"}, {"_disabled", "false"}}},
+		};
+		const VrPackMirror mirror = MirroredVrChoices(titles, allBundled, noneDead);
+		Check(mirror.entries == expected && mirror.mirrored == 2 && mirror.missing.empty(),
+			"the mirror copies enabled, disabled and presets to the bundled key");
+	}
+	{
+		const Entries titles = {
+			{DownloadedKey("Graphics"), {{"Resolution", "1440p"}}},
+			{DownloadedKey("Mods/FPS++"), {{"FPS", "60"}}},
+			{DownloadedKey("Workarounds/ReshadeCompatibility"), {{"Preset", "On"}}},
+		};
+		const VrPackMirror mirror = MirroredVrChoices(titles, allBundled, noneDead);
+		Check(mirror.entries == titles && mirror.mirrored == 0 && mirror.missing.empty(), "the mirror skips the three forced packs");
+	}
+	{
+		const Entries titles = {{DownloadedKey("Cheats/InfiniteStamina"), {{"Preset", "On"}}}};
+		const VrPackMirror mirror =
+			MirroredVrChoices(titles, allBundled, [](const std::string& rel) { return rel == "Cheats/InfiniteStamina"; });
+		Check(mirror.entries == titles && mirror.mirrored == 0 && mirror.missing.empty(),
+			"the mirror skips a pack this console cannot run");
+	}
+	{
+		const std::string legacy = "/data/ps5cemu/cemu/graphicPacks/downloadedGraphicPacks/BreathOfTheWild/Cheats/Durability/rules.txt";
+		const Entries titles = {{legacy, {{"Preset", "On"}}}};
+		const VrPackMirror mirror = MirroredVrChoices(titles, allBundled, noneDead);
+		Check(mirror.entries.count(BundledKey("Cheats/Durability")) > 0 &&
+				  mirror.entries.at(BundledKey("Cheats/Durability")) == std::map<std::string, std::string>{{"Preset", "On"}} &&
+				  mirror.mirrored == 1,
+			"a legacy absolute key is matched");
+	}
+	{
+		const Entries titles = {{DownloadedKey("Mods/DayLength"), {{"Preset", "On"}}}};
+		const VrPackMirror mirror =
+			MirroredVrChoices(titles, [](const std::string& rel) { return rel != "Mods/DayLength"; }, noneDead);
+		Check(mirror.entries == titles && mirror.mirrored == 0 && mirror.missing == std::vector<std::string>{"Mods/DayLength"},
+			"a pack with no bundled copy is counted, not copied");
+	}
+	{
+		const Entries titles = {
+			{DownloadedKey("Cheats/Durability"), {{"Preset", "On"}}},
+			{BundledKey("Cheats/Durability"), {{"Preset", "Old"}}},
+			{BundledKey("Mods/DayLength"), {{"Preset", "Old"}}},
+			{"BetterVR/BreathOfTheWild_Graphics/rules.txt", {{"Resolution", "1440p"}}},
+		};
+		const Entries expected = {
+			{DownloadedKey("Cheats/Durability"), {{"Preset", "On"}}},
+			{BundledKey("Cheats/Durability"), {{"Preset", "On"}}},
+			{"BetterVR/BreathOfTheWild_Graphics/rules.txt", {{"Resolution", "1440p"}}},
+		};
+		const VrPackMirror mirror = MirroredVrChoices(titles, allBundled, noneDead);
+		Check(mirror.entries == expected && mirror.mirrored == 1,
+			"a bundled key is rebuilt from the downloaded one, and dropped without one");
+	}
+
 	return failures ? 1 : 0;
 }

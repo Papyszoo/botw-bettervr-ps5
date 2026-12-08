@@ -15,6 +15,7 @@
 #include "Cafe/CafeSystem.h"
 #include "Cafe/GraphicPack/GraphicPack2.h"
 #include "Cafe/HW/Latte/Core/LatteAsyncCommands.h"
+#include "Cafe/HostModule/HostModule.h"
 #include "Common/FileStream.h"
 #include "config/CemuConfig.h"
 #include "util/IniParser/IniParser.h"
@@ -29,13 +30,13 @@ namespace ps5emu
 	{
 		using PackPtr = std::shared_ptr<GraphicPack2>;
 
-		// Whether Cemu would activate the pack on this console: the renderer is Vulkan
+		// Whether Cemu would activate the rules file on this console: the renderer is Vulkan
 		// (emulator.cpp InitializeGlobalVulkan) and the vendor Mesa (RADV), and Activate() refuses a
 		// pack that asks for another one (GraphicPack2.cpp:1042-1057), which its log never shows
 		// (:246-270: only successful activations are logged).
-		bool RunsHere(const PackPtr& pack)
+		bool RunsHere(const fs::path& rulesPath)
 		{
-			auto data = FileStream::LoadIntoMemory(pack->GetRulesPath());
+			auto data = FileStream::LoadIntoMemory(rulesPath);
 			if (!data)
 				return true;
 			IniParser rules(*data);
@@ -57,7 +58,7 @@ namespace ps5emu
 		{
 			std::vector<PackPtr> packs;
 			for (const auto& pack : GraphicPack2::GetGraphicPacks())
-				if (pack->ContainsTitleId(titleId) && RunsHere(pack))
+				if (pack->ContainsTitleId(titleId) && RunsHere(pack->GetRulesPath()))
 					packs.push_back(pack);
 			std::sort(packs.begin(), packs.end(), [](const PackPtr& a, const PackPtr& b) {
 				return boost::ilexicographical_compare(a->GetVirtualPath(), b->GetVirtualPath());
@@ -336,5 +337,42 @@ namespace ps5emu
 		GraphicPack2::ClearGraphicPacks();
 		GraphicPack2::LoadAll();
 		ps5log::Line("[packs] {} graphic packs loaded", GraphicPack2::GetGraphicPacks().size());
+	}
+
+	// The title page's choices for the downloaded BotW packs, copied to the bundled keys VR loads
+	// (D5.2 item 2): in memory only, so the LoadAll after this reads them and this function saves
+	// nothing. A bundled key is written only for a pack BetterVR ships a copy of, this console can
+	// run and BetterVR does not keep on itself; a pack with no copy is logged.
+	void PrepareVrPackChoices()
+	{
+		std::map<std::string, std::map<std::string, std::string>> entries;
+		for (const auto& [path, values] : GetConfigHandle().data().graphic_pack_entries)
+			entries.emplace(_pathToUtf8(path), std::map<std::string, std::string>(values.begin(), values.end()));
+		// the packs root the module registered (host_module.cpp:318): "bundled/" and the path under
+		// it is the key GetNormalizedPathString makes for each copy (GraphicPack2.cpp:644-656)
+		const auto bundles = HostModule::GetBundledGraphicPackDirectories();
+		const auto bundledRules = [&bundles](const std::string& rel) {
+			for (const auto& directory : bundles)
+			{
+				const fs::path rules = directory / _utf8ToPath("BreathOfTheWild/" + rel + "/rules.txt");
+				std::error_code ec;
+				if (fs::exists(rules, ec))
+					return rules;
+			}
+			return fs::path();
+		};
+		const VrPackMirror mirror = MirroredVrChoices(entries,
+			[&bundledRules](const std::string& rel) { return !bundledRules(rel).empty(); },
+			[&bundledRules](const std::string& rel) {
+				const fs::path rules = bundledRules(rel);
+				return !rules.empty() && !RunsHere(rules);
+			});
+		auto& data = GetConfigHandle().data();
+		data.graphic_pack_entries.clear();
+		for (const auto& [key, values] : mirror.entries)
+			data.graphic_pack_entries.emplace(_utf8ToPath(key), std::unordered_map<std::string, std::string>(values.begin(), values.end()));
+		for (const auto& rel : mirror.missing)
+			ps5log::Line("[packs] title choice for {} has no VR copy", rel);
+		ps5log::Line("[packs] {} title choices mirrored, {} have no VR copy", mirror.mirrored, mirror.missing.size());
 	}
 }

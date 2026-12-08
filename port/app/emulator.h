@@ -195,6 +195,9 @@ namespace ps5emu
 	// Every pack read again (after newer community packs were installed: pack_updates.h), with the
 	// choices settings.xml keeps.
 	void ReloadGraphicPacks();
+	// The title page's choices, copied to the bundled keys BetterVR loads (StartBetterVR, D5.2
+	// item 2): in memory only, so the pack load after it reads them.
+	void PrepareVrPackChoices();
 
 	// Cemu's controller settings for the four players (controllers.cpp), saved in its controller
 	// profiles (controllerProfiles/controller0-3.xml) as its Input Settings window saves them. Each

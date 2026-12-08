@@ -4,7 +4,9 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cctype>
+#include <functional>
 #include <map>
 #include <string>
 #include <utility>
@@ -163,6 +165,45 @@ namespace ps5emu
 				entries[key].try_emplace("_disabled", "false");
 		}
 		return entries;
+	}
+
+	// settings.xml's entries after PrepareVrPackChoices (D5.2 item 2): every bundled key rebuilt from
+	// the downloaded entry the title page edits, or dropped when no such entry exists, so the
+	// downloaded keys stay the single source of truth; every other entry is kept as it is. A forced
+	// pack (ForcedFolder: a key names a folder) and a pack this console cannot run keep no bundled
+	// key; a pack BetterVR ships no copy of is counted in missing.
+	struct VrPackMirror
+	{
+		std::map<std::string, std::map<std::string, std::string>> entries; // the map after the mirror
+		size_t mirrored = 0;												// bundled keys written
+		std::vector<std::string> missing;									// rel of each pack with no bundled copy
+	};
+	inline VrPackMirror MirroredVrChoices(
+		const std::map<std::string, std::map<std::string, std::string>>& entries,
+		const std::function<bool(const std::string&)>& hasBundledCopy,
+		const std::function<bool(const std::string&)>& deadHere)
+	{
+		VrPackMirror mirror;
+		for (const auto& [key, values] : entries)
+			if (BundledRel(key).empty())
+				mirror.entries.emplace(key, values);
+		for (const auto& [key, values] : entries)
+		{
+			const std::string rel = DownloadedRel(key);
+			if (rel.empty() || ForcedFolder(rel) || deadHere(rel))
+				continue;
+			if (!hasBundledCopy(rel))
+			{
+				if (std::find(mirror.missing.begin(), mirror.missing.end(), rel) == mirror.missing.end())
+					mirror.missing.push_back(rel);
+				continue;
+			}
+			// an absolute and a relative key of one pack both reach here: the first in the map's
+			// order is the one mirrored, and an absolute key sorts before the relative one
+			if (mirror.entries.emplace(BundledKey(rel), values).second)
+				mirror.mirrored++;
+		}
+		return mirror;
 	}
 
 	// BetterVR's own three packs in VR: its generated Graphics copy, the BetterVR pack and the

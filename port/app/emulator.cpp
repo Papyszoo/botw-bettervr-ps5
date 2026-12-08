@@ -467,6 +467,8 @@ namespace ps5emu
 			HostModule::Startup();
 			HostModule::BeforeConfigLoad();
 			HostModule::Initialize();
+			// the title page's pack choices, under the bundled keys the module's packs load with
+			PrepareVrPackChoices();
 			GraphicPack2::ClearGraphicPacks();
 			GraphicPack2::LoadAll();
 			ps5log::Line("[packs] {} graphic packs loaded with BetterVR's", GraphicPack2::GetGraphicPacks().size());
