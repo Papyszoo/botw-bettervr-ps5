@@ -200,7 +200,7 @@ Optional settings in `/data/botwvr/launcher/bettervr.json`, with any build:
 | `"bettervr": false` | No BetterVR: the game as a flat screen in the headset (M2), to compare. |
 | `"gripPitch": 30`, `"aimPitch": 30` | Tilt the controllers' poses, in degrees, if Link's hands point the wrong way (`gripPitch` default 32, `aimPitch` default 0). |
 | `"gripYaw": 30`, `"gripRoll": 30` | Turn the controllers' poses about their vertical axis and their long axis, in degrees (left hand +, right hand -; defaults 17 and 30; `gripPitch` defaults to 32). Tune by editing `bettervr.json`. |
-| `"fastCompose": 0` | At 1.25x VR Resolution, compose with the old full-frame shader instead of the scaled blit and copy (default on). For an A/B of the two compose paths. |
+| `"fastCompose": 0` | The System page's Picture Scaling row writes this key: 1 (Fast, default) composes above-1x VR Resolution up to 1.5x with the scaled blit and copy; 0 (Sharp) uses the full-frame shader above 1x. |
 | `"lateFrames": 0` | A game frame that starts while the headset's next frame is not ready yet is drawn for that frame and submitted on it (default on). `0` skips such a frame instead, as earlier builds did. The `[vr-xr]` line counts them as late frames or skipped frames. |
 
 The in-game menu opens with a touchpad click + Options held for about a second. BetterVR's menu opens with a long
