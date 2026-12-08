@@ -262,7 +262,8 @@ namespace
 					name += std::string(" · ") + Tr("TV only");
 				packs.push_back({fmt::format("pack:{}", i), name,
 					// tr: a setting that the game takes only when it starts again: "On (next start)"
-					nextStart ? TrF("{0} (next start)", pack.enabled ? on : off) : (pack.enabled ? on : off), true,
+					nextStart && !pack.locked ? TrF("{0} (next start)", pack.enabled ? on : off) : (pack.enabled ? on : off), !pack.locked,
+					pack.locked ? Tr("BetterVR keeps this one on in VR.") :
 					nextStart ? Tr("This pack replaces textures: the game shows the change when it starts again.") :
 								Tr("Cross turns it on or off; the game shows it at once.")});
 				if (!pack.enabled)
@@ -523,7 +524,13 @@ namespace
 			}
 		}
 		else if (id.rfind("pack:", 0) == 0)
-			ps5emu::RequestGraphicPackToggle(std::stoul(id.substr(5)));
+		{
+			// a locked pack's row takes no choice: Cross asks nothing of it
+			const auto index = std::stoul(id.substr(5));
+			const auto running = ps5emu::GetRunningGraphicPacks();
+			if (index >= running.packs.size() || !running.packs[index].locked)
+				ps5emu::RequestGraphicPackToggle(index);
+		}
 		else if (id.rfind("preset:", 0) == 0)
 		{
 			// the next or the one before of the presets the menu shows

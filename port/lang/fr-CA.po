@@ -70,22 +70,22 @@ msgstr "Les proportions d’origine gardent celles de l’image, avec des bandes
 msgid "Cemu's notes in a corner while the game builds shaders. Off hides them; they are built either way."
 msgstr "Les notes de Cemu dans un coin pendant que le jeu compile ses shaders. Désactivé les masque; ils sont compilés dans tous les cas."
 
-#: port/app/ingame.cpp:267
+#: port/app/ingame.cpp:268
 #, menu
 msgid "Cross turns it on or off; the game shows it at once."
 msgstr "Croix l’active ou le désactive; le jeu l’applique aussitôt."
 
-#: port/app/ingame.cpp:277
+#: port/app/ingame.cpp:278
 #, menu
 msgid "Left and Right choose another; the game shows it at once."
 msgstr "Gauche et Droite en choisissent un autre; le jeu l’applique aussitôt."
 
-#: port/app/ingame.cpp:314
+#: port/app/ingame.cpp:315
 #, menu
 msgid "Left and Right choose a figure, Cross puts it on; Empty takes the one there off."
 msgstr "Gauche et Droite choisissent une figurine, Croix la pose; Vide retire celle qui s’y trouve."
 
-#: port/app/ingame.cpp:333
+#: port/app/ingame.cpp:334
 #, menu
 msgid "Left and Right choose an amiibo dump; Cross touches it to the GamePad when the game asks for one."
 msgstr "Gauche et Droite choisissent un dump d’amiibo; Croix le pose sur le GamePad quand le jeu en demande un."

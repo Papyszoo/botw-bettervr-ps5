@@ -165,6 +165,7 @@ namespace ps5emu
 		std::string description; // lines end with '\n'
 		bool enabled = false;
 		bool tvOnly = false;					// one BetterVR keeps on in VR: the list marks it " · TV only"
+		bool locked = false;					// one of BetterVR's own in VR: on, and its toggle refused
 		std::vector<GraphicPackChoice> choices; // one dropdown each, as in Cemu's window
 	};
 	std::vector<GraphicPackInfo> ListGraphicPacks(uint64_t titleId);

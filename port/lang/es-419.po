@@ -61,17 +61,17 @@ msgstr "Control remoto Wii + Nunchuk"
 msgid "No controller"
 msgstr "Sin control"
 
-#: port/app/ingame.cpp:345
+#: port/app/ingame.cpp:346
 #, menu
 msgid "Each player's controller, motion, vibration, deadzones and A and B."
 msgstr "El control de cada jugador, movimiento, vibración, zonas muertas, y A y B."
 
-#: port/app/ingame.cpp:347
+#: port/app/ingame.cpp:348
 #, menu
 msgid "Whose controller the settings below are: Left and Right choose the player."
 msgstr "De quién es el control de los ajustes de abajo: Izquierda y Derecha eligen el jugador."
 
-#: port/app/ingame.cpp:348 port/frontend/shell/pages.cpp:457 port/frontend/shell/pages.cpp:495 port/frontend/shell/pages.cpp:602
+#: port/app/ingame.cpp:349 port/frontend/shell/pages.cpp:457 port/frontend/shell/pages.cpp:495 port/frontend/shell/pages.cpp:602
 #, menu
 msgid "Emulated controller"
 msgstr "Control emulado"

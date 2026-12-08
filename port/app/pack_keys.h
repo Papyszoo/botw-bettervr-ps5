@@ -5,7 +5,10 @@
 #pragma once
 
 #include <cctype>
+#include <map>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace ps5emu
 {
@@ -72,6 +75,21 @@ namespace ps5emu
 		return key.substr(begin, key.size() - suffix.size() - begin);
 	}
 
+	// The path under BreathOfTheWild a bundled key names, the inverse of BundledKey: "" for
+	// another key.
+	inline std::string BundledRel(const std::string& key)
+	{
+		static const std::string prefix = "bundled/BreathOfTheWild/";
+		static const std::string suffix = "/rules.txt";
+		const size_t at = key.find(prefix);
+		if (at == std::string::npos)
+			return {};
+		const size_t begin = at + prefix.size();
+		if (!detail::EndsWith(key, suffix.c_str()))
+			return {};
+		return key.substr(begin, key.size() - suffix.size() - begin);
+	}
+
 	// The two keys a pack has: the bundled copy BetterVR registers, and the downloaded copy the
 	// title page edits (GraphicPack2.cpp:644-656).
 	inline std::string BundledKey(const std::string& rel)
@@ -88,5 +106,59 @@ namespace ps5emu
 	inline bool ForcedInVr(const std::string& rel)
 	{
 		return rel == "Graphics" || rel == "Mods/FPS++" || rel == "Workarounds/ReshadeCompatibility";
+	}
+
+	// The key a loaded pack's state is saved under: a bundled copy under the downloaded key the
+	// title page edits, so an in-game VR change reaches it; any other pack under its own key; ""
+	// for a forced bundled copy, which writes nothing (D5.2 items 1 and 3).
+	inline std::string SavedKey(const std::string& key)
+	{
+		const std::string rel = BundledRel(key);
+		if (rel.empty())
+			return key;
+		return ForcedInVr(rel) ? std::string() : DownloadedKey(rel);
+	}
+
+	// One pack as SaveState writes it: the key Cemu knows it by (GraphicPack2::GetNormalizedPathString)
+	// and what it holds now.
+	struct SavedPack
+	{
+		std::string key;
+		bool enabled = false;
+		bool defaultEnabled = false; // on unless settings.xml says _disabled
+		std::vector<std::pair<std::string, std::string>> presets; // category, preset
+	};
+
+	// settings.xml's graphic pack entries after a save (SaveState, D5.2 item 1): a pack writes only
+	// its own key, so the entries of the packs that are not loaded stay; a forced bundled copy
+	// writes nothing at all.
+	inline std::map<std::string, std::map<std::string, std::string>> SavedEntries(
+		const std::vector<SavedPack>& packs, std::map<std::string, std::map<std::string, std::string>> entries)
+	{
+		for (const auto& pack : packs)
+		{
+			const std::string key = SavedKey(pack.key);
+			if (key.empty())
+				continue;
+			entries.erase(key);
+			if (pack.enabled)
+			{
+				auto& entry = entries[key];
+				for (const auto& [category, preset] : pack.presets)
+					entry.try_emplace(category, preset);
+			}
+			else if (pack.defaultEnabled)
+				entries[key].try_emplace("_disabled", "false");
+		}
+		return entries;
+	}
+
+	// BetterVR's own three packs in VR: its generated Graphics copy, the BetterVR pack and the
+	// bundled FPS++ keep their state while the headset is on, so their toggles are refused and the
+	// in-game list shows them locked. Presets stay changeable (D5.2 item 4).
+	inline bool LockedInVr(const std::string& key)
+	{
+		return key == BundledKey("Mods/FPS++") || detail::EndsWith(key, "BetterVR/BreathOfTheWild_Graphics/rules.txt") ||
+			   detail::EndsWith(key, "BreathOfTheWild_BetterVR/rules.txt");
 	}
 }

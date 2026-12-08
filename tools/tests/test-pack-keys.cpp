@@ -67,5 +67,65 @@ int main()
 		"the three forced packs are marked TV only");
 	Check(!ForcedInVr("Cheats/Durability") && !ForcedInVr("Graphics ") && !ForcedInVr(""), "another pack is not");
 
+	Check(BundledRel(BundledKey("Cheats/Durability")) == "Cheats/Durability" && BundledRel(DownloadedKey("Cheats/Durability")).empty(),
+		"BundledRel reads a bundled key and leaves a downloaded one alone");
+
+	Check(LockedInVr(BundledKey("Mods/FPS++")) && LockedInVr("BetterVR/BreathOfTheWild_Graphics/rules.txt") &&
+			  LockedInVr("/data/ps5cemu/cemu/packs/BreathOfTheWild_BetterVR/rules.txt"),
+		"BetterVR's generated Graphics, its own pack and the bundled FPS++ are locked in VR");
+	Check(!LockedInVr(BundledKey("Cheats/Durability")) && !LockedInVr(DownloadedKey("Mods/FPS++")) && !LockedInVr(DownloadedKey("Graphics")),
+		"another pack, and the downloaded copies the title page edits, are not locked");
+
+	// SaveState's table (pack_keys.h, SavedEntries): an entry of a pack that is not loaded survives,
+	// a bundled pack's change lands under the downloaded key, and a forced bundled copy writes nothing.
+	struct SaveCase
+	{
+		const char* name;
+		std::vector<SavedPack> packs;
+		std::map<std::string, std::map<std::string, std::string>> before;
+		std::map<std::string, std::map<std::string, std::string>> after;
+	};
+	const std::string durability = DownloadedKey("Cheats/Durability");
+	const std::string hearts = DownloadedKey("Cheats/InfiniteHearts");
+	const std::string fps = DownloadedKey("Mods/FPS++");
+	const SaveCase saves[] = {
+		{"an entry of a pack that is not loaded survives",
+			{{DownloadedKey("Cheats/InfiniteHearts"), true, false, {{"Preset", "On"}}}},
+			{{durability, {}}},
+			{{durability, {}}, {hearts, {{"Preset", "On"}}}}},
+		{"a bundled pack's change lands under the downloaded key",
+			{{BundledKey("Cheats/Durability"), true, false, {{"Preset", "On"}}}},
+			{},
+			{{durability, {{"Preset", "On"}}}}},
+		{"a forced bundled pack writes nothing",
+			{{BundledKey("Graphics"), true, false, {{"Resolution", "1440p"}}},
+				{BundledKey("Mods/FPS++"), true, false, {{"FPS", "60"}}},
+				{BundledKey("Workarounds/ReshadeCompatibility"), false, true, {}}},
+			{{durability, {}}, {fps, {{"_disabled", "false"}}}},
+			{{durability, {}}, {fps, {{"_disabled", "false"}}}}},
+		{"a downloaded forced pack still writes under its own key",
+			{{DownloadedKey("Graphics"), true, false, {{"Resolution", "1440p"}}}},
+			{},
+			{{DownloadedKey("Graphics"), {{"Resolution", "1440p"}}}}},
+		{"a loaded pack replaces its own old entry",
+			{{DownloadedKey("Cheats/InfiniteHearts"), true, false, {{"Preset", "New"}}}},
+			{{hearts, {{"Preset", "Old"}, {"Gone", "row"}}}},
+			{{hearts, {{"Preset", "New"}}}}},
+		{"a default-on pack turned off keeps its _disabled entry",
+			{{DownloadedKey("Cheats/InfiniteHearts"), false, true, {}}},
+			{},
+			{{hearts, {{"_disabled", "false"}}}}},
+		{"a pack that is off by default writes no entry",
+			{{DownloadedKey("Cheats/InfiniteHearts"), false, false, {}}},
+			{{durability, {}}},
+			{{durability, {}}}},
+		{"BetterVR's generated Graphics writes under its own key",
+			{{"BetterVR/BreathOfTheWild_Graphics/rules.txt", true, false, {{"Resolution", "1440p"}}}},
+			{},
+			{{"BetterVR/BreathOfTheWild_Graphics/rules.txt", {{"Resolution", "1440p"}}}}},
+	};
+	for (const auto& save : saves)
+		Check(SavedEntries(save.packs, save.before) == save.after, std::string("SavedEntries: ") + save.name);
+
 	return failures ? 1 : 0;
 }

@@ -9,6 +9,7 @@
 
 #include "emulator.h"
 #include "pack_keys.h"
+#include "../bettervr/VrPS5.h"
 #include "../ps5/log.h"
 
 #include "Cafe/CafeSystem.h"
@@ -18,7 +19,9 @@
 #include "config/CemuConfig.h"
 #include "util/IniParser/IniParser.h"
 
+#include <map>
 #include <mutex>
+#include <unordered_map>
 
 namespace ps5emu
 {
@@ -62,23 +65,31 @@ namespace ps5emu
 			return packs;
 		}
 
-		// As GraphicPacksWindow2::SaveStateToConfig.
+		// As GraphicPacksWindow2::SaveStateToConfig, but only the packs loaded now change their
+		// entries: the ones that are not loaded keep theirs, and a bundled copy writes the
+		// downloaded key the title page edits (pack_keys.h, SavedEntries).
 		void SaveState()
 		{
 			auto& data = GetConfigHandle().data();
-			data.graphic_pack_entries.clear();
+			std::map<std::string, std::map<std::string, std::string>> entries;
+			for (const auto& [path, values] : data.graphic_pack_entries)
+				entries.emplace(_pathToUtf8(path), std::map<std::string, std::string>(values.begin(), values.end()));
+			std::vector<SavedPack> packs;
 			for (const auto& pack : GraphicPack2::GetGraphicPacks())
 			{
-				const auto filename = _utf8ToPath(pack->GetNormalizedPathString());
-				if (pack->IsEnabled())
-				{
-					auto& entry = data.graphic_pack_entries[filename];
+				SavedPack saved;
+				saved.key = pack->GetNormalizedPathString();
+				saved.enabled = pack->IsEnabled();
+				saved.defaultEnabled = pack->IsDefaultEnabled();
+				if (saved.enabled)
 					for (const auto& preset : pack->GetActivePresets())
-						entry.try_emplace(preset->category, preset->name);
-				}
-				else if (pack->IsDefaultEnabled())
-					data.graphic_pack_entries[filename].try_emplace("_disabled", "false");
+						saved.presets.emplace_back(preset->category, preset->name);
+				packs.push_back(std::move(saved));
 			}
+			entries = SavedEntries(packs, std::move(entries));
+			data.graphic_pack_entries.clear();
+			for (const auto& [key, values] : entries)
+				data.graphic_pack_entries.emplace(_utf8ToPath(key), std::unordered_map<std::string, std::string>(values.begin(), values.end()));
 			GetConfigHandle().Save();
 		}
 
@@ -133,6 +144,8 @@ namespace ps5emu
 			info.description = pack->GetDescription();
 			info.enabled = pack->IsEnabled();
 			info.tvOnly = ForcedInVr(rel);
+			// BetterVR's own packs keep their state while the headset is on (D5.2 item 4)
+			info.locked = ps5vr::Stereo() && LockedInVr(pack->GetNormalizedPathString());
 			info.choices = Choices(*pack);
 			result.push_back(std::move(info));
 		}
@@ -219,6 +232,12 @@ namespace ps5emu
 			const bool running = CafeSystem::IsTitleRunning() && pack->ContainsTitleId(CafeSystem::GetForegroundTitleId());
 			if (request.toggle)
 			{
+				// BetterVR's own packs stay on in VR; the preset below stays changeable
+				if (ps5vr::Stereo() && LockedInVr(pack->GetNormalizedPathString()))
+				{
+					ps5log::Line("[packs] in game: {} is locked in VR", pack->GetVirtualPath());
+					return true;
+				}
 				const bool on = !pack->IsEnabled();
 				pack->SetEnabled(on);
 				const bool restart = pack->RequiresRestart(true, false);
