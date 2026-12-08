@@ -72,42 +72,6 @@ namespace ps5shell
 		}
 		// tr: how a game's picture is scaled: the methods' names
 		constexpr const char* kUpscaleFilters[] = {TrMark("Bilinear"), TrMark("Bicubic"), TrMark("Bicubic Hermite"), TrMark("Nearest neighbour"), TrMark("AMD FSR 1")};
-		constexpr const char* kMusicNames[] = {TrMark("Setup theme"), TrMark("Off")};
-
-		// The launcher music's choices, as ps5cemu.json names them: its own piece, each of the player's
-		// files (ps5sound::MusicFolder), all of them shuffled when there are two or more, none. The folder
-		// is read again at most every 3 s: the rows are built each frame Settings draws them.
-		std::vector<std::string> MusicValues(std::vector<std::string>* names)
-		{
-			static std::vector<std::string> s_files;
-			static auto s_listed = std::chrono::steady_clock::time_point{};
-			const auto now = std::chrono::steady_clock::now();
-			if (now - s_listed > std::chrono::seconds(3))
-			{
-				s_files = ps5sound::MusicFiles();
-				s_listed = now;
-			}
-			std::vector<std::string> values{"setup"};
-			if (names)
-				names->assign({Tr(kMusicNames[0])});
-			for (const std::string& file : s_files)
-			{
-				values.push_back("file:" + file);
-				if (names)
-					names->push_back(std::filesystem::path(file).stem().string());
-			}
-			if (s_files.size() > 1)
-			{
-				values.push_back("shuffle");
-				if (names)
-					// tr: Launcher music's choice that plays every file of the player's, in a random order
-					names->push_back(Tr("Shuffle your music"));
-			}
-			values.push_back("off");
-			if (names)
-				names->push_back(Tr(kMusicNames[1]));
-			return values;
-		}
 		constexpr int kHolds[] = {400, 600, 800, 1000, 1200, 1500};
 		constexpr int kClocks[] = {25, 50, 75, 100, 125, 150, 200, 300, 400}; // the 3DS's CPU clock, as its in-game menu has them
 		// tr: how the DS's screens are scaled to the TV: the filters' names
@@ -872,7 +836,7 @@ namespace ps5shell
 				Row* row = action(Kind::Link, "player", TrF("Player {0}", player + 1), m_status.coreReady ? TypeName(controls.type) : "",
 					controls.connected ? Tr("Cross: this player's controller, motion and buttons.") : Tr("No DualSense for this player yet."),
 					Tr("What the game sees in this player's hands, and its motion, vibration, deadzones and buttons. Player 1 is the signed-in "
-					   "user who started the app; the other signed-in users' DualSenses are players 2 to 4."));
+					   "user who started the app."));
 				row->index = player;
 				row->dimmed = m_status.coreReady && !controls.connected;
 				cemu(row);
@@ -1865,11 +1829,6 @@ namespace ps5shell
 		if (page == "remote" && !m_settings.remoteScreen)
 			return Tr("On, a QR code here opens the game's second screen in a phone's browser. Nothing to install; the phone must be on the "
 				   "PS5's network.");
-		if (page == "usb")
-			// tr: {0} is the app's data folder: /data/ps5cemu, or the PS5CEMU-HAR-data folder on the drive the app is installed on
-			return TrF("Figure dumps go in {0}/figures: skylanders, infinity and dimensions. Switch a portal on here, start the game, then "
-					   "put figures on it from the in-game menu (touchpad click + Options > USB devices).",
-				ps5paths::Root());
 		if (page == "about")
 			// tr: About's credits and licence: Cemu and PS5-ECAM under the GPL, Crementif's BetterVR under the MIT licence
 			return std::string(Tr("The Legend of Zelda: Breath of the Wild in VR: Crementif's BetterVR mod, run by Cemu in PS5-ECAM. Cemu "
@@ -1921,11 +1880,6 @@ namespace ps5shell
 	{
 		ps5settings::N3ds& hand = m_side == System::Nds ? settings.nds : m_side == System::Switch ? settings.nx : settings.n3ds;
 		if (id == "retro-backend" && IsRetro()) settings.retro[ps5retro::Slot(SideIndex())].retroBackend = std::clamp(index, 0, 1);
-		else if (id == "music")
-		{
-			const std::vector<std::string> values = MusicValues(nullptr);
-			settings.music = values[std::clamp(index, 0, (int)values.size() - 1)];
-		}
 		else if (id == "holdms")
 			settings.ui.holdMs = kHolds[std::clamp(index, 0, 5)];
 		else if (id == "upscaling")
@@ -2052,8 +2006,6 @@ namespace ps5shell
 				settings.ui.emulationStation = on;
 			else if (id == "lookonshares")
 				settings.lookOnShares = on;
-			else if (id == "menusounds")
-				settings.menuSounds = on;
 			else if (id == "gamepadspeaker")
 				settings.gamePadSpeaker = on;
 			else if (id == "remote")
@@ -2164,8 +2116,7 @@ namespace ps5shell
 		}
 		case Row::Kind::Slider:
 		{
-			int* value = id == "musicvolume" ? &settings.musicVolume :
-				id == "volume"				 ? (IsWiiU() ? &settings.volume : &hand.volume) :
+			int* value = id == "volume"					 ? (IsWiiU() ? &settings.volume : &hand.volume) :
 				id == "deadzone"			 ? &hand.deadzone :
 				id == "nx-deadzone"			 ? &hand.nxDeadzone :
 											   nullptr;
@@ -2522,23 +2473,6 @@ namespace ps5shell
 			SharesOpen(ScreenId::Settings);
 		else if (id == "rescan")
 			LookForGames();
-		else if (id == "boxartmissing" || id == "boxartall")
-		{
-			std::vector<std::string> ids;
-			for (const Game& game : m_games)
-				if (!game.entry.game.gameId.empty() && (id == "boxartall" || game.boxArt.empty()))
-					ids.push_back(game.entry.game.gameId);
-			if (!m_settings.boxArt)
-			{
-				// asking for covers turns box art on
-				m_settings.boxArt = true;
-				ps5boxart::SetEnabled(true);
-				SaveSettings();
-			}
-			ps5boxart::Refetch(BoxSide(m_side), ids, id == "boxartall");
-			if (ids.empty())
-				m_feedback.Play(ui::Cue::Denied);
-		}
 		else if (id == "packs")
 			ps5packs::Start(); // GitHub's latest community packs, when newer
 		else if (id == "mods")
@@ -2717,20 +2651,6 @@ namespace ps5shell
 		m_feedback.Play(ui::Cue::Hold);
 		if (id == "clearcaches")
 			m_diagnosticsDone[Is3ds() ? 2 : 1] = ClearShaderCaches(Is3ds());
-		else if (id == "clearunpacked")
-		{
-			const uint64_t bytes = ps5archive::UnpackedBytes();
-			const int copies = ps5archive::ClearUnpacked();
-			// tr: what clearing the unpacked games did; {1} is the room it made, as in 2.4 GB
-			m_unpackedDone = copies ? TrP(copies, "{0} game deleted ({1})", "{0} games deleted ({1})", SizeWords(bytes)) : std::string(Tr("None to delete"));
-			m_unpackedAt = -100;
-		}
-		else if (id == "boxartall")
-		{
-			ChangeSetting(Row{Row::Kind::Action, "boxartall"}, 0, true);
-			// tr: a held row's result: the covers are on their way
-			m_message = Tr("Downloading in the background");
-		}
 		else if (id == "goback")
 		{
 			// the release the last update replaced back in place, and not offered again at start; not while

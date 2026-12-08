@@ -642,9 +642,6 @@ namespace ps5shell
 		std::string m_subTitle, m_subLine;
 		ui::Spring m_railScroll;
 		std::string m_diagnosticsDone[3]; // Diagnostics' rows: the logs, Cemu's caches, Azahar's
-		std::string m_unpackedDone;	 // Diagnostics: what clearing the unpacked games did
-		uint64_t m_unpackedBytes = 0; // their size, looked at now and then
-		double m_unpackedAt = -100;
 		bool m_packsReloaded = false;
 		uint32_t m_modsFinished = 0;  // the mods' runs answered (ps5mods::Status::finished)
 		double m_modsToastAt = 0;	  // when a copy's progress was last said
