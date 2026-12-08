@@ -11,6 +11,7 @@
 
 #include "shell_internal.h"
 #include "../../app/paths.h"
+#include "../vr_choices.h"
 
 #include <rapidjson/document.h>
 #include <rapidjson/stringbuffer.h>
@@ -43,8 +44,6 @@ namespace ps5shell
 		constexpr const char* kTurn[] = {"SNAP_30", "SNAP_45", "SNAP_60", "SMOOTH_SLOW", "SMOOTH_NORMAL", "SMOOTH_FAST"};
 		constexpr const char* kWalk[] = {"CAMERA", "CONTROLLER"};
 		constexpr const char* kSwing[] = {"SWING_NORMAL", "SWING_EASY"};
-		constexpr float kHudDistances[] = {0.75f, 1.0f, 1.25f, 1.5f, 1.85f, 2.0f, 2.25f, 2.5f};
-		constexpr float kHudSizes[] = {0.5f, 0.6f, 0.7f, 0.85f, 1.0f, 1.25f, 1.5f, 1.75f};
 
 		std::string IniPath() { return ps5paths::BetterVrSettings(); }
 		std::string JsonPath() { return ps5paths::Root() + "/bettervr.json"; }
@@ -171,15 +170,6 @@ namespace ps5shell
 			std::snprintf(text, sizeof(text), "%.2f", value);
 			return text;
 		}
-		template <size_t N>
-		int Nearest(const float (&values)[N], float value)
-		{
-			int best = 0;
-			for (int i = 1; i < (int)N; i++)
-				if (std::fabs(values[i] - value) < std::fabs(values[best] - value))
-					best = i;
-			return best;
-		}
 
 		// bettervr.json, read once
 		rapidjson::Document& Json()
@@ -231,22 +221,6 @@ namespace ps5shell
 			json.AddMember(rapidjson::Value(key, json.GetAllocator()), rapidjson::Value(value), json.GetAllocator());
 			SaveJson();
 		}
-
-		std::vector<std::string> Degrees()
-		{
-			std::vector<std::string> options;
-			for (int d = -45; d <= 45; d += 5)
-				options.push_back(fmt::format("{:+}°", d));
-			options[9] = "0°";
-			return options;
-		}
-		std::vector<std::string> Centimetres()
-		{
-			std::vector<std::string> options;
-			for (int cm = -50; cm <= 50; cm += 5)
-				options.push_back(cm == 0 ? std::string("0 cm") : fmt::format("{:+} cm", cm));
-			return options;
-		}
 	}
 
 	bool VrModeOn()
@@ -294,7 +268,7 @@ namespace ps5shell
 		Row& position = add(Kind::Segmented, "bvr-position", Tr("Play position"), "");
 		options(position, {Tr("Standing"), Tr("Seated")}, IniIndex("PlayPosition", kPosition, kPositionDefault));
 		Row& height = add(Kind::Choice, "bvr-height", Tr("Height"), Tr("Raises or lowers your eyes in the game."));
-		options(height, Centimetres(), (int)std::lround(IniFloat("PlayerHeightOffset", 0) * 100 / 5) + 10);
+		options(height, ps5vr::Centimetres(), ps5vr::HeightIndex(IniFloat("PlayerHeightOffset", 0)));
 
 		Row& turn = add(Kind::Choice, "bvr-turn", Tr("Turning"), Tr("Snap turns in steps are easier on the stomach."));
 		options(turn, {TrF("Snap {0}", "30°"), TrF("Snap {0}", "45°"), TrF("Snap {0}", "60°"), Tr("Smooth, slow"), Tr("Smooth"), Tr("Smooth, fast")}, IniIndex("TurnMode", kTurn, 4));
@@ -307,21 +281,15 @@ namespace ps5shell
 
 		toggle("bvr-gaze", Tr("Menus follow your view"), IniBool("UiFollowsGaze", true), "");
 		Row& distance = add(Kind::Choice, "bvr-hud-distance", Tr("Menu distance"), "");
-		std::vector<std::string> distances;
-		for (float d : kHudDistances)
-			distances.push_back(fmt::format("{:.2f} m", d));
-		options(distance, distances, Nearest(kHudDistances, IniFloat("HudDistance", 1.85f)));
+		options(distance, ps5vr::HudDistances(), ps5vr::Nearest(ps5vr::kHudDistances, IniFloat("HudDistance", 1.85f)));
 		Row& size = add(Kind::Choice, "bvr-hud-size", Tr("Menu size"), "");
-		std::vector<std::string> sizes;
-		for (float s : kHudSizes)
-			sizes.push_back(fmt::format("{}%", (int)std::lround(s * 100)));
-		options(size, sizes, Nearest(kHudSizes, IniFloat("HudSize", 0.85f)));
+		options(size, ps5vr::HudSizes(), ps5vr::Nearest(ps5vr::kHudSizes, IniFloat("HudSize", 0.85f)));
 		toggle("bvr-blackbars", Tr("Black bars in cutscenes"), IniBool("UseBlackBarsForCutscenes", false), "");
 
 		Row& grip = add(Kind::Choice, "bvr-grip", Tr("Hand angle"), Tr("Tilts Link's hands against the Sense controllers, if they point wrong."));
-		options(grip, Degrees(), (int)std::lround(JsonFloat("gripPitch", 0) / 5) + 9);
+		options(grip, ps5vr::GripDegrees(), ps5vr::GripIndex(JsonFloat("gripPitch", 32)));
 		Row& aim = add(Kind::Choice, "bvr-aim", Tr("Aim angle"), Tr("Tilts where the bow and the hands aim."));
-		options(aim, Degrees(), (int)std::lround(JsonFloat("aimPitch", 0) / 5) + 9);
+		options(aim, ps5vr::AimDegrees(), ps5vr::AimIndex(JsonFloat("aimPitch", 0)));
 
 		add(Kind::Action, "bvr-reset", Tr("Back to BetterVR's defaults"), Tr("Every setting on this page as BetterVR comes."));
 		return rows;
@@ -399,7 +367,7 @@ namespace ps5shell
 		else if (id == "bvr-position")
 			SetIni("PlayPosition", kPosition[index]);
 		else if (id == "bvr-height")
-			SetIni("PlayerHeightOffset", FloatText((index - 10) * 0.05f));
+			SetIni("PlayerHeightOffset", FloatText(ps5vr::HeightValue(index)));
 		else if (id == "bvr-turn")
 			SetIni("TurnMode", kTurn[index]);
 		else if (id == "bvr-walk")
@@ -407,12 +375,12 @@ namespace ps5shell
 		else if (id == "bvr-swing")
 			SetIni("SwingSensitivity", kSwing[index]);
 		else if (id == "bvr-hud-distance")
-			SetIni("HudDistance", FloatText(kHudDistances[index]));
+			SetIni("HudDistance", FloatText(ps5vr::kHudDistances[index]));
 		else if (id == "bvr-hud-size")
-			SetIni("HudSize", FloatText(kHudSizes[index]));
+			SetIni("HudSize", FloatText(ps5vr::kHudSizes[index]));
 		else if (id == "bvr-grip")
-			SetJson("gripPitch", (index - 9) * 5);
+			SetJson("gripPitch", ps5vr::kGripAngles[index]);
 		else if (id == "bvr-aim")
-			SetJson("aimPitch", (index - 9) * 5);
+			SetJson("aimPitch", ps5vr::kAimAngles[index]);
 	}
 }

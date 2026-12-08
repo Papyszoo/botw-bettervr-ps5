@@ -151,6 +151,9 @@ jobs:
       - name: Frame capture buffer
         run: bash tools/tests/test-frame-capture.sh
 
+      - name: "Settings > VR's ladders"
+        run: bash tools/tests/test-vr-choices.sh
+
       - name: BetterVR adaptive triggers
         run: bash tools/tests/test-bettervr-triggers.sh
 
