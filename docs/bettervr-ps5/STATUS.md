@@ -8,7 +8,7 @@ the console keyboard is 77, the tutorial shrine 78 and the cutscene height 79.
 
 ## v0.9 test build
 
-One install covers all nineteen requests this build adds: the `BotW-VR-v...zip` from the green "BetterVR build"
+One install covers all twenty requests this build adds: the `BotW-VR-v...zip` from the green "BetterVR build"
 run on this head. Run them in this order so a setting is changed once; each request's steps, log lines and
 what to send are in its own section below.
 
@@ -62,16 +62,52 @@ what to send are in its own section below.
 19. **Test request 112 (staged view fix).** At the lake with the sun glitter: Reprojection (Debug) Staged View Fix Off, then Env,
     Env+Prev and All, pressing Capture Both Eyes while shaking the head each time. At Vah Ruta's mountains shake the head with
     each value and say whether the shading lag changed. Say what lighting turns wrong, if any, and send the boot log.
+20. **Test request 111 (picture scaling).** System > Picture Scaling, right after VR Resolution: at VR Resolution 1.25x
+    (restart the game), compare Fast (the default) and Sharp at the same spot, looking at distant edges, text and the HUD
+    while turning. Say which shimmers, which looks sharper, and whether turning feels smooth or juddery. Repeat both values
+    at 1.5x (restart). Send the boot log and, from each run, the `[draws]` line that names the path and the
+    `Compose to display` line.
 
-Built, untested on console. **Checks.** The patch check applies all 83 BetterVR patches from `07abe223` and
+Built, untested on console. **Checks.** The patch check applies all 87 BetterVR patches from `07abe223` and
 all 76 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa patches 0006, 0008 and 0009
 and 0001-0006 to `75238ae4` in a temporary index. `tools/tests/test-bettervr-relation.sh` (the relation tracker,
 compiled from the patch and run), `tools/tests/test-bettervr-late-frame.cpp` (compiled and
 run), `tools/tests/test-bettervr-shadow-match.cpp` (compiled and run), `tools/tests/test-bettervr-star-camera.sh` (the star
 camera's model, compiled and run), `tools/tests/test-bettervr-effect-diag.sh` (the effect windows and lines and the glow probe,
-compiled from the patch and run), `tools/tests/test-bettervr-frame-time.cpp` (compiled and run), `tools/tests/test-bettervr-eye-capture.sh` (the capture's PNG writer, sampling,
+compiled from the patch and run), `tools/tests/test-bettervr-frame-time.cpp` (compiled and run), `tools/tests/test-bettervr-compose-path.cpp` (compiled and
+run), `tools/tests/test-bettervr-eye-capture.sh` (the capture's PNG writer, sampling,
 angles and a whole burst, then `tools/eye-capture.py` over the folder), `tools/tests/test-prompt-diag.sh`,
 `tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
+`python3 -B tools/lang.py check` pass.
+
+## 2026-12-08: a Picture Scaling row (Fast, Sharp) picks the above-1x compose, and Fast keeps the scaled blit up to 1.5x; built, untested on console
+
+The above-1x compose's path was behind `bettervr.json`'s hidden `"fastCompose"` key: 1 (the default) scaled each eye with one linear blit up
+to 1.25x and filled Hmd2's buffer with the copy engine, and 0 kept the four-tap compute shader for an A/B. The System page now has a
+**Picture Scaling** row right after VR Resolution: **Fast** is that key's 1 (the default) and **Sharp** its 0. A change is live and is
+written back to `bettervr.json`, so the choice stays after a restart; no second key is added. Its label, values and description are the
+app's strings, translated in every `port/lang/*.po`.
+
+The compose path by resolution and setting:
+- **1x:** Fast and Sharp both take the 1x copy path; nothing changes.
+- **Above 1x to and including 1.5x:** Fast scales each eye with one linear `vkCmdBlitImage` into an eye-sized image and copies that into
+  Hmd2's buffer, as the previous build did up to 1.25x; Sharp keeps the full-frame four-tap shader. Fast at 1.25x is the previous build's
+  picture and timing.
+- **Above 1.5x:** both settings take the four-tap shader, as before, because one bilinear tap would alias there.
+The mono picture, a source rect that is not the whole image and a format without a linear blit keep the shader at both settings.
+
+**Log.** A row change prints `Picture Scaling Fast` or `Picture Scaling Sharp`, with whether the write to `bettervr.json` took. The 5 s
+`[draws]` line names the path the window used as before: `(scaled blit)`, `(full shader)` or `(1x copy)`.
+
+**Test request 111 (picture scaling at 1.25x and 1.5x, 13.60 console; new in this build).** Install the `BotW-VR-v...zip` from the green
+"BetterVR build" run on this head. Set BetterVR's menu > System > VR Resolution to 1.25x and restart the game. At one spot, look at distant
+edges, text and the HUD while turning, first with System > Picture Scaling Fast (the default), then Sharp. Say for each whether the picture
+shimmers, whether it looks sharper or softer, and whether turning feels smooth or juddery. Then set VR Resolution 1.5x, restart, and repeat
+both values at the same spot. Send the boot log and, from each run, the `[draws]` line that names the path (`(scaled blit)` or
+`(full shader)`) and the `Compose to display` line.
+
+Built, untested on console. **Checks.** `tools/tests/test-bettervr-compose-path.cpp` covers the path choice at 0.5x, 0.75x, 1x, 1.25x, 1.5x
+and above 1.5x at both settings, the runtime's calls to it and the single `fastCompose` key; all BetterVR host tests and
 `python3 -B tools/lang.py check` pass.
 
 ## 2026-12-08: the Reprojection (Debug) card has a Staged View Fix row; built, untested on console

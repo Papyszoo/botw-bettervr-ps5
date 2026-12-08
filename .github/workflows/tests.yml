@@ -184,6 +184,12 @@ jobs:
             tools/tests/test-bettervr-frame-time.cpp -o test-bettervr-frame-time
           ./test-bettervr-frame-time
 
+      - name: BetterVR compose path
+        run: |
+          clang++-18 -std=c++20 -Wall -Wextra -Werror -I port \
+            tools/tests/test-bettervr-compose-path.cpp -o test-bettervr-compose-path
+          ./test-bettervr-compose-path
+
       - name: BetterVR import NIDs
         run: python3 -B tools/tests/test-bettervr-nids.py
 

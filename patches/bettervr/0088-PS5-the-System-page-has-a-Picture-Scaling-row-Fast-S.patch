@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Tue, 8 Dec 2026 17:34:23 +0100
+Subject: [PATCH] PS5: the System page has a Picture Scaling row (Fast, Sharp)
+ over bettervr.json's fastCompose; Fast keeps the scaled blit up to 1.5x;
+ built, untested on console
+
+Fast is the default (fastCompose 1) and Sharp writes 0; the row is live and saved to bettervr.json. Its label, two values and description are the app's translated strings (port/lang/*.po).
+---
+ src/rendering/imgui_menus.cpp | 22 ++++++++++++++++++++++
+ 1 file changed, 22 insertions(+)
+
+diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
+index 7e31efd..ffa4ee7 100644
+--- a/src/rendering/imgui_menus.cpp
++++ b/src/rendering/imgui_menus.cpp
+@@ -26,6 +26,11 @@ extern "C" void BetterVR_PS5_SetSenseTriggers(int on);
+ extern "C" int BetterVR_PS5_TestTriggers();
+ extern "C" int BetterVR_PS5_EyeGazeAvailable();
+ extern "C" int BetterVR_PS5_PadTriggersAvailable();
++// the runtime's: the System page's Picture Scaling row, live and saved to bettervr.json's fastCompose (1 Fast,
++// 0 Sharp); its words are the app's, translated in port/lang/*.po (port/bettervr/xr/runtime.cpp)
++extern "C" int BetterVR_PS5_PictureScaling();
++extern "C" void BetterVR_PS5_SetPictureScaling(int fast);
++extern "C" const char* BetterVR_PS5_PictureScalingText(int part);
+ // the runtime's: whether one Sense controller is connected, 0 the left and 1 the right. A hand's buttons are
+ // read only while it is there, so the footer names each hand's buttons only then.
+ extern "C" bool BetterVR_PS5_SenseHandConnected(int hand);
+@@ -1398,6 +1403,22 @@ static void DrawVRResolutionSetting() {
+         Log::print<WARNING>("VR resolution: no preset for {} in {}", kVRResolutionLabels[selected], kResolutionMultiplierCategory);
+     });
+ }
++
++// the compose path above 1x: Fast is bettervr.json's fastCompose 1 and the runtime's one-linear-tap scaled blit
++// (up to 1.5x), Sharp its 0 and the four-tap shader for every size above 1x. The rows are the app's words,
++// translated in port/lang/*.po, because BetterVR's menu has no string table of its own.
++#if defined(__PROSPERO__)
++static void DrawPictureScalingSetting() {
++    enum { kLabel, kFast, kSharp, kDescription };
++    int selected = BetterVR_PS5_PictureScaling() != 0 ? 0 : 1;
++    const char* const labels[] = { BetterVR_PS5_PictureScalingText(kFast), BetterVR_PS5_PictureScalingText(kSharp) };
++    DrawSetting(ICON_MS_DESKTOP_WINDOWS, BetterVR_PS5_PictureScalingText(kLabel), BetterVR_PS5_PictureScalingText(kDescription), [&]() {
++        if (Segmented("##pictureScaling", labels, &selected)) {
++            BetterVR_PS5_SetPictureScaling(selected == 0 ? 1 : 0);
++        }
++    });
++}
++#endif
+ // the categories the Vibration page lists, in its order
+ struct HapticCategoryRow {
+     HapticCategory category;
+@@ -1637,6 +1658,7 @@ void RND_Renderer::ImGuiOverlay::DrawSystemPage(bool* changed) {
+         // There is no Cemu window on the PS5 to open Graphic packs in, so the row offers the preset
+         // that changes the eye size instead. The other packs stay in Cemu's own list.
+         DrawVRResolutionSetting();
++        DrawPictureScalingSetting();
+ #else
+         DrawSetting(ICON_MS_EXTENSION, "Graphic Packs", [&]() {
+             if (WideButton("Open On Desktop")) {

@@ -40,9 +40,21 @@ msgid "Centre pad"
 msgstr "Center pad"
 
 #. Breath of the Wild's page in BotW VR: start the game on the TV, without the headset
-#: port/bettervr/VrPS5.cpp:680 port/frontend/shell/home.cpp:194 port/frontend/shell/hub.cpp:257
+#: port/bettervr/VrPS5.cpp:705 port/frontend/shell/home.cpp:194 port/frontend/shell/hub.cpp:257
 msgid "Play on TV"
 msgstr "Play on TV"
+
+#: port/bettervr/xr/runtime.cpp:2358
+msgid "Picture Scaling"
+msgstr "Picture Scaling"
+
+#: port/bettervr/xr/runtime.cpp:2360
+msgid "Fast"
+msgstr "Fast"
+
+#: port/bettervr/xr/runtime.cpp:2364
+msgid "Fast saves GPU time; Sharp averages four samples per pixel above 1x for a slightly crisper picture."
+msgstr "Fast saves GPU time; Sharp averages four samples per pixel above 1x for a slightly crisper picture."
 
 #. Breath of the Wild's page in BotW VR: start the game in the PS VR2 headset
 #: port/frontend/shell/home.cpp:189 port/frontend/shell/hub.cpp:254

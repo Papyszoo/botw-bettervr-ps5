@@ -58,11 +58,13 @@
 #include <openxr/openxr.h>
 #include <openxr/openxr_platform.h>
 
+#include "compose_path.h"
 #include "eye_capture.h"
 #include "frame_time.h"
 #include "hmd2.h"
 #include "shaders.h"
 #include "triggers.h"
+#include "../../app/lang.h"
 
 extern "C" {
 // libScePad (the app's pad.cpp has called scePadInit)
@@ -602,9 +604,10 @@ namespace
 		// bettervr.json's "asyncCompose": the frame pump's xrWaitFrame, not xrEndFrame on Cemu's GPU thread, waits for a
 		// frame's compose and submits it to Hmd2 (FinishCompose); on by default, "asyncCompose": 0 turns it off
 		bool asyncCompose = true;
-		// bettervr.json's "fastCompose": above 1x, scale each eye with one linear blit and fill hmd2's
-		// buffer with the copy engine, the shader blending only the HUD's box; on by default,
-		// "fastCompose": 0 keeps the full-frame shader (the A/B)
+		// bettervr.json's "fastCompose" (the System page's Picture Scaling row): above 1x up to 1.5x,
+		// scale each eye with one linear blit and fill hmd2's buffer with the copy engine, the shader
+		// blending only the HUD's box; Fast is on by default, and Sharp ("fastCompose": 0) keeps the
+		// full-frame four-tap shader for every size above 1x
 		bool fastCompose = true;
 		// bettervr.json's "lateFrames": a frame the frame pump misses is drawn for the next headset frame
 		// and submitted on it instead of skipped; on by default, "lateFrames": 0 restores skipping.
@@ -2325,6 +2328,43 @@ extern "C" void BetterVR_PS5_SetStagedViewFix(int mode)
 		Log("Reprojection (Debug) row changed: Staged View Fix %s", names[mode]);
 }
 
+// The System page's Picture Scaling row (rendering/imgui_menus.cpp, patches/bettervr 0088): Fast is
+// bettervr.json's fastCompose 1, the default, and Sharp its 0. The runtime reads the key at session
+// start as before; a row change is live and writes it back beside the file's other keys.
+extern "C" int BetterVR_PS5_PictureScaling()
+{
+	std::lock_guard lock(s.lock);
+	return s.fastCompose ? 1 : 0;
+}
+
+extern "C" void BetterVR_PS5_SetPictureScaling(int fast)
+{
+	std::lock_guard lock(s.lock);
+	const bool on = fast != 0;
+	if (s.fastCompose == on)
+		return;
+	s.fastCompose = on;
+	const bool saved = BetterVR_PS5_WriteSetting("fastCompose", on ? 1.0f : 0.0f) != 0;
+	Log("Picture Scaling %s (the menu's System row, %s bettervr.json)", on ? "Fast" : "Sharp", saved ? "saved to" : "could not be saved to");
+}
+
+// The row's words: BetterVR's menu has no string table of its own, so the label, the two values and
+// the description are the app's, translated in port/lang/*.po (part: 0 label, 1 Fast, 2 Sharp, 3 description)
+extern "C" const char* BetterVR_PS5_PictureScalingText(int part)
+{
+	switch (part)
+	{
+	case 0:
+		return ps5lang::Tr("Picture Scaling");
+	case 1:
+		return ps5lang::Tr("Fast");
+	case 2:
+		return ps5lang::Tr("Sharp");
+	default:
+		return ps5lang::Tr("Fast saves GPU time; Sharp averages four samples per pixel above 1x for a slightly crisper picture.");
+	}
+}
+
 extern "C" void BetterVR_PS5_SetSenseTriggers(int on)
 {
 	std::lock_guard lock(s.lock);
@@ -3719,16 +3759,16 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInf
 
 	// 1x: each eye's image is the eye's own pixels and rect, in the byte order Hmd2's buffer takes, so
 	// the copy engine can fill the two halves and the shader only has to blend the HUD's box over
-	// them. A VR Resolution above 1.25x keeps the shader's scaled sample, and the mono picture keeps the
-	// black outside its quad. These bytes are the same ones the shader wrote before, alpha included:
-	// the 3D present writes the eye pictures opaque (patch bettervr 0023).
+	// them. An image of another size takes its path below (the System page's Picture Scaling row), and
+	// the mono picture keeps the black outside its quad. These bytes are the same ones the shader wrote
+	// before, alpha included: the 3D present writes the eye pictures opaque (patch bettervr 0023).
 	bool eyeCopy = !(params.flags & 16u) && (params.flags & 3u) == 3u && eyeImages[0] && eyeImages[0] != eyeImages[1]
 		&& (!hudImage || (hudImage != eyeImages[0] && hudImage != eyeImages[1]));
 	for (int eye = 0; eye < 2 && eyeCopy; eye++)
 	{
 		const XrSwapchain_T* swapchain = eyeSwapchains[eye];
 		const float* source = params.source[eye];
-		eyeCopy = swapchain && swapchain->width == kEyeWidth && swapchain->height == kEyeHeight
+		eyeCopy = swapchain && ps5cp::Choose(swapchain->width, swapchain->height, kEyeWidth, kEyeHeight, false) == ps5cp::Path::Copy
 			&& (swapchain->format == VK_FORMAT_R8G8B8A8_SRGB || swapchain->format == VK_FORMAT_R8G8B8A8_UNORM)
 			&& source[0] == 0.0f && source[1] == 0.0f && source[2] == 1.0f && source[3] == 1.0f;
 	}
@@ -3736,8 +3776,9 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInf
 	// compute shader, four taps for every one of the 8.1 M output pixels: 8-9 ms against the 1x copy
 	// path's 4.4-4.6. One linear blit per eye into an eye-sized image has the fixed-function sampler
 	// do that scale, the copy engine fills the buffer from it as at 1x, and the shader only blends
-	// the HUD's box. The four-tap box stays for 1.5x and above (one bilinear tap would alias there),
-	// for a mono picture and for a source rect that is not the whole image.
+	// the HUD's box. Fast keeps the blit up to and including 1.5x; Sharp, and Fast above 1.5x, keep
+	// the four-tap box (one bilinear tap would alias there), as do a mono picture and a source rect
+	// that is not the whole image.
 	bool fastCompose = false;
 	if (s.fastCompose && !eyeCopy && (params.flags & 3u) == 3u && !(params.flags & 16u) && eyeImages[0] && eyeImages[1]
 		&& eyeImages[0] != eyeImages[1] && (!hudImage || (hudImage != eyeImages[0] && hudImage != eyeImages[1])))
@@ -3749,8 +3790,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInf
 			const float* source = params.source[eye];
 			fastCompose = swapchain && (swapchain->format == VK_FORMAT_R8G8B8A8_SRGB || swapchain->format == VK_FORMAT_R8G8B8A8_UNORM)
 				&& source[0] == 0.0f && source[1] == 0.0f && source[2] == 1.0f && source[3] == 1.0f
-				&& (swapchain->width > kEyeWidth || swapchain->height > kEyeHeight)
-				&& swapchain->width <= kEyeWidth * 5 / 4 && swapchain->height <= kEyeHeight * 5 / 4;
+				&& ps5cp::Choose(swapchain->width, swapchain->height, kEyeWidth, kEyeHeight, true) == ps5cp::Path::Blit;
 		}
 		if (fastCompose && !EnsureFastEyes(session, eyeSwapchains[0]->format, eyeSwapchains[1]->format))
 			fastCompose = false;

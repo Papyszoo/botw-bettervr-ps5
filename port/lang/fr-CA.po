@@ -11,7 +11,7 @@ msgstr ""
 msgid "RetroAchievements did not answer. Is the PS5 online?"
 msgstr "RetroAchievements ne répond pas. La PS5 est-elle en ligne?"
 
-#: port/app/emulator.cpp:630 port/frontend/shell/shell.cpp:2007
+#: port/app/emulator.cpp:632 port/frontend/shell/shell.cpp:2007
 msgid "BotW VR cannot write to {0}. Is the HEN loaded?"
 msgstr "BotW VR ne peut pas écrire dans {0}. Le HEN est-il chargé?"
 
@@ -144,9 +144,21 @@ msgid "Azahar stopped part-way through; {0}/azahar/log/azahar_log.txt says why"
 msgstr "Azahar s’est arrêté en cours de route; {0}/azahar/log/azahar_log.txt dit pourquoi"
 
 #. Breath of the Wild's page in BotW VR: start the game on the TV, without the headset
-#: port/bettervr/VrPS5.cpp:680 port/frontend/shell/home.cpp:194 port/frontend/shell/hub.cpp:257
+#: port/bettervr/VrPS5.cpp:705 port/frontend/shell/home.cpp:194 port/frontend/shell/hub.cpp:257
 msgid "Play on TV"
 msgstr "Jouer sur la télé"
+
+#: port/bettervr/xr/runtime.cpp:2358
+msgid "Picture Scaling"
+msgstr "Mise à l'échelle de l'image"
+
+#: port/bettervr/xr/runtime.cpp:2360
+msgid "Fast"
+msgstr "Rapide"
+
+#: port/bettervr/xr/runtime.cpp:2364
+msgid "Fast saves GPU time; Sharp averages four samples per pixel above 1x for a slightly crisper picture."
+msgstr "Rapide économise du temps GPU ; Net moyenne quatre échantillons par pixel au-delà de 1x pour une image légèrement plus nette."
 
 #. Breath of the Wild's page in BotW VR: start the game in the PS VR2 headset
 #: port/frontend/shell/home.cpp:189 port/frontend/shell/hub.cpp:254
