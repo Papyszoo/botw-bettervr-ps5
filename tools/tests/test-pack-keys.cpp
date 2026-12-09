@@ -84,7 +84,8 @@ int main()
 		"another pack, and the downloaded copies the title page edits, are not locked");
 
 	// SaveState's table (pack_keys.h, SavedEntries): an entry of a pack that is not loaded survives,
-	// a bundled pack's change lands under the downloaded key, and a forced bundled copy writes nothing.
+	// a bundled pack's change lands under the downloaded key, a forced bundled copy keeps its own
+	// bundled key, and a legacy absolute key of the pack is erased with the relative one.
 	struct SaveCase
 	{
 		const char* name;
@@ -93,6 +94,7 @@ int main()
 		std::map<std::string, std::map<std::string, std::string>> after;
 	};
 	const std::string durability = DownloadedKey("Cheats/Durability");
+	const std::string legacyDurability = "/data/ps5cemu/cemu/graphicPacks/downloadedGraphicPacks/BreathOfTheWild/Cheats/Durability/rules.txt";
 	const std::string hearts = DownloadedKey("Cheats/InfiniteHearts");
 	const std::string fps = DownloadedKey("Mods/FPS++");
 	const SaveCase saves[] = {
@@ -104,12 +106,15 @@ int main()
 			{{BundledKey("Cheats/Durability"), true, false, {{"Preset", "On"}}}},
 			{},
 			{{durability, {{"Preset", "On"}}}}},
-		{"a forced bundled pack writes nothing",
+		{"a forced bundled pack writes under its own bundled key",
 			{{BundledKey("Graphics"), true, false, {{"Resolution", "1440p"}}},
-				{BundledKey("Mods/FPS++"), true, false, {{"FPS", "60"}}},
+				{BundledKey("Mods/FPS++"), true, false, {{"FPS", "120"}}},
 				{BundledKey("Workarounds/ReshadeCompatibility"), false, true, {}}},
-			{{durability, {}}, {fps, {{"_disabled", "false"}}}},
-			{{durability, {}}, {fps, {{"_disabled", "false"}}}}},
+			{{fps, {{"FPS", "60"}}}, {durability, {}}},
+			{{fps, {{"FPS", "60"}}}, {durability, {}},
+				{BundledKey("Graphics"), {{"Resolution", "1440p"}}},
+				{BundledKey("Mods/FPS++"), {{"FPS", "120"}}},
+				{BundledKey("Workarounds/ReshadeCompatibility"), {{"_disabled", "false"}}}}},
 		{"a downloaded forced pack still writes under its own key",
 			{{DownloadedKey("Graphics"), true, false, {{"Resolution", "1440p"}}}},
 			{},
@@ -118,6 +123,14 @@ int main()
 			{{DownloadedKey("Cheats/InfiniteHearts"), true, false, {{"Preset", "New"}}}},
 			{{hearts, {{"Preset", "Old"}, {"Gone", "row"}}}},
 			{{hearts, {{"Preset", "New"}}}}},
+		{"a legacy absolute key is erased when the relative one is written",
+			{{DownloadedKey("Cheats/Durability"), true, false, {{"Preset", "New"}}}},
+			{{legacyDurability, {{"Preset", "Old"}}}, {durability, {{"Preset", "Old"}}}},
+			{{durability, {{"Preset", "New"}}}}},
+		{"a legacy absolute key is erased when a bundled copy saves",
+			{{BundledKey("Cheats/Durability"), true, false, {{"Preset", "New"}}}},
+			{{legacyDurability, {{"Preset", "Old"}}}},
+			{{durability, {{"Preset", "New"}}}}},
 		{"a default-on pack turned off keeps its _disabled entry",
 			{{DownloadedKey("Cheats/InfiniteHearts"), false, true, {}}},
 			{},
@@ -135,8 +148,9 @@ int main()
 		Check(SavedEntries(save.packs, save.before) == save.after, std::string("SavedEntries: ") + save.name);
 
 	// PrepareVrPackChoices's mirror (pack_keys.h, MirroredVrChoices): the title page's downloaded
-	// entries go to the bundled keys VR loads; a forced pack, a pack this console cannot run and a
-	// pack BetterVR ships no copy of get no bundled key. The bundled keys are rebuilt, so a copy an
+	// entries go to the bundled keys VR loads; a forced pack's downloaded entry, a pack this console
+	// cannot run and a pack BetterVR ships no copy of get no bundled key, while a forced pack's own
+	// bundled key (the one SavedKey writes) is kept. Every other bundled key is rebuilt, so a copy an
 	// earlier start left cannot outlive the downloaded entry it came from.
 	using Entries = std::map<std::string, std::map<std::string, std::string>>;
 	const auto allBundled = [](const std::string&) { return true; };
@@ -166,6 +180,15 @@ int main()
 		Check(mirror.entries == titles && mirror.mirrored == 0 && mirror.missing.empty(), "the mirror skips the three forced packs");
 	}
 	{
+		const Entries saved = {
+			{BundledKey("Mods/FPS++"), {{"FPS", "120"}}},
+			{DownloadedKey("Mods/FPS++"), {{"FPS", "60"}}},
+		};
+		const VrPackMirror mirror = MirroredVrChoices(saved, allBundled, noneDead);
+		Check(mirror.entries == saved && mirror.mirrored == 0 && mirror.missing.empty(),
+			"a forced pack's bundled key is kept, so its VR preset outlives the mirror");
+	}
+	{
 		const Entries titles = {{DownloadedKey("Cheats/InfiniteStamina"), {{"Preset", "On"}}}};
 		const VrPackMirror mirror =
 			MirroredVrChoices(titles, allBundled, [](const std::string& rel) { return rel == "Cheats/InfiniteStamina"; });
@@ -180,6 +203,17 @@ int main()
 				  mirror.entries.at(BundledKey("Cheats/Durability")) == std::map<std::string, std::string>{{"Preset", "On"}} &&
 				  mirror.mirrored == 1,
 			"a legacy absolute key is matched");
+	}
+	{
+		const Entries titles = {
+			{legacyDurability, {{"Preset", "Old"}}},
+			{DownloadedKey("Cheats/Durability"), {{"Preset", "New"}}},
+		};
+		const VrPackMirror mirror = MirroredVrChoices(titles, allBundled, noneDead);
+		Check(mirror.entries.count(BundledKey("Cheats/Durability")) > 0 &&
+				  mirror.entries.at(BundledKey("Cheats/Durability")) == std::map<std::string, std::string>{{"Preset", "New"}} &&
+				  mirror.mirrored == 1,
+			"the mirror copies the relative key a save writes, not a legacy absolute one");
 	}
 	{
 		const Entries titles = {{DownloadedKey("Mods/DayLength"), {{"Preset", "On"}}}};
@@ -203,6 +237,16 @@ int main()
 		const VrPackMirror mirror = MirroredVrChoices(titles, allBundled, noneDead);
 		Check(mirror.entries == expected && mirror.mirrored == 1,
 			"a bundled key is rebuilt from the downloaded one, and dropped without one");
+	}
+	{
+		// a VR session's save on a forced bundled copy, then the next VR start's mirror
+		const std::vector<SavedPack> savedPacks = {{BundledKey("Mods/FPS++"), true, false, {{"FPS", "120"}}}};
+		const Entries before = {{DownloadedKey("Mods/FPS++"), {{"FPS", "60"}}}};
+		const VrPackMirror mirror = MirroredVrChoices(SavedEntries(savedPacks, before), allBundled, noneDead);
+		Check(mirror.entries.count(BundledKey("Mods/FPS++")) > 0 &&
+				  mirror.entries.at(BundledKey("Mods/FPS++")) == std::map<std::string, std::string>{{"FPS", "120"}} &&
+				  mirror.entries.at(DownloadedKey("Mods/FPS++")) == std::map<std::string, std::string>{{"FPS", "60"}},
+			"a forced pack's saved preset survives the next VR start, the title's copy untouched");
 	}
 
 	return failures ? 1 : 0;

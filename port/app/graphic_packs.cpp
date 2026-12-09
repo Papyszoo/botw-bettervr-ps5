@@ -67,8 +67,9 @@ namespace ps5emu
 		}
 
 		// As GraphicPacksWindow2::SaveStateToConfig, but only the packs loaded now change their
-		// entries: the ones that are not loaded keep theirs, and a bundled copy writes the
-		// downloaded key the title page edits (pack_keys.h, SavedEntries).
+		// entries: the ones that are not loaded keep theirs, a bundled copy writes the downloaded
+		// key the title page edits, and a forced bundled copy its own bundled key (pack_keys.h,
+		// SavedEntries).
 		void SaveState()
 		{
 			auto& data = GetConfigHandle().data();
@@ -342,7 +343,8 @@ namespace ps5emu
 	// The title page's choices for the downloaded BotW packs, copied to the bundled keys VR loads
 	// (D5.2 item 2): in memory only, so the LoadAll after this reads them and this function saves
 	// nothing. A bundled key is written only for a pack BetterVR ships a copy of, this console can
-	// run and BetterVR does not keep on itself; a pack with no copy is logged.
+	// run and BetterVR does not keep on itself; a forced copy keeps the bundled key its own changes
+	// are saved under (SavedKey); a pack with no copy is logged.
 	void PrepareVrPackChoices()
 	{
 		std::map<std::string, std::map<std::string, std::string>> entries;

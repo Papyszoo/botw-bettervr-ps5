@@ -123,14 +123,15 @@ namespace ps5emu
 	}
 
 	// The key a loaded pack's state is saved under: a bundled copy under the downloaded key the
-	// title page edits, so an in-game VR change reaches it; any other pack under its own key; ""
-	// for a forced bundled copy, which writes nothing (D5.2 items 1 and 3).
+	// title page edits, so an in-game VR change reaches it; a forced bundled copy under its own
+	// bundled key, which is the one VR loads and the title page never writes (the title's copy is TV
+	// only); any other pack under its own key (D5.2 items 1 and 3).
 	inline std::string SavedKey(const std::string& key)
 	{
 		const std::string rel = BundledRel(key);
-		if (rel.empty())
+		if (rel.empty() || ForcedFolder(rel))
 			return key;
-		return ForcedFolder(rel) ? std::string() : DownloadedKey(rel);
+		return DownloadedKey(rel);
 	}
 
 	// One pack as SaveState writes it: the key Cemu knows it by (GraphicPack2::GetNormalizedPathString)
@@ -143,18 +144,32 @@ namespace ps5emu
 		std::vector<std::pair<std::string, std::string>> presets; // category, preset
 	};
 
-	// settings.xml's graphic pack entries after a save (SaveState, D5.2 item 1): a pack writes only
-	// its own key, so the entries of the packs that are not loaded stay; a forced bundled copy
-	// writes nothing at all.
+	// settings.xml's graphic pack entries after a save (SaveState, D5.2 item 1): a pack writes under
+	// its SavedKey, and every entry naming the same downloaded pack goes first, in both key forms:
+	// Cemu looks a legacy absolute key up before the relative one (GraphicPack2.cpp:171-176), so an
+	// absolute entry left behind would undo the save. The entries of the packs that are not loaded
+	// stay as they are.
 	inline std::map<std::string, std::map<std::string, std::string>> SavedEntries(
 		const std::vector<SavedPack>& packs, std::map<std::string, std::map<std::string, std::string>> entries)
 	{
 		for (const auto& pack : packs)
 		{
 			const std::string key = SavedKey(pack.key);
-			if (key.empty())
-				continue;
-			entries.erase(key);
+			const std::string rel = DownloadedRel(key);
+			if (!rel.empty())
+			{
+				for (auto it = entries.begin(); it != entries.end();)
+				{
+					if (DownloadedRel(it->first) == rel)
+						it = entries.erase(it);
+					else
+						++it;
+				}
+			}
+			else
+			{
+				entries.erase(key);
+			}
 			if (pack.enabled)
 			{
 				auto& entry = entries[key];
@@ -167,11 +182,12 @@ namespace ps5emu
 		return entries;
 	}
 
-	// settings.xml's entries after PrepareVrPackChoices (D5.2 item 2): every bundled key rebuilt from
-	// the downloaded entry the title page edits, or dropped when no such entry exists, so the
-	// downloaded keys stay the single source of truth; every other entry is kept as it is. A forced
-	// pack (ForcedFolder: a key names a folder) and a pack this console cannot run keep no bundled
-	// key; a pack BetterVR ships no copy of is counted in missing.
+	// settings.xml's entries after PrepareVrPackChoices (D5.2 item 2): every bundled key is rebuilt
+	// from the downloaded entry the title page edits, or dropped when no such entry exists, so the
+	// downloaded keys stay the single source of truth; the bundled key of a forced pack (ForcedFolder:
+	// a key names a folder) is kept instead, as SavedKey writes a forced copy there and the title page
+	// never edits it; every other entry is kept as it is. A pack this console cannot run keeps no
+	// bundled key; a pack BetterVR ships no copy of is counted in missing.
 	struct VrPackMirror
 	{
 		std::map<std::string, std::map<std::string, std::string>> entries; // the map after the mirror
@@ -185,8 +201,17 @@ namespace ps5emu
 	{
 		VrPackMirror mirror;
 		for (const auto& [key, values] : entries)
-			if (BundledRel(key).empty())
+		{
+			const std::string bundledRel = BundledRel(key);
+			// a forced copy's changes are saved under its bundled key (SavedKey), and VR is what
+			// loads that key
+			if (bundledRel.empty() || ForcedFolder(bundledRel))
 				mirror.entries.emplace(key, values);
+		}
+		// the downloaded entry copied for each pack: the relative key a save writes (SavedEntries)
+		// wins over a legacy absolute key of the same pack, so before the first save the mirror
+		// copies what that save keeps
+		std::map<std::string, std::map<std::string, std::string>> chosen;
 		for (const auto& [key, values] : entries)
 		{
 			const std::string rel = DownloadedRel(key);
@@ -198,11 +223,13 @@ namespace ps5emu
 					mirror.missing.push_back(rel);
 				continue;
 			}
-			// an absolute and a relative key of one pack both reach here: the first in the map's
-			// order is the one mirrored, and an absolute key sorts before the relative one
+			const auto [it, inserted] = chosen.try_emplace(rel, values);
+			if (!inserted && key == DownloadedKey(rel))
+				it->second = values;
+		}
+		for (const auto& [rel, values] : chosen)
 			if (mirror.entries.emplace(BundledKey(rel), values).second)
 				mirror.mirrored++;
-		}
 		return mirror;
 	}
 
