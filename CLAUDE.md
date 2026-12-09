@@ -20,9 +20,14 @@ Read these before you plan anything:
 - **Its scope rules do not apply:** this is a personal fork, not a pull request to premohq. "Do not
   add personal ports" and "open an issue first" are about upstream contributions. If Patryk later
   wants to upstream any of this, that is a separate conversation with the owner.
-- **Keep upstream rebasable:** keep the `upstream` branch equal to premohq's `PS5-ECAM` branch.
-  Keep our changes in as few, well-named places as possible: `port/bettervr/`, `patches/bettervr/`,
-  `patches/cemu/` (numbered after upstream's), and `docs/bettervr-ps5/`.
+- **Keep the two upstream projects rebasable.** Cemu and BotW-BetterVR under `.deps/` are patched
+  only through `patches/cemu/` and `patches/bettervr/` (numbered after upstream's), pinned by commit
+  in `tools/deps.json`, so both can be rebased onto Crementif's repositories. The launcher,
+  `port/app`, `port/frontend`, `port/bettervr` and `docs/bettervr-ps5/` are ours and may diverge from
+  PS5-ECAM; the `upstream` branch no longer has to equal premohq's.
+- **The pack mirror is the one bridge** (`port/app/pack_keys.h`, `PrepareVrPackChoices`): the title
+  screen's pack choices reach BetterVR's bundled packs through it, so direct edits to
+  `.deps/BotW-BetterVR/resources/**` are not the way.
 
 ## Hard rules
 

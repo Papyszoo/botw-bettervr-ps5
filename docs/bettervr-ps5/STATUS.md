@@ -8,7 +8,7 @@ the console keyboard is 77, the tutorial shrine 78 and the cutscene height 79.
 
 ## v0.9 test build
 
-One install covers all twenty-one requests this build adds: the `BotW-VR-v...zip` from the green "BetterVR build"
+One install covers all twenty-two requests this build adds: the `BotW-VR-v...zip` from the green "BetterVR build"
 run on this head. Run them in this order so a setting is changed once; each request's steps, log lines and
 what to send are in its own section below.
 
@@ -71,6 +71,10 @@ what to send are in its own section below.
 21. **Test request 113 (backdrop staged pose).** In a Divine Beast at the lake, with Head pose Latest: Divine Beast Backdrop (Debug)
     Backdrop Staged Pose Off, then Delta, shaking the head 15 s each. Say whether the backdrop's lights and shadows still lag the
     geometry, and what lighting turns wrong, if any. Send the boot log: its `[bgcam] staged views:` lines.
+22. **Test request 114 (title-screen choices, TV-only labels and Hand angle).** At a Divine Beast with Head pose Latest:
+    Backdrop Staged Pose Off, then Delta, shaking the head 15 s each; send the `[bgcam] staged views:` lines. Turn on a
+    community pack on the title page, play in VR, and send the `[packs] ... mirrored` line. Check the " · TV only" labels and
+    Hand angle +32° as the section below says.
 Built, untested on console. **Checks.** The patch check applies all 89 BetterVR patches from `07abe223` and
 all 76 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa patches 0006, 0008 and 0009
 and 0001-0006 to `75238ae4` in a temporary index. `tools/tests/test-bettervr-relation.sh` (the relation tracker,
@@ -82,6 +86,42 @@ run), `tools/tests/test-bettervr-eye-capture.sh` (the capture's PNG writer, samp
 angles and a whole burst, then `tools/eye-capture.py` over the folder), `tools/tests/test-prompt-diag.sh`,
 `tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
 `python3 -B tools/lang.py check` pass.
+
+## 2026-12-09: the title screen's pack choices reach "The game in 3D", the picture rows say " · TV only", and Hand angle offers +32°; built, untested on console
+
+A community pack's settings.xml entry is saved under the downloaded key the title page edits
+(`graphicPacks/downloadedGraphicPacks/BreathOfTheWild/<rel>/rules.txt`), while "The game in 3D" loads BetterVR's bundled
+copy under `bundled/BreathOfTheWild/<rel>/rules.txt`; the lookup (`GraphicPack2.cpp:168-181`) never maps one onto the
+other, so the title switch used to stop at the TV. The downloaded keys are now the single source of truth: `SaveState`
+keeps the entries of packs that are not loaded and writes a bundled copy's change under the downloaded key (a forced
+copy stays under its bundled key), and `PrepareVrPackChoices` (`port/app/graphic_packs.cpp:348-379`) copies the
+downloaded entries onto the bundled keys in memory, just before the reload (`port/app/emulator.cpp:471-473`). The
+Graphics, FPS++, and Reshade Compatibility packs are BetterVR's own in VR: they keep their bundled keys, are never
+mirrored, and their in-game toggles are refused and logged.
+
+The community packs this console cannot activate (their rules ask for OpenGL or Metal, or an AMD, Intel, NVIDIA or
+Apple GPU) are dropped from the title page and the in-game menu; Master Mode Options shows without its
+surrounding quotes and without its two dead categories. The forced packs and the seven Settings > Graphics picture rows
+carry " · TV only". Settings > VR's Hand angle offers +32°, the value the runtime uses when `bettervr.json` has no
+`gripPitch`, and shows it after "Back to BetterVR's defaults".
+
+**Log.** `[packs] title choice for <rel> has no VR copy` once per pack with no bundled copy, then
+`[packs] N title choices mirrored, M have no VR copy`. A refused in-game toggle prints
+`[packs] in game: <pack> is locked in VR`.
+
+**Test request 114 (title-screen choices, TV-only labels and Hand angle, 13.60 console; new in this build).** Install the
+`BotW-VR-v...zip` from the green "BetterVR build" run on this head. At a Divine Beast's lake with Head pose Latest:
+Backdrop Staged Pose Off, then Delta, shaking the head 15 s each; send the boot log's `[bgcam] staged views:` lines and
+say whether the lights and shadows still lag the geometry at Delta. On the title screen turn on a community pack (for
+example Infinite Stamina), Play in VR, and send the boot log's `[packs] ... mirrored` line; the pack should appear among
+the activated packs and work in the headset. Settings > Graphics should show " · TV only" on Upscaling to 4K, 120 Hz
+output, Frame pacing, Frame generation, ReShade, Performance overlay and Shader notices in both modes, and the Graphic
+packs page on Graphics, FPS++ and Reshade Compatibility. Settings > VR > Hand angle should read +32° after a fresh
+install or "Back to BetterVR's defaults"; pick +30°, restart VR, then pick +32°, and send the boot log's `controllers:
+grip pitch ... deg` line.
+
+Built, untested on console. **Checks.** `tools/tests/test-slot2.sh`, `tools/tests/test-vr-choices.sh` and
+`tools/tests/test-pack-keys.sh` pass, and `python3 -B tools/lang.py check` is silent.
 
 ## 2026-12-09: the Divine Beast Backdrop (Debug) card has a Backdrop Staged Pose row, and the backdrop logs the views the game staged; built, untested on console
 

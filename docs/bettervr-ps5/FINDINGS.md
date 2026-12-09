@@ -178,6 +178,31 @@ Checked in the code, not on a console.
   That's enough for a 40 fps lock with reprojection, probably not 60 in the open world. M1's
   uncapped flat measurement will replace this guess.
 
+## Graphic packs in VR: the two keys and the forced list
+
+Checked in the code, not on a console.
+
+- **A community pack has two keys.** A pack's saved state is keyed by `GraphicPack2::GetNormalizedPathString()`
+  (`GraphicPack2.cpp:644-656`): the title page's downloaded copy is
+  `graphicPacks/downloadedGraphicPacks/BreathOfTheWild/<rel>/rules.txt`, and BetterVR's bundled copy is
+  `bundled/BreathOfTheWild/<rel>/rules.txt` once the host module has registered its directories
+  (`host_module.cpp:318`). `LoadGraphicPack` looks an entry up by absolute path, normalised key, or user-data-relative
+  key (`GraphicPack2.cpp:168-181`), and none of those maps one form onto the other. With bundles registered,
+  `LoadAll` also skips the downloaded `BreathOfTheWild` tree (`GraphicPack2.cpp:108-115`), so a switch saved for the
+  downloaded copy never reaches "The game in 3D".
+- **The mirror is the bridge.** `SaveState` keeps the entries of packs that are not loaded and writes a bundled copy's
+  change under the downloaded key the title page edits, a forced copy under its own bundled key (`pack_keys.h:125-183`);
+  `PrepareVrPackChoices` (`graphic_packs.cpp:348-379`) copies the downloaded entries onto the bundled keys in memory
+  before `GraphicPack2::LoadAll` (`emulator.cpp:471-473`) and logs
+  `[packs] N title choices mirrored, M have no VR copy`.
+- **The forced list is Graphics, FPS++, and Reshade Compatibility.** BetterVR keeps its own copy of each in VR, so the
+  title page's choice is not mirrored (`pack_keys.h:106-115`, `:197-234`), and all three are drawn with
+  " · TV only" (`pages.cpp:304`, `ingame.cpp:261-262`), as are the seven Settings > Graphics picture rows
+  (`settings.cpp:446`, `:535-585`). Their in-game toggles are refused and logged (`graphic_packs.cpp:235-241`).
+- **The eight packs this console cannot activate** are filtered by `DeadOnThisConsole` (`pack_keys.h:52-62`): a
+  `rendererFilter` of OpenGL or Metal, or a `vendorFilter` of AMD, Intel, NVIDIA or Apple, which is what `Activate()`
+  refuses (`GraphicPack2.cpp:1043-1057`). `RunsHere` applies that filter to every list (`graphic_packs.cpp:37-55`).
+
 ## The pack's `patch_compiled.asm`: regenerating and checking it
 
 `resources/BreathOfTheWild_BetterVR/patch_compiled.asm` is a build product of the pack's `src/`
