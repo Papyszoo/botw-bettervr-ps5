@@ -513,7 +513,7 @@ int main(int argc, char* argv[])
 	ps5window::Initialize();
 	// the remote touch screen, when it is on: the app's, so it runs from here through the game. Its
 	// files page sends to each side's games folder as the settings have it at the time, Eden's keys
-	// and firmware, amiibo and the launcher's music; never to a network share (nothing is written there)
+	// and firmware and amiibo; never to a network share (nothing is written there)
 	ps5stream::SetUploadFolders([] {
 		const ps5settings::Launcher now = ps5settings::Load();
 		const std::string eden = ps5eden::GameFilesFolder();
@@ -531,7 +531,6 @@ int main(int argc, char* argv[])
 			{"3ds-camera", "3DS camera",
 				"A picture (PNG or JPEG) the 3DS's cameras see, the newest sent: a QR code for a game to scan.",
 				ps5paths::Azahar() + "/camera"},
-			{"music", "Launcher music", "MP3 and WAV files, for Settings > System > Launcher sound.", ps5paths::Root() + "/music"},
 		};
 		std::erase_if(folders, [](const ps5stream::Folder& folder) { return folder.path.empty() || ps5netfs::is_net(folder.path); });
 		return folders;

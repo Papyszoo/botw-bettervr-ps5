@@ -15,7 +15,6 @@
 #include "../../app/pack_updates.h"
 #include "../../app/paths.h"
 #include "../../app/updates.h"
-#include "../../app/usb_devices.h"
 #include "../../azahar/azahar.h"
 #include "../../azahar/controls.h"
 #include "../../azahar/library.h"
@@ -1922,8 +1921,6 @@ namespace ps5shell
 			hand.nxDocked = index == 0;
 		else if (id == "nx-speedlimit")
 			hand.nxSpeedLimit = std::clamp(index, 0, 4);
-		else if (id == "nx-covers")
-			hand.nxCovers = std::clamp(index, 0, 1);
 		else if (id == "nx-sharpening")
 			hand.nxSharpening = kNxSharpening[std::clamp(index, 0, (int)std::size(kNxSharpening) - 1)];
 		else if (id == "nx-aa")
@@ -2015,8 +2012,6 @@ namespace ps5shell
 				settings.remoteScreen = on;
 			else if (id == "rumble")
 				settings.rumble = on;
-			else if (id == "boxart")
-				settings.boxArt = on;
 			else if (id == "accountperuser")
 				settings.accountPerUser = on;
 			else if (id == "largertext")
@@ -2179,19 +2174,6 @@ namespace ps5shell
 			UseOwnAccount();
 		if (id == "remote")
 			ps5stream::Configure(m_settings.remoteScreen);
-		if (id == "boxart")
-		{
-			ps5boxart::SetEnabled(m_settings.boxArt);
-			if (m_settings.boxArt)
-				FetchBoxArt();
-		}
-		if (id == "nx-covers")
-		{
-			// each game's cover again, the other kind: box art fetched where it is missing
-			for (Game& game : m_games)
-				game.boxArt = SwitchCover(game.entry.game);
-			FetchBoxArt();
-		}
 		SaveSettings();
 	}
 
@@ -2395,14 +2377,6 @@ namespace ps5shell
 			ps5settings::Launcher view = m_gameView;
 			if (ApplyRow(view, row, step, cross))
 				KeepGameSetting(row.setting, view);
-			return;
-		}
-		if (id == "usb")
-		{
-			// Cemu's settings.xml keeps it, as its Emulated USB Devices window does
-			const auto device = (ps5usb::Device)row.index;
-			ps5usb::SetEnabled(device, !ps5usb::Enabled(device));
-			m_feedback.Play(ui::Cue::Toggle);
 			return;
 		}
 		if (row.kind != Row::Kind::Action && row.kind != Row::Kind::Link)
