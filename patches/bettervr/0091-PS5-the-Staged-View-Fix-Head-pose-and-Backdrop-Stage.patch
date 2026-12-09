@@ -1,0 +1,3096 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Wed, 9 Dec 2026 19:29:03 +0100
+Subject: [PATCH] PS5: the Staged View Fix, Head pose and Backdrop Staged Pose
+ debug rows and the staged-views probes are removed for release; built,
+ untested on console
+
+---
+ .../patch_RND_StereoReplay.asm                |   22 -
+ .../patch_compiled.asm                        | 1520 ++++++++---------
+ .../BreathOfTheWild_BetterVR/src/shared.h     |    4 -
+ .../src/updateEnvUniforms.cpp                 |    3 -
+ .../src/updateLightUniforms.cpp               |   16 +-
+ .../src/updateUniforms.cpp                    |   13 +-
+ src/game/botw/camera/stereo_view.cpp          |  400 +----
+ src/rendering/imgui_menus.cpp                 |   31 -
+ src/utils/mod_settings.cpp                    |    3 +-
+ src/utils/mod_settings.h                      |   64 +-
+ 10 files changed, 778 insertions(+), 1298 deletions(-)
+
+diff --git a/resources/BreathOfTheWild_BetterVR/patch_RND_StereoReplay.asm b/resources/BreathOfTheWild_BetterVR/patch_RND_StereoReplay.asm
+index 4d754af..5cb21d6 100644
+--- a/resources/BreathOfTheWild_BetterVR/patch_RND_StereoReplay.asm
++++ b/resources/BreathOfTheWild_BetterVR/patch_RND_StereoReplay.asm
+@@ -400,32 +400,10 @@ lwz r6, 0x208(r31)
+ stw r6, 0x28(r1)
+ stw r0, 0x208(r31)
+ 
+-; the menu's Backdrop Staged Pose row, asked before the recalc so it sees the block as the game staged it: the host
+-; logs which of the block's runs hold the record pose and, at Delta, returns those rewritten to this eye's view as a
+-; row table for emit_backdropShadowRows; the recalc's own writes follow it (stereo_view.cpp, hook_PrepareBackdropStagedViews)
+-lis r3, s_shadowMats@ha
+-addi r3, r3, s_shadowMats@l              ; r3 = the staging area
+-lis r4, s_envViewBlocks@ha
+-addi r4, r4, s_envViewBlocks@l           ; r4 = the captured env blobs
+-lwz r5, 0x24(r1)                         ; r5 = the frame's env capture count
+-fmr f1, f31
+-bl import.coreinit.hook_PrepareBackdropStagedViews
+-cmpwi r3, 0
+-beq bgNoStagedViewRows
+-bl emit_backdropShadowRows
+-bgNoStagedViewRows:
+-
+-; Staged View Fix Env+Prev and All: the background block gets slots 11-14 from its own cache, not the recorded ones
+-li r3, 1
+-bl hook_setBackgroundViewCall
+-
+ mr r3, r31
+ fmr f1, f31
+ bl hook_recalcGpuView
+ 
+-li r3, 0
+-bl hook_setBackgroundViewCall
+-
+ ; the hook compares the background block's own shadow rows with the main eye's copy and retimes the matching ones to
+ ; the view just written, after the main recalc's shadow write so this one is what the background draw reads. The hook
+ ; reads the block itself (stereo_view.cpp, hook_PrepareBackdropShadowRows) and returns a staging table for
+diff --git a/resources/BreathOfTheWild_BetterVR/patch_compiled.asm b/resources/BreathOfTheWild_BetterVR/patch_compiled.asm
+index e832cbf..6a42af6 100644
+--- a/resources/BreathOfTheWild_BetterVR/patch_compiled.asm
++++ b/resources/BreathOfTheWild_BetterVR/patch_compiled.asm
+@@ -896,30 +896,26 @@ _ab8a815a3d735ad3_LCPI15_0:
+ recalcEnvViewUniforms:
+ _ab8a815a3d735ad3_Lfunc_begin15:
+ 	mflr r0
+-	stwu r1, -144(r1)
+-	.int 0x7D800026 ; mfcr r12
+-	stw r0, 148(r1)
++	stwu r1, -128(r1)
++	stw r0, 132(r1)
+ 	lis r3, _ab8a815a3d735ad3_ZL14s_envViewCount@ha
+-	stw r26, 120(r1)
++	stw r28, 112(r1)
+ 	cmplwi	r4, 0
+-	stw r27, 124(r1)
+-	stw r28, 128(r1)
+-	stw r29, 132(r1)
+-	stw r30, 136(r1)
+-	stw r12, 116(r1)
++	stw r29, 116(r1)
++	stw r30, 120(r1)
+ 	lwz r5, _ab8a815a3d735ad3_ZL14s_envViewCount@l(r3)
+-	beq	cr0, _ab8a815a3d735ad3_LBB15_17
++	beq	cr0, _ab8a815a3d735ad3_LBB15_16
+ 	cmplwi	r5, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB15_17
++	beq	cr0, _ab8a815a3d735ad3_LBB15_16
+ 	cmplwi	r5, 8
+ 	li r6, 8
+ 	addi r3, r4, -4
+-	addi r4, r1, 64
++	addi r4, r1, 60
+ 	bc 12, lt, _ab8a815a3d735ad3_LBB15_4
+-	ori r28, r6, 0
++	ori r29, r6, 0
+ 	b _ab8a815a3d735ad3_LBB15_5
+ _ab8a815a3d735ad3_LBB15_4:
+-	addi r28, r5, 0
++	addi r29, r5, 0
+ _ab8a815a3d735ad3_LBB15_5:
+ 	li r5, 12
+ 	mtctr r5
+@@ -928,69 +924,54 @@ _ab8a815a3d735ad3_LBB15_6:
+ 	stwu r5, 4(r4)
+ 	bdnz _ab8a815a3d735ad3_LBB15_6
+ 	lis r3, _ab8a815a3d735ad3_LCPI15_0@ha
+-	lfs f1, 68(r1)
++	lfs f1, 64(r1)
+ 	lfs f0, _ab8a815a3d735ad3_LCPI15_0@l(r3)
+ 	fcmpu cr0, f1, f0
+ 	bne	cr0, _ab8a815a3d735ad3_LBB15_10
+-	lfs f1, 88(r1)
++	lfs f1, 84(r1)
+ 	fcmpu cr0, f1, f0
+ 	bne	cr0, _ab8a815a3d735ad3_LBB15_10
+-	lfs f0, 108(r1)
++	lfs f0, 104(r1)
+ 	lfs f1, _ab8a815a3d735ad3_LCPI15_0@l(r3)
+ 	fcmpu cr0, f0, f1
+-	beq	cr0, _ab8a815a3d735ad3_LBB15_17
++	beq	cr0, _ab8a815a3d735ad3_LBB15_16
+ _ab8a815a3d735ad3_LBB15_10:
+ 	lis r3, gameMTXInverse@ha
+-	lwz r3, gameMTXInverse@l(r3)
+-	addi r30, r1, 68
+-	addi r29, r1, 20
+-	mr	r4, r29
+-	mtctr r3
+-	mr	r3, r30
++	lwz r4, gameMTXInverse@l(r3)
++	addi r30, r1, 16
++	addi r3, r1, 64
++	mtctr r4
++	mr	r4, r30
+ 	bctrl
+-	bl import.coreinit.hook_NoteStagedViewFix
+-	lis r4, s_envViewBlocks@ha
+-	addi r4, r4, s_envViewBlocks@l
+-	addi r27, r4, -60
+-	cmplwi cr2, r3, 0
++	lis r3, s_envViewBlocks@ha
++	addi r3, r3, s_envViewBlocks@l
++	addi r28, r3, -60
+ _ab8a815a3d735ad3_LBB15_11:
+-	lwzu r3, 60(r27)
++	lwzu r3, 60(r28)
+ 	cmplwi	r3, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB15_16
+-	lwz r4, 56(r27)
++	beq	cr0, _ab8a815a3d735ad3_LBB15_15
++	lwz r4, 56(r28)
+ 	cmplwi	r4, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB15_16
+-	lwz r26, 4(r3)
+-	cmplwi	r26, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB15_16
+-	lwz r3, 4(r27)
+-	mr	r4, r29
++	beq	cr0, _ab8a815a3d735ad3_LBB15_15
++	lwz r3, 4(r3)
++	cmplwi	r3, 0
++	beq	cr0, _ab8a815a3d735ad3_LBB15_15
++	lwz r4, 4(r28)
+ 	li r5, 12
+ 	li r6, 1
+-	add r3, r3, r26
+-	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+-	beq	cr2, _ab8a815a3d735ad3_LBB15_16
+-	lwz r3, 4(r27)
++	add r3, r4, r3
+ 	mr	r4, r30
+-	li r5, 12
+-	li r6, 1
+-	add r3, r26, r3
+-	addi r3, r3, 48
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+-_ab8a815a3d735ad3_LBB15_16:
+-	addi r28, r28, -1
+-	cmplwi	r28, 0
++_ab8a815a3d735ad3_LBB15_15:
++	addi r29, r29, -1
++	cmplwi	r29, 0
+ 	bc 12, gt, _ab8a815a3d735ad3_LBB15_11
+-_ab8a815a3d735ad3_LBB15_17:
+-	lwz r12, 116(r1)
+-	lwz r30, 136(r1)
+-	.int 0x7D820120 ; mtcrf 32, r12
+-	lwz r29, 132(r1)
+-	lwz r28, 128(r1)
+-	lwz r27, 124(r1)
+-	lwz r26, 120(r1)
+-	lwz r0, 148(r1)
+-	addi r1, r1, 144
++_ab8a815a3d735ad3_LBB15_16:
++	lwz r30, 120(r1)
++	lwz r29, 116(r1)
++	lwz r28, 112(r1)
++	lwz r0, 132(r1)
++	addi r1, r1, 128
+ 	mtlr r0
+ 	blr
+ _ab8a815a3d735ad3_Lfunc_end15:
+@@ -3036,10 +3017,10 @@ _ab8a815a3d735ad3_LBB24_117:
+ 	li r3, 160
+ 	cmplwi	r29, 160
+ 	bc 12, lt, _ab8a815a3d735ad3_LBB24_119
+-	ori r22, r3, 0
++	ori r28, r3, 0
+ 	b _ab8a815a3d735ad3_LBB24_120
+ _ab8a815a3d735ad3_LBB24_119:
+-	addi r22, r29, 0
++	addi r28, r29, 0
+ _ab8a815a3d735ad3_LBB24_120:
+ 	lis r3, _ab8a815a3d735ad3_ZL19s_capsuleBlockCount@ha
+ 	lwz r30, _ab8a815a3d735ad3_ZL19s_capsuleBlockCount@l(r3)
+@@ -3049,251 +3030,239 @@ _ab8a815a3d735ad3_LBB24_120:
+ 	cmplwi	r3, 0
+ 	beq	cr0, _ab8a815a3d735ad3_LBB24_175
+ _ab8a815a3d735ad3_LBB24_122:
+-	bl import.coreinit.hook_NoteStagedViewFix
+-	lis r4, sModelRenderContextPtr@ha
+-	lwz r4, sModelRenderContextPtr@l(r4)
+-	li r27, -1
+-	li r20, 0
+-	cmplwi	r4, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB24_174
+-	cmplwi	r3, 3
+-	blt	cr0, _ab8a815a3d735ad3_LBB24_127
+-	lwz r3, 12(r4)
+-	cmplwi	r3, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB24_127
+-	li r5, 12
+-	addi r4, r1, 208
+-	mtctr r5
+-	li r5, 0
+-_ab8a815a3d735ad3_LBB24_126:
+-	lwzx r6, r3, r5
+-	addi r5, r5, 4
+-	stwu r6, 4(r4)
+-	bdnz _ab8a815a3d735ad3_LBB24_126
+-	b _ab8a815a3d735ad3_LBB24_131
+-_ab8a815a3d735ad3_LBB24_127:
+-	lwz r3, 520(r4)
++	lis r3, sModelRenderContextPtr@ha
+ 	lis r4, _ab8a815a3d735ad3_LCPI24_2@ha
+-	lfs f17, _ab8a815a3d735ad3_LCPI24_2@l(r4)
++	lwz r3, sModelRenderContextPtr@l(r3)
++	li r26, -1
++	lfs f27, _ab8a815a3d735ad3_LCPI24_2@l(r4)
+ 	lis r4, _ab8a815a3d735ad3_LCPI24_0@ha
+-	lfs f24, _ab8a815a3d735ad3_LCPI24_0@l(r4)
++	lfs f28, _ab8a815a3d735ad3_LCPI24_0@l(r4)
++	li r19, 0
++	cmplwi	r3, 0
++	beq	cr0, _ab8a815a3d735ad3_LBB24_178
++	lwz r3, 520(r3)
+ 	cmplwi	r3, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB24_177
++	beq	cr0, _ab8a815a3d735ad3_LBB24_178
+ 	lis r4, gameGetRenderCamera@ha
+ 	lwz r4, gameGetRenderCamera@l(r4)
+ 	mtctr r4
+ 	bctrl
+ 	cmplwi	r3, 0
+-	fmr f30, f24
+-	fmr f29, f24
+-	fmr f28, f24
+-	fmr f27, f24
+-	fmr f26, f24
+-	fmr f16, f24
+-	li r25, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB24_227
++	beq	cr0, _ab8a815a3d735ad3_LBB24_176
+ 	addi r3, r3, -4
+ 	addi r4, r1, 208
+ 	li r5, 12
+ 	mtctr r5
+-_ab8a815a3d735ad3_LBB24_130:
++_ab8a815a3d735ad3_LBB24_126:
+ 	lwzu r5, 4(r3)
+ 	stwu r5, 4(r4)
+-	bdnz _ab8a815a3d735ad3_LBB24_130
+-_ab8a815a3d735ad3_LBB24_131:
++	bdnz _ab8a815a3d735ad3_LBB24_126
+ 	lis r3, _ab8a815a3d735ad3_LCPI24_0@ha
+-	lfs f24, _ab8a815a3d735ad3_LCPI24_0@l(r3)
++	lfs f28, _ab8a815a3d735ad3_LCPI24_0@l(r3)
+ 	li r4, 116
+ 	li r5, 4
+-	stw r29, 32(r1)
+-	fcmpu cr0, f31, f24
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_132
+-	b _ab8a815a3d735ad3_LBB24_133
+-_ab8a815a3d735ad3_LBB24_132:
++	stw r28, 44(r1)
++	fcmpu cr0, f31, f28
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_128
++	b _ab8a815a3d735ad3_LBB24_129
++_ab8a815a3d735ad3_LBB24_128:
+ 	addi r4, r5, 0
+-_ab8a815a3d735ad3_LBB24_133:
+-	stw r30, 36(r1)
++_ab8a815a3d735ad3_LBB24_129:
++	stw r30, 28(r1)
+ 	stw r4, 108(r1)
+ 	lis r4, _ab8a815a3d735ad3_LCPI24_2@ha
+-	stw r22, 28(r1)
+-	beq	cr3, _ab8a815a3d735ad3_LBB24_178
++	beq	cr3, _ab8a815a3d735ad3_LBB24_179
+ 	lfs f0, 212(r1)
+ 	lis r5, s_lightBlocks@ha
+-	lfs f26, _ab8a815a3d735ad3_LCPI24_0@l(r3)
++	lfs f29, _ab8a815a3d735ad3_LCPI24_0@l(r3)
+ 	li r3, -1
+-	stfs f0, 100(r1)
++	stfs f0, 96(r1)
+ 	addi r5, r5, s_lightBlocks@l
+ 	lfs f0, 216(r1)
+ 	li r25, 0
+-	lfs f30, 236(r1)
+-	addi r29, r5, -24
+-	stfs f0, 96(r1)
++	lfs f14, 244(r1)
++	addi r17, r5, -24
++	stfs f0, 92(r1)
+ 	addi r19, r5, -32
+ 	lfs f0, 220(r1)
+-	fmr f16, f26
+-	lfs f15, 240(r1)
+-	li r27, 0
+-	stfs f0, 92(r1)
+-	lfs f0, 224(r1)
+-	lfs f14, 244(r1)
++	fmr f19, f29
++	lfs f22, 248(r1)
++	fmr f25, f29
+ 	stfs f0, 88(r1)
+-	lfs f0, 228(r1)
+-	lfs f29, 248(r1)
++	fmr f24, f29
++	lfs f0, 224(r1)
++	li r27, 0
++	lfs f21, 252(r1)
+ 	stfs f0, 84(r1)
++	lfs f0, 228(r1)
++	lfs f20, 256(r1)
++	stfs f0, 80(r1)
+ 	lfs f0, 232(r1)
+-	lfs f28, 252(r1)
+-	lfs f27, 256(r1)
+-	lfs f17, _ab8a815a3d735ad3_LCPI24_2@l(r4)
+-	li r4, _ab8a815a3d735ad3_LCPI24_3@l
+-	stw r3, 72(r1)
++	stw r3, 60(r1)
+ 	lis r3, gVRSharedMemory@ha
++	stfs f0, 76(r1)
+ 	addi r21, r3, gVRSharedMemory@l
+-	addis r3, r4, _ab8a815a3d735ad3_LCPI24_3@ha
+-	stw r3, 76(r1)
+-	addi r3, r21, 8
+-	addi r16, r21, 120
++	lfs f0, 236(r1)
+ 	addi r15, r21, 12
++	lfs f27, _ab8a815a3d735ad3_LCPI24_2@l(r4)
++	li r4, _ab8a815a3d735ad3_LCPI24_3@l
++	stfs f0, 72(r1)
++	addis r3, r4, _ab8a815a3d735ad3_LCPI24_3@ha
++	lfs f0, 240(r1)
+ 	addi r14, r21, 124
++	lwz r30, 44(r1)
+ 	addi r31, r21, 16
+-	addi r24, r21, 128
+-	addi r26, r21, 20
+-	addi r28, r21, 132
+-	addi r20, r21, 24
+-	addi r30, r21, 136
+-	stfs f0, 80(r1)
++	stw r3, 64(r1)
++	addi r3, r21, 8
+ 	stw r3, 104(r1)
+-	stfs f26, 68(r1)
+-	stfs f26, 64(r1)
+-	stfs f26, 60(r1)
+-	stfs f26, 56(r1)
+-	stfs f26, 52(r1)
+-_ab8a815a3d735ad3_LBB24_135:
++	addi r3, r21, 120
++	addi r24, r21, 128
++	addi r20, r21, 20
++	addi r26, r21, 132
++	addi r28, r21, 24
++	addi r22, r21, 136
++	stfs f0, 68(r1)
++	stw r3, 100(r1)
++	stfs f29, 56(r1)
++	stfs f29, 52(r1)
++	stfs f29, 48(r1)
++_ab8a815a3d735ad3_LBB24_131:
+ 	lwzu r3, 32(r19)
+-	mr	r18, r29
+-	addi r29, r29, 32
++	mr	r18, r17
++	addi r17, r17, 32
+ 	cmplwi	r3, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB24_173
++	beq	cr0, _ab8a815a3d735ad3_LBB24_174
+ 	lwz r3, 4(r3)
+ 	cmplwi	r3, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB24_173
++	beq	cr0, _ab8a815a3d735ad3_LBB24_174
+ 	lwz r6, 104(r1)
+-	fcmpu cr0, f31, f26
+-	lwz r5, 108(r1)
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_139
+-	ori r7, r14, 0
++	fcmpu cr0, f31, f29
++	lwz r7, 100(r1)
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_135
+ 	ori r8, r24, 0
+-	ori r10, r30, 0
+-	ori r9, r28, 0
+-	ori r6, r16, 0
+-	b _ab8a815a3d735ad3_LBB24_140
+-_ab8a815a3d735ad3_LBB24_139:
+-	addi r7, r15, 0
++	ori r10, r22, 0
++	ori r9, r26, 0
++	b _ab8a815a3d735ad3_LBB24_136
++_ab8a815a3d735ad3_LBB24_135:
+ 	addi r8, r31, 0
+-	addi r10, r20, 0
+-	addi r9, r26, 0
++	addi r10, r28, 0
++	addi r9, r20, 0
++_ab8a815a3d735ad3_LBB24_136:
++	lwz r5, 108(r1)
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_138
++	ori r6, r7, 0
++	b _ab8a815a3d735ad3_LBB24_138
++_ab8a815a3d735ad3_LBB24_138:
++	lfs f15, 36(r18)
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_140
++	ori r7, r14, 0
++	b _ab8a815a3d735ad3_LBB24_141
+ _ab8a815a3d735ad3_LBB24_140:
+-	lfs f20, 36(r18)
++	addi r7, r15, 0
++_ab8a815a3d735ad3_LBB24_141:
+ 	lfs f1, 0(r6)
+ 	addi r6, r21, 140
+-	lfs f22, 32(r18)
++	lfs f17, 32(r18)
+ 	lfsx f0, r21, r5
+-	fmuls f1, f20, f1
+-	lfs f21, 40(r18)
++	fmuls f1, f15, f1
++	lfs f16, 40(r18)
+ 	addi r5, r21, 28
+ 	lfs f2, 0(r7)
+-	fmadds f0, f0, f22, f1
++	fmadds f0, f0, f17, f1
+ 	lfs f3, 0(r8)
+ 	addi r7, r21, 32
+-	fmadds f0, f2, f21, f0
++	fmadds f0, f2, f16, f0
+ 	addi r8, r21, 144
+-	fadds f25, f0, f3
+-	stfs f25, 112(r1)
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_142
++	fadds f30, f0, f3
++	stfs f30, 112(r1)
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_143
+ 	ori r5, r6, 0
+ 	ori r6, r8, 0
+-	b _ab8a815a3d735ad3_LBB24_143
+-_ab8a815a3d735ad3_LBB24_142:
+-	addi r6, r7, 0
++	b _ab8a815a3d735ad3_LBB24_144
+ _ab8a815a3d735ad3_LBB24_143:
++	addi r6, r7, 0
++_ab8a815a3d735ad3_LBB24_144:
+ 	addi r8, r21, 44
+ 	lfs f1, 0(r10)
+ 	addi r10, r21, 148
+ 	lfs f0, 0(r9)
+ 	addi r9, r21, 36
+ 	lfs f2, 0(r5)
+-	fmuls f1, f20, f1
++	fmuls f1, f15, f1
+ 	lfs f3, 0(r6)
+-	fmadds f0, f0, f22, f1
+-	fmadds f0, f2, f21, f0
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_145
++	fmadds f0, f0, f17, f1
++	fmadds f0, f2, f16, f0
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_146
+ 	ori r7, r10, 0
+-	b _ab8a815a3d735ad3_LBB24_146
+-_ab8a815a3d735ad3_LBB24_145:
+-	addi r7, r9, 0
++	b _ab8a815a3d735ad3_LBB24_147
+ _ab8a815a3d735ad3_LBB24_146:
++	addi r7, r9, 0
++_ab8a815a3d735ad3_LBB24_147:
+ 	addi r5, r21, 40
+-	fadds f19, f0, f3
++	fadds f18, f0, f3
+ 	addi r6, r21, 152
+-	stfs f19, 116(r1)
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_148
++	stfs f18, 116(r1)
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_149
+ 	ori r5, r6, 0
+-	b _ab8a815a3d735ad3_LBB24_148
+-_ab8a815a3d735ad3_LBB24_148:
++	b _ab8a815a3d735ad3_LBB24_149
++_ab8a815a3d735ad3_LBB24_149:
+ 	lfs f0, 0(r7)
+ 	addi r7, r21, 156
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_150
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_151
+ 	ori r6, r7, 0
+-	b _ab8a815a3d735ad3_LBB24_151
+-_ab8a815a3d735ad3_LBB24_150:
+-	addi r6, r8, 0
++	b _ab8a815a3d735ad3_LBB24_152
+ _ab8a815a3d735ad3_LBB24_151:
++	addi r6, r8, 0
++_ab8a815a3d735ad3_LBB24_152:
+ 	lfs f1, 0(r5)
+ 	addi r5, r21, 48
+ 	lfs f2, 0(r6)
+ 	addi r6, r21, 160
+ 	lwz r4, 4(r19)
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_153
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_154
+ 	ori r5, r6, 0
+-	b _ab8a815a3d735ad3_LBB24_153
+-_ab8a815a3d735ad3_LBB24_153:
+-	fmuls f1, f20, f1
++	b _ab8a815a3d735ad3_LBB24_154
++_ab8a815a3d735ad3_LBB24_154:
++	fmuls f1, f15, f1
+ 	lfs f3, 0(r5)
+-	fmadds f0, f0, f22, f1
+-	fmadds f0, f2, f21, f0
+-	add r17, r4, r3
+-	fadds f18, f0, f3
+-	addi r3, r17, 80
++	fmadds f0, f0, f17, f1
++	fmadds f0, f2, f16, f0
++	add r16, r4, r3
++	fadds f26, f0, f3
++	addi r3, r16, 80
+ 	addi r4, r1, 112
+ 	li r5, 3
+ 	li r6, 1
+-	stfs f18, 120(r1)
++	stfs f26, 120(r1)
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+-	fcmpu cr0, f18, f26
+-	beq	cr0, _ab8a815a3d735ad3_LBB24_163
+-	fmuls f0, f29, f20
+-	fmadds f0, f14, f22, f0
+-	fmadds f0, f28, f21, f0
+-	fadds f0, f27, f0
+-	fcmpu cr0, f0, f26
+-	beq	cr0, _ab8a815a3d735ad3_LBB24_163
+-	lfs f1, 80(r1)
+-	lfs f2, 84(r1)
+-	fmuls f1, f1, f20
+-	fmadds f1, f2, f22, f1
+-	fmadds f1, f30, f21, f1
+-	fadds f1, f15, f1
++	fcmpu cr0, f26, f29
++	beq	cr0, _ab8a815a3d735ad3_LBB24_164
++	fmuls f0, f22, f15
++	fmadds f0, f14, f17, f0
++	fmadds f0, f21, f16, f0
++	fadds f0, f20, f0
++	fcmpu cr0, f0, f29
++	beq	cr0, _ab8a815a3d735ad3_LBB24_164
++	lfs f1, 76(r1)
++	lfs f2, 80(r1)
++	fmuls f1, f1, f15
++	fmadds f1, f2, f17, f1
++	lfs f2, 72(r1)
++	fmadds f1, f2, f16, f1
++	lfs f2, 68(r1)
++	fadds f1, f2, f1
+ 	fdivs f2, f1, f0
+ 	lfs f1, 48(r18)
+ 	fsubs f3, f1, f2
+-	fcmpu cr0, f3, f26
+-	bge cr0, _ab8a815a3d735ad3_LBB24_157
++	fcmpu cr0, f3, f29
++	bge cr0, _ab8a815a3d735ad3_LBB24_158
+ 	fneg f3, f3
+-_ab8a815a3d735ad3_LBB24_157:
++_ab8a815a3d735ad3_LBB24_158:
+ 	fadds f4, f2, f1
+-	fcmpu cr0, f4, f26
+-	bge cr0, _ab8a815a3d735ad3_LBB24_159
++	fcmpu cr0, f4, f29
++	bge cr0, _ab8a815a3d735ad3_LBB24_160
+ 	fneg f4, f4
+-_ab8a815a3d735ad3_LBB24_159:
++_ab8a815a3d735ad3_LBB24_160:
+ 	fcmpu cr7, f3, f4
+ 	.int 0x7C600026 ; mfcr r3
+ 	.int 0x7C800026 ; mfcr r4
+@@ -3303,64 +3272,64 @@ _ab8a815a3d735ad3_LBB24_159:
+ 	xori r4, r4, 1
+ 	and r3, r4, r3
+ 	cmplwi	r3, 0
+-	bne	cr0, _ab8a815a3d735ad3_LBB24_161
++	bne	cr0, _ab8a815a3d735ad3_LBB24_162
+ 	fmr f3, f4
+-_ab8a815a3d735ad3_LBB24_161:
+-	fcmpu cr0, f0, f26
+-	blt	cr0, _ab8a815a3d735ad3_LBB24_164
++_ab8a815a3d735ad3_LBB24_162:
++	fcmpu cr0, f0, f29
++	blt	cr0, _ab8a815a3d735ad3_LBB24_165
+ 	fmr f4, f0
+-	b _ab8a815a3d735ad3_LBB24_165
+-_ab8a815a3d735ad3_LBB24_163:
+-	fmr f23, f17
+-	b _ab8a815a3d735ad3_LBB24_172
++	b _ab8a815a3d735ad3_LBB24_166
+ _ab8a815a3d735ad3_LBB24_164:
+-	fneg f4, f0
++	fmr f23, f27
++	b _ab8a815a3d735ad3_LBB24_173
+ _ab8a815a3d735ad3_LBB24_165:
+-	fcmpu cr0, f4, f17
++	fneg f4, f0
++_ab8a815a3d735ad3_LBB24_166:
++	fcmpu cr0, f4, f27
+ 	fmr f23, f4
+-	blt	cr0, _ab8a815a3d735ad3_LBB24_167
+-	fmr f23, f17
+-_ab8a815a3d735ad3_LBB24_167:
++	blt	cr0, _ab8a815a3d735ad3_LBB24_168
++	fmr f23, f27
++_ab8a815a3d735ad3_LBB24_168:
+ 	lis r4, _ab8a815a3d735ad3_LCPI24_4@ha
+ 	lfs f5, _ab8a815a3d735ad3_LCPI24_4@l(r4)
+ 	fcmpu cr0, f4, f5
+-	lfs f4, 96(r1)
+-	lfs f5, 100(r1)
+-	fmuls f4, f4, f20
+-	fmadds f4, f5, f22, f4
+-	lfs f5, 92(r1)
+-	fmadds f4, f5, f21, f4
++	lfs f4, 92(r1)
++	lfs f5, 96(r1)
++	fmuls f4, f4, f15
++	fmadds f4, f5, f17, f4
+ 	lfs f5, 88(r1)
++	fmadds f4, f5, f16, f4
++	lfs f5, 84(r1)
+ 	fadds f5, f5, f4
+-	ble cr0, _ab8a815a3d735ad3_LBB24_170
+-	fcmpu cr0, f3, f16
+-	ble cr0, _ab8a815a3d735ad3_LBB24_170
++	ble cr0, _ab8a815a3d735ad3_LBB24_171
++	fcmpu cr0, f3, f24
++	ble cr0, _ab8a815a3d735ad3_LBB24_171
+ 	lfs f4, 44(r18)
+ 	fdivs f5, f5, f0
+-	stfs f1, 68(r1)
+-	stfs f4, 64(r1)
+-	stfs f5, 60(r1)
+-	stfs f18, 56(r1)
+-	stfs f0, 52(r1)
+-	stw r27, 72(r1)
+-	fmr f16, f3
+-	b _ab8a815a3d735ad3_LBB24_171
+-_ab8a815a3d735ad3_LBB24_170:
++	stfs f5, 52(r1)
++	stfs f4, 56(r1)
++	stfs f26, 48(r1)
++	stw r27, 60(r1)
++	fmr f19, f1
++	fmr f25, f0
++	fmr f24, f3
++	b _ab8a815a3d735ad3_LBB24_172
++_ab8a815a3d735ad3_LBB24_171:
+ 	lfs f4, 44(r18)
+ 	fdivs f5, f5, f0
+-_ab8a815a3d735ad3_LBB24_171:
+-	lwz r4, 76(r1)
+-	fdivs f3, f25, f18
++_ab8a815a3d735ad3_LBB24_172:
++	lwz r4, 64(r1)
++	fdivs f3, f30, f26
+ 	slwi r3, r3, 2
+ 	lfs f7, 52(r18)
+ 	li r5, 3
+ 	li r6, 1
+ 	fsubs f3, f3, f5
+ 	lfsx f5, r4, r3
+-	fdivs f6, f19, f18
+-	addi r3, r17, 96
++	fdivs f6, f18, f26
++	addi r3, r16, 96
+ 	addi r4, r1, 276
+-	fmuls f8, f18, f18
++	fmuls f8, f26, f26
+ 	fadds f3, f3, f4
+ 	fmuls f0, f0, f0
+ 	fsubs f2, f6, f2
+@@ -3371,254 +3340,261 @@ _ab8a815a3d735ad3_LBB24_171:
+ 	stfs f1, 280(r1)
+ 	stfs f0, 284(r1)
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+-_ab8a815a3d735ad3_LBB24_172:
+-	addi r25, r25, 1
+-	fmr f17, f23
+ _ab8a815a3d735ad3_LBB24_173:
+-	addi r22, r22, -1
+-	cmplwi	r22, 0
+-	addi r27, r27, 1
+-	bc 12, gt, _ab8a815a3d735ad3_LBB24_135
+-	b _ab8a815a3d735ad3_LBB24_179
++	addi r25, r25, 1
++	fmr f27, f23
+ _ab8a815a3d735ad3_LBB24_174:
+-	lis r3, _ab8a815a3d735ad3_LCPI24_0@ha
+-	lfs f24, _ab8a815a3d735ad3_LCPI24_0@l(r3)
+-	b _ab8a815a3d735ad3_LBB24_176
++	addi r30, r30, -1
++	cmplwi	r30, 0
++	addi r27, r27, 1
++	bc 12, gt, _ab8a815a3d735ad3_LBB24_131
++	b _ab8a815a3d735ad3_LBB24_180
+ _ab8a815a3d735ad3_LBB24_175:
+ 	lis r3, _ab8a815a3d735ad3_LCPI24_0@ha
+-	lfs f24, _ab8a815a3d735ad3_LCPI24_0@l(r3)
+-	li r27, -1
+-	li r20, 0
++	lfs f28, _ab8a815a3d735ad3_LCPI24_0@l(r3)
++	li r26, -1
++	li r19, 0
++	b _ab8a815a3d735ad3_LBB24_177
+ _ab8a815a3d735ad3_LBB24_176:
+-	lis r3, _ab8a815a3d735ad3_LCPI24_2@ha
+-	lfs f17, _ab8a815a3d735ad3_LCPI24_2@l(r3)
++	lis r3, _ab8a815a3d735ad3_LCPI24_0@ha
++	lfs f28, _ab8a815a3d735ad3_LCPI24_0@l(r3)
+ _ab8a815a3d735ad3_LBB24_177:
+-	fmr f30, f24
+-	fmr f29, f24
+-	fmr f28, f24
+-	fmr f27, f24
+-	fmr f26, f24
+-	fmr f16, f24
+-	li r25, 0
+-	b _ab8a815a3d735ad3_LBB24_227
++	lis r3, _ab8a815a3d735ad3_LCPI24_2@ha
++	lfs f27, _ab8a815a3d735ad3_LCPI24_2@l(r3)
+ _ab8a815a3d735ad3_LBB24_178:
+-	lfs f17, _ab8a815a3d735ad3_LCPI24_2@l(r4)
+-	li r3, -1
+-	fmr f16, f24
++	fmr f19, f28
++	fmr f30, f28
++	fmr f29, f28
++	fmr f26, f28
++	fmr f25, f28
++	fmr f24, f28
+ 	li r25, 0
+-	stw r3, 72(r1)
+-	stfs f24, 68(r1)
+-	stfs f24, 64(r1)
+-	stfs f24, 60(r1)
+-	stfs f24, 56(r1)
+-	stfs f24, 52(r1)
++	b _ab8a815a3d735ad3_LBB24_228
+ _ab8a815a3d735ad3_LBB24_179:
++	lfs f27, _ab8a815a3d735ad3_LCPI24_2@l(r4)
++	li r3, -1
++	fmr f19, f28
++	fmr f25, f28
++	fmr f24, f28
++	li r25, 0
++	stw r3, 60(r1)
++	stfs f28, 56(r1)
++	stfs f28, 52(r1)
++	stfs f28, 48(r1)
++_ab8a815a3d735ad3_LBB24_180:
+ 	lis r3, _ab8a815a3d735ad3_ZL19s_capsuleBlockCount@ha
+ 	lwz r3, _ab8a815a3d735ad3_ZL19s_capsuleBlockCount@l(r3)
+ 	cmplwi	r3, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB24_225
++	beq	cr0, _ab8a815a3d735ad3_LBB24_226
+ 	lfs f0, 212(r1)
+ 	cmplwi	r3, 16
+ 	li r4, 16
+ 	lis r5, s_capsuleBlocks@ha
+-	stfs f0, 92(r1)
++	stfs f0, 84(r1)
+ 	lis r8, gVRSharedMemory@ha
+ 	lfs f0, 216(r1)
+-	lis r6, _ab8a815a3d735ad3_LCPI24_0@ha
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_182
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_183
+ 	ori r30, r4, 0
+-	b _ab8a815a3d735ad3_LBB24_183
+-_ab8a815a3d735ad3_LBB24_182:
+-	addi r30, r3, 0
++	b _ab8a815a3d735ad3_LBB24_184
+ _ab8a815a3d735ad3_LBB24_183:
++	addi r30, r3, 0
++_ab8a815a3d735ad3_LBB24_184:
+ 	addi r3, r5, s_capsuleBlocks@l
+ 	addi r28, r8, gVRSharedMemory@l
+-	stfs f0, 88(r1)
+-	lis r7, _ab8a815a3d735ad3_LCPI24_5@ha
++	lis r6, _ab8a815a3d735ad3_LCPI24_0@ha
++	stfs f0, 80(r1)
++	addi r20, r3, -12
+ 	lfs f0, 220(r1)
+-	addi r26, r3, -12
+-	lfs f14, _ab8a815a3d735ad3_LCPI24_0@l(r6)
+ 	addi r27, r3, -28
+-	stfs f0, 84(r1)
+ 	addi r3, r28, 8
++	lis r7, _ab8a815a3d735ad3_LCPI24_5@ha
++	stfs f0, 76(r1)
++	li r19, 0
+ 	lfs f0, 224(r1)
+-	li r20, 0
+-	lfs f19, 240(r1)
+-	addi r19, r28, 124
+-	stfs f0, 80(r1)
+ 	addi r18, r28, 16
+-	lfs f0, 228(r1)
++	lfs f30, _ab8a815a3d735ad3_LCPI24_0@l(r6)
+ 	addi r17, r28, 128
+-	lfs f18, 244(r1)
++	stfs f0, 72(r1)
+ 	addi r16, r28, 20
+-	stfs f0, 76(r1)
++	lfs f0, 228(r1)
+ 	addi r15, r28, 132
+-	lfs f0, 232(r1)
++	stw r3, 104(r1)
++	addi r3, r28, 120
++	stfs f0, 68(r1)
+ 	addi r14, r28, 24
+-	lfs f23, 248(r1)
++	lfs f0, 232(r1)
+ 	addi r31, r28, 136
+-	stfs f0, 48(r1)
++	lfs f29, 248(r1)
+ 	addi r22, r28, 28
+-	lfs f0, 236(r1)
++	stfs f0, 64(r1)
+ 	addi r21, r28, 140
+-	lfs f20, 252(r1)
+-	fmr f24, f14
+-	lfs f15, 256(r1)
+-	lfs f29, _ab8a815a3d735ad3_LCPI24_5@l(r7)
+-	stw r3, 104(r1)
+-	addi r3, r28, 120
++	lfs f0, 236(r1)
++	fmr f28, f30
++	lfs f22, 252(r1)
++	stfs f0, 40(r1)
++	lfs f0, 240(r1)
++	lfs f21, 256(r1)
++	stfs f0, 36(r1)
++	lfs f0, 244(r1)
++	lfs f20, _ab8a815a3d735ad3_LCPI24_5@l(r7)
+ 	stw r3, 100(r1)
+ 	addi r3, r28, 12
+ 	stw r3, 96(r1)
++	addi r3, r28, 124
++	stw r3, 92(r1)
+ 	li r3, _ab8a815a3d735ad3_LCPI24_3@l
+ 	addis r3, r3, _ab8a815a3d735ad3_LCPI24_3@ha
+-	stfs f0, 44(r1)
+-	stw r3, 40(r1)
+-_ab8a815a3d735ad3_LBB24_184:
++	stfs f0, 88(r1)
++	stw r3, 32(r1)
++_ab8a815a3d735ad3_LBB24_185:
+ 	lwzu r3, 28(r27)
+-	mr	r29, r26
+-	addi r26, r26, 28
++	mr	r26, r20
++	addi r20, r20, 28
+ 	cmplwi	r3, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB24_223
++	beq	cr0, _ab8a815a3d735ad3_LBB24_224
+ 	lwz r3, 4(r3)
+ 	cmplwi	r3, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB24_223
++	beq	cr0, _ab8a815a3d735ad3_LBB24_224
+ 	mr	r24, r3
+ 	lwzu r4, 64(r24)
+ 	stwbrx r4, 0, r23
+ 	lfs f0, 112(r1)
+-	lfs f1, 28(r29)
++	lfs f1, 28(r26)
+ 	fsubs f0, f0, f1
+-	fcmpu cr0, f0, f14
+-	bge cr0, _ab8a815a3d735ad3_LBB24_188
++	fcmpu cr0, f0, f30
++	bge cr0, _ab8a815a3d735ad3_LBB24_189
+ 	fneg f0, f0
+-_ab8a815a3d735ad3_LBB24_188:
+-	fcmpu cr0, f0, f29
+-	bgt	cr0, _ab8a815a3d735ad3_LBB24_223
++_ab8a815a3d735ad3_LBB24_189:
++	fcmpu cr0, f0, f20
++	bgt	cr0, _ab8a815a3d735ad3_LBB24_224
+ 	lwz r4, 108(r1)
+-	fcmpu cr0, f31, f14
++	fcmpu cr0, f31, f30
+ 	lwz r5, 100(r1)
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_191
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_192
+ 	ori r6, r31, 0
+ 	ori r7, r21, 0
+-	b _ab8a815a3d735ad3_LBB24_192
+-_ab8a815a3d735ad3_LBB24_191:
++	b _ab8a815a3d735ad3_LBB24_193
++_ab8a815a3d735ad3_LBB24_192:
+ 	addi r6, r14, 0
+ 	addi r7, r22, 0
+-_ab8a815a3d735ad3_LBB24_192:
++_ab8a815a3d735ad3_LBB24_193:
+ 	lfsx f0, r28, r4
+ 	lwz r4, 104(r1)
+-	lfs f27, 20(r29)
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_194
++	lfs f16, 20(r26)
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_195
+ 	ori r4, r5, 0
+-	b _ab8a815a3d735ad3_LBB24_194
+-_ab8a815a3d735ad3_LBB24_194:
+-	lfs f25, 16(r29)
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_196
+-	ori r5, r15, 0
+-	b _ab8a815a3d735ad3_LBB24_197
+-_ab8a815a3d735ad3_LBB24_196:
+-	addi r5, r16, 0
+-_ab8a815a3d735ad3_LBB24_197:
++	b _ab8a815a3d735ad3_LBB24_195
++_ab8a815a3d735ad3_LBB24_195:
++	lwz r5, 92(r1)
+ 	lfs f1, 0(r4)
+ 	lwz r4, 96(r1)
+-	lfs f28, 24(r29)
+-	fmuls f1, f27, f1
++	lfs f18, 16(r26)
++	fmuls f1, f16, f1
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_197
++	ori r4, r5, 0
++	b _ab8a815a3d735ad3_LBB24_197
++_ab8a815a3d735ad3_LBB24_197:
++	lfs f17, 24(r26)
+ 	bc 12, lt, _ab8a815a3d735ad3_LBB24_199
+-	ori r4, r19, 0
+-	b _ab8a815a3d735ad3_LBB24_199
++	ori r5, r15, 0
++	b _ab8a815a3d735ad3_LBB24_200
+ _ab8a815a3d735ad3_LBB24_199:
+-	fmadds f0, f0, f25, f1
++	addi r5, r16, 0
++_ab8a815a3d735ad3_LBB24_200:
+ 	lfs f2, 0(r4)
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_201
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_202
+ 	ori r4, r17, 0
+-	b _ab8a815a3d735ad3_LBB24_202
+-_ab8a815a3d735ad3_LBB24_201:
+-	addi r4, r18, 0
++	b _ab8a815a3d735ad3_LBB24_203
+ _ab8a815a3d735ad3_LBB24_202:
++	addi r4, r18, 0
++_ab8a815a3d735ad3_LBB24_203:
++	fmadds f0, f0, f18, f1
+ 	lfs f3, 0(r4)
+ 	addi r4, r28, 32
+-	fmadds f0, f2, f28, f0
++	fmadds f0, f2, f17, f0
+ 	fadds f26, f0, f3
+ 	stfs f26, 112(r1)
+ 	lfs f1, 0(r6)
+ 	addi r6, r28, 36
+ 	lfs f0, 0(r5)
+ 	addi r5, r28, 144
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_204
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_205
+ 	ori r4, r5, 0
+-	b _ab8a815a3d735ad3_LBB24_204
+-_ab8a815a3d735ad3_LBB24_204:
++	b _ab8a815a3d735ad3_LBB24_205
++_ab8a815a3d735ad3_LBB24_205:
+ 	lfs f2, 0(r7)
+-	fmuls f1, f27, f1
++	fmuls f1, f16, f1
+ 	lfs f3, 0(r4)
+-	fmadds f0, f0, f25, f1
+-	fmadds f0, f2, f28, f0
++	fmadds f0, f0, f18, f1
++	fmadds f0, f2, f17, f0
+ 	addi r5, r28, 148
+ 	addi r4, r28, 40
+ 	addi r7, r28, 152
+-	fadds f22, f0, f3
+-	stfs f22, 116(r1)
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_206
++	fadds f23, f0, f3
++	stfs f23, 116(r1)
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_207
+ 	ori r4, r7, 0
+-	b _ab8a815a3d735ad3_LBB24_207
+-_ab8a815a3d735ad3_LBB24_206:
+-	addi r5, r6, 0
++	b _ab8a815a3d735ad3_LBB24_208
+ _ab8a815a3d735ad3_LBB24_207:
++	addi r5, r6, 0
++_ab8a815a3d735ad3_LBB24_208:
+ 	li r6, 1
+ 	lfs f0, 0(r5)
+ 	addi r5, r28, 44
+ 	lfs f1, 0(r4)
+ 	addi r4, r28, 156
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_208
+-	b _ab8a815a3d735ad3_LBB24_209
+-_ab8a815a3d735ad3_LBB24_208:
+-	addi r4, r5, 0
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_209
++	b _ab8a815a3d735ad3_LBB24_210
+ _ab8a815a3d735ad3_LBB24_209:
++	addi r4, r5, 0
++_ab8a815a3d735ad3_LBB24_210:
+ 	addi r5, r28, 160
+ 	lfs f2, 0(r4)
+ 	addi r4, r28, 48
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_211
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_212
+ 	ori r4, r5, 0
+-	b _ab8a815a3d735ad3_LBB24_211
+-_ab8a815a3d735ad3_LBB24_211:
+-	fmuls f1, f27, f1
++	b _ab8a815a3d735ad3_LBB24_212
++_ab8a815a3d735ad3_LBB24_212:
++	fmuls f1, f16, f1
+ 	lfs f3, 0(r4)
+-	fmadds f0, f0, f25, f1
+-	fmadds f0, f2, f28, f0
++	fmadds f0, f0, f18, f1
++	fmadds f0, f2, f17, f0
+ 	addi r4, r1, 112
+-	fadds f21, f0, f3
++	fadds f15, f0, f3
+ 	li r5, 3
+-	stfs f21, 120(r1)
++	stfs f15, 120(r1)
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+-	fcmpu cr0, f21, f14
+-	beq	cr0, _ab8a815a3d735ad3_LBB24_222
+-	fmuls f0, f23, f27
+-	fmadds f0, f18, f25, f0
+-	fmadds f0, f20, f28, f0
+-	fadds f0, f15, f0
+-	fcmpu cr0, f0, f14
+-	beq	cr0, _ab8a815a3d735ad3_LBB24_222
+-	lfs f1, 48(r1)
+-	lfs f2, 76(r1)
+-	fmuls f1, f1, f27
+-	fmadds f1, f2, f25, f1
+-	lfs f2, 44(r1)
+-	fmadds f1, f2, f28, f1
+-	fadds f1, f19, f1
++	fcmpu cr0, f15, f30
++	beq	cr0, _ab8a815a3d735ad3_LBB24_223
++	lfs f1, 88(r1)
++	fmuls f0, f29, f16
++	fmadds f0, f1, f18, f0
++	fmadds f0, f22, f17, f0
++	fadds f0, f21, f0
++	fcmpu cr0, f0, f30
++	beq	cr0, _ab8a815a3d735ad3_LBB24_223
++	lfs f1, 64(r1)
++	fmr f14, f19
++	lfs f2, 68(r1)
++	fmuls f1, f1, f16
++	fmadds f1, f2, f18, f1
++	lfs f2, 40(r1)
++	fmadds f1, f2, f17, f1
++	lfs f2, 36(r1)
++	fadds f1, f2, f1
+ 	fdivs f2, f1, f0
+-	lfs f1, 32(r29)
+-	fsubs f30, f1, f2
+-	fcmpu cr0, f30, f14
+-	bge cr0, _ab8a815a3d735ad3_LBB24_215
+-	fneg f30, f30
+-_ab8a815a3d735ad3_LBB24_215:
++	lfs f1, 32(r26)
++	fsubs f19, f1, f2
++	fcmpu cr0, f19, f30
++	bge cr0, _ab8a815a3d735ad3_LBB24_216
++	fneg f19, f19
++_ab8a815a3d735ad3_LBB24_216:
+ 	fadds f3, f2, f1
+-	fcmpu cr0, f3, f14
+-	bge cr0, _ab8a815a3d735ad3_LBB24_217
++	fcmpu cr0, f3, f30
++	bge cr0, _ab8a815a3d735ad3_LBB24_218
+ 	fneg f3, f3
+-_ab8a815a3d735ad3_LBB24_217:
+-	fcmpu cr7, f30, f3
++_ab8a815a3d735ad3_LBB24_218:
++	fcmpu cr7, f19, f3
+ 	.int 0x7C600026 ; mfcr r3
+ 	.int 0x7C800026 ; mfcr r4
+ 	clrlwi	r3, r3, 31
+@@ -3627,36 +3603,36 @@ _ab8a815a3d735ad3_LBB24_217:
+ 	xori r4, r4, 1
+ 	and r3, r4, r3
+ 	cmplwi	r3, 0
+-	bne	cr0, _ab8a815a3d735ad3_LBB24_219
+-	fmr f30, f3
+-_ab8a815a3d735ad3_LBB24_219:
+-	fcmpu cr0, f30, f24
+-	bgt	cr0, _ab8a815a3d735ad3_LBB24_221
+-	fmr f30, f24
+-_ab8a815a3d735ad3_LBB24_221:
+-	lfs f5, 88(r1)
+-	fdivs f4, f22, f21
+-	lfs f6, 92(r1)
++	bne	cr0, _ab8a815a3d735ad3_LBB24_220
++	fmr f19, f3
++_ab8a815a3d735ad3_LBB24_220:
++	fcmpu cr0, f19, f28
++	bgt	cr0, _ab8a815a3d735ad3_LBB24_222
++	fmr f19, f28
++_ab8a815a3d735ad3_LBB24_222:
++	lfs f5, 80(r1)
++	fdivs f4, f23, f15
++	lfs f6, 84(r1)
+ 	slwi r3, r3, 2
+-	lwz r4, 40(r1)
++	lwz r4, 32(r1)
+ 	li r5, 3
+-	lfs f7, 36(r29)
++	lfs f7, 36(r26)
+ 	li r6, 1
+-	fmuls f5, f5, f27
+-	fmadds f5, f6, f25, f5
+-	lfs f6, 84(r1)
++	fmuls f5, f5, f16
++	fmadds f5, f6, f18, f5
++	lfs f6, 76(r1)
+ 	fsubs f2, f4, f2
+ 	lfsx f4, r4, r3
+-	fdivs f3, f26, f21
++	fdivs f3, f26, f15
+ 	addi r4, r1, 276
+ 	mr	r3, r24
+-	fmadds f5, f6, f28, f5
+-	lfs f6, 80(r1)
+-	fmuls f8, f21, f21
++	fmadds f5, f6, f17, f5
++	lfs f6, 72(r1)
++	fmuls f8, f15, f15
+ 	fmuls f7, f8, f7
+ 	fmadds f1, f4, f2, f1
+ 	fadds f5, f6, f5
+-	lfs f6, 28(r29)
++	lfs f6, 28(r26)
+ 	fdivs f5, f5, f0
+ 	stfs f1, 280(r1)
+ 	fmuls f0, f0, f0
+@@ -3666,77 +3642,75 @@ _ab8a815a3d735ad3_LBB24_221:
+ 	stfs f1, 276(r1)
+ 	stfs f0, 284(r1)
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+-	fmr f24, f30
+-_ab8a815a3d735ad3_LBB24_222:
+-	addi r20, r20, 1
++	fmr f28, f19
++	fmr f19, f14
+ _ab8a815a3d735ad3_LBB24_223:
++	addi r19, r19, 1
++_ab8a815a3d735ad3_LBB24_224:
+ 	addi r30, r30, -1
+ 	cmplwi	r30, 0
+-	bc 12, gt, _ab8a815a3d735ad3_LBB24_184
+-	lwz r30, 36(r1)
+-	b _ab8a815a3d735ad3_LBB24_226
+-_ab8a815a3d735ad3_LBB24_225:
+-	lwz r30, 36(r1)
+-	li r20, 0
++	bc 12, gt, _ab8a815a3d735ad3_LBB24_185
++	lwz r30, 28(r1)
++	b _ab8a815a3d735ad3_LBB24_227
+ _ab8a815a3d735ad3_LBB24_226:
+-	lwz r29, 32(r1)
+-	lwz r22, 28(r1)
+-	lwz r27, 72(r1)
+-	lfs f30, 68(r1)
+-	lfs f29, 64(r1)
+-	lfs f28, 60(r1)
+-	lfs f27, 56(r1)
+-	lfs f26, 52(r1)
++	lwz r30, 28(r1)
++	li r19, 0
+ _ab8a815a3d735ad3_LBB24_227:
++	lwz r28, 44(r1)
++	lwz r26, 60(r1)
++	lfs f30, 56(r1)
++	lfs f29, 52(r1)
++	lfs f26, 48(r1)
++_ab8a815a3d735ad3_LBB24_228:
+ 	lis r3, _ab8a815a3d735ad3_LCPI24_0@ha
+ 	lfs f1, _ab8a815a3d735ad3_LCPI24_0@l(r3)
+ 	mr	r5, r29
+-	mr	r6, r22
++	mr	r6, r28
+ 	mr	r7, r25
+ 	fcmpu cr2, f31, f1
+ 	.int 0x4F880000 ; mcrf cr7, cr2
+ 	.int 0x7C600026 ; mfcr r3
+-	fmr f2, f16
++	fmr f2, f24
+ 	rlwinm r3, r3, 29, 31, 31
+ 	xori r24, r3, 1
+ 	li r3, 2
+ 	mr	r4, r24
+ 	bl import.coreinit.hook_NoteEffectFrame
+-	bge cr2, _ab8a815a3d735ad3_LBB24_230
+-	beq	cr3, _ab8a815a3d735ad3_LBB24_230
++	bge cr2, _ab8a815a3d735ad3_LBB24_231
++	beq	cr3, _ab8a815a3d735ad3_LBB24_231
+ 	lis r3, _ab8a815a3d735ad3_ZL18s_spotDriftSkipped@ha
+ 	lwz r6, _ab8a815a3d735ad3_ZL18s_spotDriftSkipped@l(r3)
+-	mr	r3, r27
+-	mr	r4, r22
++	mr	r3, r26
++	mr	r4, r28
+ 	mr	r5, r29
+-	fmr f1, f26
+-	fmr f2, f27
+-	fmr f3, f16
+-	fmr f4, f28
+-	fmr f5, f29
+-	fmr f6, f30
+-	fmr f7, f17
++	fmr f1, f25
++	fmr f2, f26
++	fmr f3, f24
++	fmr f4, f29
++	fmr f5, f30
++	fmr f6, f19
++	fmr f7, f27
+ 	bl import.coreinit.hook_NoteGlowProbe
+-_ab8a815a3d735ad3_LBB24_230:
++_ab8a815a3d735ad3_LBB24_231:
+ 	cmplwi	r30, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB24_235
++	beq	cr0, _ab8a815a3d735ad3_LBB24_236
+ 	cmplwi	r30, 16
+ 	li r3, 16
+-	bc 12, lt, _ab8a815a3d735ad3_LBB24_233
++	bc 12, lt, _ab8a815a3d735ad3_LBB24_234
+ 	ori r6, r3, 0
+-	b _ab8a815a3d735ad3_LBB24_234
+-_ab8a815a3d735ad3_LBB24_233:
+-	addi r6, r30, 0
++	b _ab8a815a3d735ad3_LBB24_235
+ _ab8a815a3d735ad3_LBB24_234:
++	addi r6, r30, 0
++_ab8a815a3d735ad3_LBB24_235:
+ 	lis r3, _ab8a815a3d735ad3_LCPI24_0@ha
+ 	lfs f1, _ab8a815a3d735ad3_LCPI24_0@l(r3)
+ 	li r3, 3
+ 	mr	r4, r24
+ 	mr	r5, r30
+-	mr	r7, r20
+-	fmr f2, f24
++	mr	r7, r19
++	fmr f2, f28
+ 	bl import.coreinit.hook_NoteEffectFrame
+-_ab8a815a3d735ad3_LBB24_235:
++_ab8a815a3d735ad3_LBB24_236:
+ 	lfd f31, 536(r1)
+ 	lfd f30, 528(r1)
+ 	lfd f29, 520(r1)
+@@ -7408,97 +7382,71 @@ _ab8a815a3d735ad3_LBB54_67:
+ _ab8a815a3d735ad3_Lfunc_end54:
+ 
+ 	.align 4
+-hook_setBackgroundViewCall:
+-_ab8a815a3d735ad3_Lfunc_begin55:
+-	mflr r0
+-	stwu r1, -16(r1)
+-	cmplwi	r3, 0
+-	stw r0, 20(r1)
+-	beq	cr0, _ab8a815a3d735ad3_LBB55_4
+-	bl import.coreinit.hook_NoteStagedViewFix
+-	li r4, 0
+-	cmplwi	r3, 1
+-	li r3, 1
+-	bc 12, gt, _ab8a815a3d735ad3_LBB55_3
+-	ori r3, r4, 0
+-	b _ab8a815a3d735ad3_LBB55_3
+-_ab8a815a3d735ad3_LBB55_3:
+-	b _ab8a815a3d735ad3_LBB55_5
+-_ab8a815a3d735ad3_LBB55_4:
+-	li r3, 0
+-_ab8a815a3d735ad3_LBB55_5:
+-	lis r4, _ab8a815a3d735ad3_ZL20s_backgroundViewCall@ha
+-	stw r3, _ab8a815a3d735ad3_ZL20s_backgroundViewCall@l(r4)
+-	lwz r0, 20(r1)
+-	addi r1, r1, 16
+-	mtlr r0
+-	blr
+-_ab8a815a3d735ad3_Lfunc_end55:
+-
+-	.align 4
+-_ab8a815a3d735ad3_LCPI56_0:
++_ab8a815a3d735ad3_LCPI55_0:
+ 	.int	0x00000000
+-_ab8a815a3d735ad3_LCPI56_1:
++_ab8a815a3d735ad3_LCPI55_1:
+ 	.int	0x34000000
+-_ab8a815a3d735ad3_LCPI56_2:
++_ab8a815a3d735ad3_LCPI55_2:
+ 	.int	0xb4000000
+-_ab8a815a3d735ad3_LCPI56_3:
++_ab8a815a3d735ad3_LCPI55_3:
+ 	.int	0x3f800000
+ 	.align 4
+ hook_recalcGpuView:
+-_ab8a815a3d735ad3_Lfunc_begin56:
++_ab8a815a3d735ad3_Lfunc_begin55:
+ 	mflr r0
+-	stwu r1, -304(r1)
+-	stw r0, 308(r1)
+-	stw r27, 212(r1)
++	stwu r1, -320(r1)
++	stw r0, 324(r1)
++	stw r27, 228(r1)
+ 	lwz r27, 424(r3)
+-	stw r21, 188(r1)
++	stw r19, 196(r1)
+ 	cmplwi	r27, 0
+-	stw r22, 192(r1)
+-	stw r23, 196(r1)
+-	stw r24, 200(r1)
+-	stw r25, 204(r1)
+-	stw r26, 208(r1)
+-	stw r28, 216(r1)
+-	stw r29, 220(r1)
+-	stw r30, 224(r1)
+-	stfd f23, 232(r1)
+-	stfd f24, 240(r1)
+-	stfd f25, 248(r1)
+-	stfd f26, 256(r1)
+-	stfd f27, 264(r1)
+-	stfd f28, 272(r1)
+-	stfd f29, 280(r1)
+-	stfd f30, 288(r1)
+-	stfd f31, 296(r1)
+-	beq	cr0, _ab8a815a3d735ad3_LBB56_107
++	stw r20, 200(r1)
++	stw r21, 204(r1)
++	stw r22, 208(r1)
++	stw r23, 212(r1)
++	stw r24, 216(r1)
++	stw r25, 220(r1)
++	stw r26, 224(r1)
++	stw r28, 232(r1)
++	stw r29, 236(r1)
++	stw r30, 240(r1)
++	stfd f23, 248(r1)
++	stfd f24, 256(r1)
++	stfd f25, 264(r1)
++	stfd f26, 272(r1)
++	stfd f27, 280(r1)
++	stfd f28, 288(r1)
++	stfd f29, 296(r1)
++	stfd f30, 304(r1)
++	stfd f31, 312(r1)
++	beq	cr0, _ab8a815a3d735ad3_LBB55_104
+ 	mr	r28, r3
+ 	lwz r3, 8(r3)
+ 	cmplwi	r3, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB56_107
++	beq	cr0, _ab8a815a3d735ad3_LBB55_104
+ 	lwz r3, 12(r28)
+ 	cmplwi	r3, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB56_107
++	beq	cr0, _ab8a815a3d735ad3_LBB55_104
+ 	lwz r3, 520(r28)
+ 	fmr f31, f1
+ 	cmplwi	r3, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB56_7
++	beq	cr0, _ab8a815a3d735ad3_LBB55_7
+ 	lis r4, gameGetRenderCamera@ha
+ 	lwz r4, gameGetRenderCamera@l(r4)
+ 	mtctr r4
+ 	bctrl
+ 	cmplwi	r3, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB56_7
+-	lis r4, _ab8a815a3d735ad3_LCPI56_0@ha
++	beq	cr0, _ab8a815a3d735ad3_LBB55_7
++	lis r4, _ab8a815a3d735ad3_LCPI55_0@ha
+ 	lfs f0, 52(r3)
+-	lfs f1, _ab8a815a3d735ad3_LCPI56_0@l(r4)
++	lfs f1, _ab8a815a3d735ad3_LCPI55_0@l(r4)
+ 	fcmpu cr0, f0, f1
+-	beq	cr0, _ab8a815a3d735ad3_LBB56_107
++	beq	cr0, _ab8a815a3d735ad3_LBB55_104
+ 	lfs f0, 72(r3)
+-	lis r3, _ab8a815a3d735ad3_LCPI56_1@ha
+-	lfs f1, _ab8a815a3d735ad3_LCPI56_1@l(r3)
+-	lis r3, _ab8a815a3d735ad3_LCPI56_2@ha
+-	lfs f2, _ab8a815a3d735ad3_LCPI56_2@l(r3)
++	lis r3, _ab8a815a3d735ad3_LCPI55_1@ha
++	lfs f1, _ab8a815a3d735ad3_LCPI55_1@l(r3)
++	lis r3, _ab8a815a3d735ad3_LCPI55_2@ha
++	lfs f2, _ab8a815a3d735ad3_LCPI55_2@l(r3)
+ 	fcmpu cr7, f0, f1
+ 	.int 0x7C600026 ; mfcr r3
+ 	fcmpu cr0, f0, f2
+@@ -7508,24 +7456,24 @@ _ab8a815a3d735ad3_Lfunc_begin56:
+ 	rlwinm r4, r4, 30, 31, 31
+ 	and r3, r3, r4
+ 	cmplwi	r3, 0
+-	bne	cr0, _ab8a815a3d735ad3_LBB56_107
+-_ab8a815a3d735ad3_LBB56_7:
++	bne	cr0, _ab8a815a3d735ad3_LBB55_104
++_ab8a815a3d735ad3_LBB55_7:
+ 	lis r3, gVRSharedMemory@ha
+ 	lwz r3, gVRSharedMemory@l(r3)
+ 	cmplwi	r3, 1
+-	bne	cr0, _ab8a815a3d735ad3_LBB56_107
+-	lis r3, _ab8a815a3d735ad3_LCPI56_0@ha
+-	lfs f0, _ab8a815a3d735ad3_LCPI56_0@l(r3)
++	bne	cr0, _ab8a815a3d735ad3_LBB55_104
++	lis r3, _ab8a815a3d735ad3_LCPI55_0@ha
++	lfs f0, _ab8a815a3d735ad3_LCPI55_0@l(r3)
+ 	lis r6, gVRSharedMemory@ha
+ 	addi r3, r6, gVRSharedMemory@l
+ 	addi r10, r3, 184
+ 	fcmpu cr0, f31, f0
+ 	addi r11, r3, 72
+-	bc 12, lt, _ab8a815a3d735ad3_LBB56_9
+-	b _ab8a815a3d735ad3_LBB56_10
+-_ab8a815a3d735ad3_LBB56_9:
++	bc 12, lt, _ab8a815a3d735ad3_LBB55_9
++	b _ab8a815a3d735ad3_LBB55_10
++_ab8a815a3d735ad3_LBB55_9:
+ 	addi r10, r11, 0
+-_ab8a815a3d735ad3_LBB56_10:
++_ab8a815a3d735ad3_LBB55_10:
+ 	li r4, 4
+ 	lfs f1, 0(r10)
+ 	li r5, 116
+@@ -7540,66 +7488,66 @@ _ab8a815a3d735ad3_LBB56_10:
+ 	addi r24, r3, 256
+ 	addi r23, r3, 236
+ 	fcmpu cr1, f1, f0
+-	bc 12, lt, _ab8a815a3d735ad3_LBB56_12
++	bc 12, lt, _ab8a815a3d735ad3_LBB55_12
+ 	ori r25, r5, 0
+ 	ori r29, r7, 0
+ 	ori r30, r9, 0
+ 	ori r5, r12, 0
+ 	ori r6, r11, 0
+ 	ori r4, r24, 0
+-	b _ab8a815a3d735ad3_LBB56_13
+-_ab8a815a3d735ad3_LBB56_12:
++	b _ab8a815a3d735ad3_LBB55_13
++_ab8a815a3d735ad3_LBB55_12:
+ 	addi r25, r4, 0
+ 	addi r29, r6, 0
+ 	addi r30, r8, 0
+ 	addi r5, r10, 0
+ 	addi r6, r26, 0
+ 	addi r4, r23, 0
+-_ab8a815a3d735ad3_LBB56_13:
+-	bne	cr1, _ab8a815a3d735ad3_LBB56_19
++_ab8a815a3d735ad3_LBB55_13:
++	bne	cr1, _ab8a815a3d735ad3_LBB55_19
+ 	addi r7, r3, 264
+ 	addi r8, r3, 244
+ 	fcmpu cr0, f31, f0
+-	bc 12, lt, _ab8a815a3d735ad3_LBB56_15
+-	b _ab8a815a3d735ad3_LBB56_16
+-_ab8a815a3d735ad3_LBB56_15:
++	bc 12, lt, _ab8a815a3d735ad3_LBB55_15
++	b _ab8a815a3d735ad3_LBB55_16
++_ab8a815a3d735ad3_LBB55_15:
+ 	addi r7, r8, 0
+-_ab8a815a3d735ad3_LBB56_16:
++_ab8a815a3d735ad3_LBB55_16:
+ 	addi r8, r3, 260
+ 	addi r3, r3, 240
+-	bc 12, lt, _ab8a815a3d735ad3_LBB56_18
++	bc 12, lt, _ab8a815a3d735ad3_LBB55_18
+ 	ori r3, r8, 0
+-	b _ab8a815a3d735ad3_LBB56_18
+-_ab8a815a3d735ad3_LBB56_18:
++	b _ab8a815a3d735ad3_LBB55_18
++_ab8a815a3d735ad3_LBB55_18:
+ 	lfs f30, 0(r7)
+-	b _ab8a815a3d735ad3_LBB56_24
+-_ab8a815a3d735ad3_LBB56_19:
+-	lis r7, _ab8a815a3d735ad3_LCPI56_3@ha
+-	lfs f2, _ab8a815a3d735ad3_LCPI56_3@l(r7)
++	b _ab8a815a3d735ad3_LBB55_24
++_ab8a815a3d735ad3_LBB55_19:
++	lis r7, _ab8a815a3d735ad3_LCPI55_3@ha
++	lfs f2, _ab8a815a3d735ad3_LCPI55_3@l(r7)
+ 	li r7, 52
+ 	li r8, 164
+-	bc 12, lt, _ab8a815a3d735ad3_LBB56_21
++	bc 12, lt, _ab8a815a3d735ad3_LBB55_21
+ 	ori r7, r8, 0
+-	b _ab8a815a3d735ad3_LBB56_21
+-_ab8a815a3d735ad3_LBB56_21:
++	b _ab8a815a3d735ad3_LBB55_21
++_ab8a815a3d735ad3_LBB55_21:
+ 	fcmpu cr0, f31, f0
+ 	fdivs f30, f2, f1
+ 	lfsx f2, r3, r7
+ 	fcmpu cr1, f2, f0
+-	bne	cr1, _ab8a815a3d735ad3_LBB56_108
++	bne	cr1, _ab8a815a3d735ad3_LBB55_105
+ 	addi r7, r3, 260
+ 	addi r3, r3, 240
+-	bc 12, lt, _ab8a815a3d735ad3_LBB56_24
++	bc 12, lt, _ab8a815a3d735ad3_LBB55_24
+ 	ori r3, r7, 0
+-	b _ab8a815a3d735ad3_LBB56_24
+-_ab8a815a3d735ad3_LBB56_24:
++	b _ab8a815a3d735ad3_LBB55_24
++_ab8a815a3d735ad3_LBB55_24:
+ 	lfs f29, 0(r3)
+-_ab8a815a3d735ad3_LBB56_25:
++_ab8a815a3d735ad3_LBB55_25:
+ 	lfs f28, 0(r4)
+ 	mr	r3, r28
+ 	mr	r4, r29
+ 	lfs f27, 0(r5)
+-	addi r26, r1, 12
++	addi r26, r1, 20
+ 	lfs f26, 0(r6)
+ 	bl recalcShadowUniforms
+ 	mr	r4, r29
+@@ -7607,13 +7555,13 @@ _ab8a815a3d735ad3_LBB56_25:
+ 	lis r3, gameMTXInverse@ha
+ 	lwz r3, gameMTXInverse@l(r3)
+ 	lwz r23, 4(r27)
+-	addi r27, r1, 76
++	addi r27, r1, 84
+ 	mtctr r3
+ 	mr	r3, r29
+ 	mr	r4, r27
+ 	bctrl
+-	lis r4, _ab8a815a3d735ad3_LCPI56_0@ha
+-	lfs f1, _ab8a815a3d735ad3_LCPI56_0@l(r4)
++	lis r4, _ab8a815a3d735ad3_LCPI55_0@ha
++	lfs f1, _ab8a815a3d735ad3_LCPI55_0@l(r4)
+ 	lis r3, gVRSharedMemory@ha
+ 	addi r4, r3, gVRSharedMemory@l
+ 	addi r3, r4, 132
+@@ -7625,29 +7573,29 @@ _ab8a815a3d735ad3_LBB56_25:
+ 	addi r9, r4, 8
+ 	addi r10, r4, 136
+ 	addi r11, r4, 24
+-	bc 12, lt, _ab8a815a3d735ad3_LBB56_26
+-	b _ab8a815a3d735ad3_LBB56_27
+-_ab8a815a3d735ad3_LBB56_26:
++	bc 12, lt, _ab8a815a3d735ad3_LBB55_26
++	b _ab8a815a3d735ad3_LBB55_27
++_ab8a815a3d735ad3_LBB55_26:
+ 	addi r3, r5, 0
+-_ab8a815a3d735ad3_LBB56_27:
++_ab8a815a3d735ad3_LBB55_27:
+ 	addi r5, r4, 140
+ 	lfs f1, 0(r3)
+ 	addi r3, r4, 28
+-	bc 12, lt, _ab8a815a3d735ad3_LBB56_29
++	bc 12, lt, _ab8a815a3d735ad3_LBB55_29
+ 	ori r7, r8, 0
+ 	ori r8, r10, 0
+-	b _ab8a815a3d735ad3_LBB56_30
+-_ab8a815a3d735ad3_LBB56_29:
++	b _ab8a815a3d735ad3_LBB55_30
++_ab8a815a3d735ad3_LBB55_29:
+ 	addi r6, r7, 0
+ 	addi r7, r9, 0
+ 	addi r8, r11, 0
+-_ab8a815a3d735ad3_LBB56_30:
++_ab8a815a3d735ad3_LBB55_30:
+ 	addi r12, r4, 152
+ 	addi r28, r4, 40
+-	bc 12, lt, _ab8a815a3d735ad3_LBB56_32
++	bc 12, lt, _ab8a815a3d735ad3_LBB55_32
+ 	ori r3, r5, 0
+-	b _ab8a815a3d735ad3_LBB56_32
+-_ab8a815a3d735ad3_LBB56_32:
++	b _ab8a815a3d735ad3_LBB55_32
++_ab8a815a3d735ad3_LBB55_32:
+ 	lfs f2, 0(r6)
+ 	addi r5, r4, 156
+ 	lfs f3, 0(r7)
+@@ -7655,15 +7603,15 @@ _ab8a815a3d735ad3_LBB56_32:
+ 	lfs f4, 0(r8)
+ 	addi r7, r4, 128
+ 	addi r8, r4, 16
+-	bc 12, lt, _ab8a815a3d735ad3_LBB56_34
++	bc 12, lt, _ab8a815a3d735ad3_LBB55_34
+ 	ori r9, r12, 0
+ 	ori r6, r7, 0
+-	b _ab8a815a3d735ad3_LBB56_35
+-_ab8a815a3d735ad3_LBB56_34:
++	b _ab8a815a3d735ad3_LBB55_35
++_ab8a815a3d735ad3_LBB55_34:
+ 	addi r9, r28, 0
+ 	addi r5, r6, 0
+ 	addi r6, r8, 0
+-_ab8a815a3d735ad3_LBB56_35:
++_ab8a815a3d735ad3_LBB55_35:
+ 	lfsx f0, r4, r25
+ 	addi r25, r4, 124
+ 	addi r24, r4, 12
+@@ -7675,22 +7623,22 @@ _ab8a815a3d735ad3_LBB56_35:
+ 	addi r5, r4, 160
+ 	lfs f9, 0(r6)
+ 	addi r6, r4, 48
+-	bc 12, lt, _ab8a815a3d735ad3_LBB56_37
++	bc 12, lt, _ab8a815a3d735ad3_LBB55_37
+ 	ori r10, r25, 0
+ 	ori r7, r9, 0
+-	b _ab8a815a3d735ad3_LBB56_38
+-_ab8a815a3d735ad3_LBB56_37:
++	b _ab8a815a3d735ad3_LBB55_38
++_ab8a815a3d735ad3_LBB55_37:
+ 	addi r10, r24, 0
+ 	addi r7, r3, 0
+ 	addi r5, r6, 0
+-_ab8a815a3d735ad3_LBB56_38:
++_ab8a815a3d735ad3_LBB55_38:
+ 	addi r3, r30, -16
+ 	lfs f6, 0(r10)
+-	addi r4, r1, -4
++	addi r4, r1, 4
+ 	lfs f10, 0(r7)
+ 	lfs f11, 0(r5)
+ 	li r5, 4
+-_ab8a815a3d735ad3_LBB56_39:
++_ab8a815a3d735ad3_LBB55_39:
+ 	lfsu f12, 16(r3)
+ 	addi r5, r5, -1
+ 	cmplwi	r5, 0
+@@ -7714,10 +7662,10 @@ _ab8a815a3d735ad3_LBB56_39:
+ 	stfs f23, 4(r4)
+ 	stfs f24, 8(r4)
+ 	stfs f12, 12(r4)
+-	bc 12, gt, _ab8a815a3d735ad3_LBB56_39
++	bc 12, gt, _ab8a815a3d735ad3_LBB55_39
+ 	addi r28, r23, 4
+ 	cmplwi	r28, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB56_70
++	beq	cr0, _ab8a815a3d735ad3_LBB55_70
+ 	lwz r3, 4(r23)
+ 	lwz r7, 44(r23)
+ 	lwz r3, 0(r3)
+@@ -7731,25 +7679,25 @@ _ab8a815a3d735ad3_LBB56_39:
+ 	bctrl
+ 	slwi r3, r3, 2
+ 	cmplwi	r3, 17
+-	bge cr0, _ab8a815a3d735ad3_LBB56_43
++	bge cr0, _ab8a815a3d735ad3_LBB55_43
+ 	mr	r3, r25
+ 	mr	r4, r29
+ 	li r5, 12
+ 	li r6, 1
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+-	b _ab8a815a3d735ad3_LBB56_48
+-_ab8a815a3d735ad3_LBB56_43:
++	b _ab8a815a3d735ad3_LBB55_48
++_ab8a815a3d735ad3_LBB55_43:
+ 	cmplwi	r3, 16
+ 	li r4, 16
+-	bc 12, gt, _ab8a815a3d735ad3_LBB56_45
++	bc 12, gt, _ab8a815a3d735ad3_LBB55_45
+ 	ori r22, r4, 0
+-	b _ab8a815a3d735ad3_LBB56_46
+-_ab8a815a3d735ad3_LBB56_45:
++	b _ab8a815a3d735ad3_LBB55_46
++_ab8a815a3d735ad3_LBB55_45:
+ 	addi r22, r3, 0
+-_ab8a815a3d735ad3_LBB56_46:
++_ab8a815a3d735ad3_LBB55_46:
+ 	li r21, 3
+ 	mr	r24, r29
+-_ab8a815a3d735ad3_LBB56_47:
++_ab8a815a3d735ad3_LBB55_47:
+ 	mr	r3, r25
+ 	mr	r4, r24
+ 	li r5, 4
+@@ -7759,8 +7707,8 @@ _ab8a815a3d735ad3_LBB56_47:
+ 	cmplwi	r21, 0
+ 	addi r24, r24, 16
+ 	add r25, r25, r22
+-	bc 12, gt, _ab8a815a3d735ad3_LBB56_47
+-_ab8a815a3d735ad3_LBB56_48:
++	bc 12, gt, _ab8a815a3d735ad3_LBB55_47
++_ab8a815a3d735ad3_LBB55_48:
+ 	lwz r3, 4(r23)
+ 	lwz r7, 44(r23)
+ 	lwz r3, 0(r3)
+@@ -7774,24 +7722,24 @@ _ab8a815a3d735ad3_LBB56_48:
+ 	bctrl
+ 	slwi r3, r3, 2
+ 	cmplwi	r3, 17
+-	bge cr0, _ab8a815a3d735ad3_LBB56_50
++	bge cr0, _ab8a815a3d735ad3_LBB55_50
+ 	mr	r3, r25
+ 	mr	r4, r26
+ 	li r5, 16
+ 	li r6, 1
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+-	b _ab8a815a3d735ad3_LBB56_55
+-_ab8a815a3d735ad3_LBB56_50:
++	b _ab8a815a3d735ad3_LBB55_55
++_ab8a815a3d735ad3_LBB55_50:
+ 	cmplwi	r3, 16
+ 	li r4, 16
+-	bc 12, gt, _ab8a815a3d735ad3_LBB56_52
++	bc 12, gt, _ab8a815a3d735ad3_LBB55_52
+ 	ori r24, r4, 0
+-	b _ab8a815a3d735ad3_LBB56_53
+-_ab8a815a3d735ad3_LBB56_52:
++	b _ab8a815a3d735ad3_LBB55_53
++_ab8a815a3d735ad3_LBB55_52:
+ 	addi r24, r3, 0
+-_ab8a815a3d735ad3_LBB56_53:
++_ab8a815a3d735ad3_LBB55_53:
+ 	li r22, 4
+-_ab8a815a3d735ad3_LBB56_54:
++_ab8a815a3d735ad3_LBB55_54:
+ 	mr	r3, r25
+ 	mr	r4, r26
+ 	li r5, 4
+@@ -7801,8 +7749,8 @@ _ab8a815a3d735ad3_LBB56_54:
+ 	cmplwi	r22, 0
+ 	addi r26, r26, 16
+ 	add r25, r25, r24
+-	bc 12, gt, _ab8a815a3d735ad3_LBB56_54
+-_ab8a815a3d735ad3_LBB56_55:
++	bc 12, gt, _ab8a815a3d735ad3_LBB55_54
++_ab8a815a3d735ad3_LBB55_55:
+ 	lwz r3, 4(r23)
+ 	lwz r7, 44(r23)
+ 	lwz r3, 0(r3)
+@@ -7816,25 +7764,25 @@ _ab8a815a3d735ad3_LBB56_55:
+ 	bctrl
+ 	slwi r3, r3, 2
+ 	cmplwi	r3, 17
+-	bge cr0, _ab8a815a3d735ad3_LBB56_57
++	bge cr0, _ab8a815a3d735ad3_LBB55_57
+ 	mr	r3, r26
+ 	mr	r4, r30
+ 	li r5, 16
+ 	li r6, 1
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+-	b _ab8a815a3d735ad3_LBB56_62
+-_ab8a815a3d735ad3_LBB56_57:
++	b _ab8a815a3d735ad3_LBB55_62
++_ab8a815a3d735ad3_LBB55_57:
+ 	cmplwi	r3, 16
+ 	li r4, 16
+-	bc 12, gt, _ab8a815a3d735ad3_LBB56_59
++	bc 12, gt, _ab8a815a3d735ad3_LBB55_59
+ 	ori r24, r4, 0
+-	b _ab8a815a3d735ad3_LBB56_60
+-_ab8a815a3d735ad3_LBB56_59:
++	b _ab8a815a3d735ad3_LBB55_60
++_ab8a815a3d735ad3_LBB55_59:
+ 	addi r24, r3, 0
+-_ab8a815a3d735ad3_LBB56_60:
++_ab8a815a3d735ad3_LBB55_60:
+ 	li r22, 4
+ 	mr	r25, r30
+-_ab8a815a3d735ad3_LBB56_61:
++_ab8a815a3d735ad3_LBB55_61:
+ 	mr	r3, r26
+ 	mr	r4, r25
+ 	li r5, 4
+@@ -7844,8 +7792,8 @@ _ab8a815a3d735ad3_LBB56_61:
+ 	cmplwi	r22, 0
+ 	addi r25, r25, 16
+ 	add r26, r26, r24
+-	bc 12, gt, _ab8a815a3d735ad3_LBB56_61
+-_ab8a815a3d735ad3_LBB56_62:
++	bc 12, gt, _ab8a815a3d735ad3_LBB55_61
++_ab8a815a3d735ad3_LBB55_62:
+ 	lwz r3, 4(r23)
+ 	lwz r7, 44(r23)
+ 	lwz r3, 0(r3)
+@@ -7859,24 +7807,24 @@ _ab8a815a3d735ad3_LBB56_62:
+ 	bctrl
+ 	slwi r3, r3, 2
+ 	cmplwi	r3, 17
+-	bge cr0, _ab8a815a3d735ad3_LBB56_64
+-	addi r4, r1, 76
++	bge cr0, _ab8a815a3d735ad3_LBB55_64
++	addi r4, r1, 84
+ 	mr	r3, r26
+ 	li r5, 12
+ 	li r6, 1
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+-	b _ab8a815a3d735ad3_LBB56_69
+-_ab8a815a3d735ad3_LBB56_64:
++	b _ab8a815a3d735ad3_LBB55_69
++_ab8a815a3d735ad3_LBB55_64:
+ 	cmplwi	r3, 16
+ 	li r4, 16
+-	bc 12, gt, _ab8a815a3d735ad3_LBB56_66
++	bc 12, gt, _ab8a815a3d735ad3_LBB55_66
+ 	ori r25, r4, 0
+-	b _ab8a815a3d735ad3_LBB56_67
+-_ab8a815a3d735ad3_LBB56_66:
++	b _ab8a815a3d735ad3_LBB55_67
++_ab8a815a3d735ad3_LBB55_66:
+ 	addi r25, r3, 0
+-_ab8a815a3d735ad3_LBB56_67:
++_ab8a815a3d735ad3_LBB55_67:
+ 	li r24, 3
+-_ab8a815a3d735ad3_LBB56_68:
++_ab8a815a3d735ad3_LBB55_68:
+ 	mr	r3, r26
+ 	mr	r4, r27
+ 	li r5, 4
+@@ -7886,28 +7834,28 @@ _ab8a815a3d735ad3_LBB56_68:
+ 	cmplwi	r24, 0
+ 	addi r27, r27, 16
+ 	add r26, r26, r25
+-	bc 12, gt, _ab8a815a3d735ad3_LBB56_68
+-_ab8a815a3d735ad3_LBB56_69:
++	bc 12, gt, _ab8a815a3d735ad3_LBB55_68
++_ab8a815a3d735ad3_LBB55_69:
+ 	lwz r3, 4(r23)
+-	lis r4, _ab8a815a3d735ad3_LCPI56_3@ha
++	lis r4, _ab8a815a3d735ad3_LCPI55_3@ha
+ 	lwz r7, 44(r23)
+ 	fdivs f0, f27, f26
+ 	lwz r3, 0(r3)
+-	lfs f25, _ab8a815a3d735ad3_LCPI56_3@l(r4)
++	lfs f25, _ab8a815a3d735ad3_LCPI55_3@l(r4)
+ 	lhz r6, 52(r3)
+ 	lbz r4, 56(r3)
+ 	lwz r3, 28(r7)
+ 	lwz r5, 8(r23)
+-	stfs f0, 180(r1)
++	stfs f0, 188(r1)
+ 	mtctr r3
+ 	mr	r3, r28
+-	stfs f27, 172(r1)
++	stfs f27, 180(r1)
+ 	fsubs f0, f25, f0
+-	stfs f26, 176(r1)
++	stfs f26, 184(r1)
+ 	add r27, r5, r6
+-	stfs f0, 184(r1)
++	stfs f0, 192(r1)
+ 	bctrl
+-	addi r4, r1, 172
++	addi r4, r1, 180
+ 	mr	r3, r27
+ 	li r5, 4
+ 	li r6, 1
+@@ -7922,16 +7870,16 @@ _ab8a815a3d735ad3_LBB56_69:
+ 	lbz r4, 68(r3)
+ 	lwz r3, 28(r7)
+ 	add r27, r5, r6
+-	stfs f0, 168(r1)
++	stfs f0, 176(r1)
+ 	mtctr r3
+ 	mr	r3, r28
+-	stfs f29, 164(r1)
++	stfs f29, 172(r1)
+ 	fdivs f1, f25, f26
+-	stfs f1, 156(r1)
++	stfs f1, 164(r1)
+ 	fmuls f0, f27, f1
+-	stfs f0, 160(r1)
++	stfs f0, 168(r1)
+ 	bctrl
+-	addi r4, r1, 156
++	addi r4, r1, 164
+ 	mr	r3, r27
+ 	li r5, 4
+ 	li r6, 1
+@@ -7945,14 +7893,14 @@ _ab8a815a3d735ad3_LBB56_69:
+ 	lbz r4, 80(r3)
+ 	lwz r3, 28(r6)
+ 	add r27, r5, r7
+-	stfs f26, 140(r1)
++	stfs f26, 148(r1)
+ 	mtctr r3
+ 	mr	r3, r28
+-	stw r26, 144(r1)
+-	stw r26, 148(r1)
+ 	stw r26, 152(r1)
++	stw r26, 156(r1)
++	stw r26, 160(r1)
+ 	bctrl
+-	addi r4, r1, 140
++	addi r4, r1, 148
+ 	mr	r3, r27
+ 	li r5, 4
+ 	li r6, 1
+@@ -7966,47 +7914,36 @@ _ab8a815a3d735ad3_LBB56_69:
+ 	lbz r4, 92(r3)
+ 	lwz r3, 28(r7)
+ 	add r27, r5, r6
+-	stfs f30, 128(r1)
++	stfs f30, 136(r1)
+ 	mtctr r3
+ 	mr	r3, r28
+-	stfs f28, 132(r1)
+-	stw r26, 136(r1)
+-	stfs f0, 124(r1)
++	stfs f28, 140(r1)
++	stw r26, 144(r1)
++	stfs f0, 132(r1)
+ 	bctrl
+-	addi r4, r1, 124
++	addi r4, r1, 132
+ 	mr	r3, r27
+ 	li r5, 4
+ 	li r6, 1
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+-_ab8a815a3d735ad3_LBB56_70:
+-	lis r3, _ab8a815a3d735ad3_LCPI56_0@ha
+-	lfs f0, _ab8a815a3d735ad3_LCPI56_0@l(r3)
+-	lis r3, _ab8a815a3d735ad3_ZL20s_backgroundViewCall@ha
+-	lwz r3, _ab8a815a3d735ad3_ZL20s_backgroundViewCall@l(r3)
+-	lis r4, _ab8a815a3d735ad3_ZL29s_backgroundPreviousViewSlots@ha
++_ab8a815a3d735ad3_LBB55_70:
++	lis r3, _ab8a815a3d735ad3_LCPI55_0@ha
++	lfs f0, _ab8a815a3d735ad3_LCPI55_0@l(r3)
++	lis r3, _ab8a815a3d735ad3_ZL19s_previousViewSlots@ha
++	addi r22, r3, _ab8a815a3d735ad3_ZL19s_previousViewSlots@l
++	mr	r25, r22
+ 	fcmpu cr7, f31, f0
+-	.int 0x7CC00026 ; mfcr r6
+-	lis r5, _ab8a815a3d735ad3_ZL19s_previousViewSlots@ha
+-	rlwinm r6, r6, 29, 31, 31
+-	xori r6, r6, 1
+-	addi r4, r4, _ab8a815a3d735ad3_ZL29s_backgroundPreviousViewSlots@l
+-	addi r5, r5, _ab8a815a3d735ad3_ZL19s_previousViewSlots@l
+-	mulli r6, r6, 228
+-	add r4, r4, r6
+-	add r5, r5, r6
+-	cmplwi	r3, 0
+-	bc 12, eq, _ab8a815a3d735ad3_LBB56_72
+-	ori r25, r4, 0
+-	b _ab8a815a3d735ad3_LBB56_73
+-_ab8a815a3d735ad3_LBB56_72:
+-	addi r25, r5, 0
+-_ab8a815a3d735ad3_LBB56_73:
+-	lwz r3, 0(r25)
++	.int 0x7C800026 ; mfcr r4
++	rlwinm r4, r4, 29, 31, 31
++	xori r4, r4, 1
++	mulli r24, r4, 228
++	lwzux r3, r25, r24
+ 	cmplwi	r3, 0
+-	beq	cr0, _ab8a815a3d735ad3_LBB56_102
++	beq	cr0, _ab8a815a3d735ad3_LBB55_99
+ 	lwz r3, 4(r23)
+-	addi r26, r25, 4
++	add r21, r22, r24
+ 	lwz r7, 44(r23)
++	addi r26, r21, 4
+ 	lwz r3, 0(r3)
+ 	lwz r5, 8(r23)
+ 	lhz r6, 136(r3)
+@@ -8018,37 +7955,37 @@ _ab8a815a3d735ad3_LBB56_73:
+ 	bctrl
+ 	slwi r3, r3, 2
+ 	cmplwi	r3, 17
+-	bge cr0, _ab8a815a3d735ad3_LBB56_76
++	bge cr0, _ab8a815a3d735ad3_LBB55_73
+ 	mr	r3, r27
+ 	mr	r4, r26
+ 	li r5, 12
+ 	li r6, 1
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+-	b _ab8a815a3d735ad3_LBB56_81
+-_ab8a815a3d735ad3_LBB56_76:
++	b _ab8a815a3d735ad3_LBB55_78
++_ab8a815a3d735ad3_LBB55_73:
+ 	cmplwi	r3, 16
+ 	li r4, 16
+-	bc 12, gt, _ab8a815a3d735ad3_LBB56_78
+-	ori r24, r4, 0
+-	b _ab8a815a3d735ad3_LBB56_79
+-_ab8a815a3d735ad3_LBB56_78:
+-	addi r24, r3, 0
+-_ab8a815a3d735ad3_LBB56_79:
+-	li r22, 3
+-_ab8a815a3d735ad3_LBB56_80:
++	bc 12, gt, _ab8a815a3d735ad3_LBB55_75
++	ori r20, r4, 0
++	b _ab8a815a3d735ad3_LBB55_76
++_ab8a815a3d735ad3_LBB55_75:
++	addi r20, r3, 0
++_ab8a815a3d735ad3_LBB55_76:
++	li r19, 3
++_ab8a815a3d735ad3_LBB55_77:
+ 	mr	r3, r27
+ 	mr	r4, r26
+ 	li r5, 4
+ 	li r6, 1
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+-	addi r22, r22, -1
+-	cmplwi	r22, 0
++	addi r19, r19, -1
++	cmplwi	r19, 0
+ 	addi r26, r26, 16
+-	add r27, r27, r24
+-	bc 12, gt, _ab8a815a3d735ad3_LBB56_80
+-_ab8a815a3d735ad3_LBB56_81:
++	add r27, r27, r20
++	bc 12, gt, _ab8a815a3d735ad3_LBB55_77
++_ab8a815a3d735ad3_LBB55_78:
+ 	lwz r3, 4(r23)
+-	addi r26, r25, 52
++	addi r26, r21, 52
+ 	lwz r7, 44(r23)
+ 	lwz r3, 0(r3)
+ 	lwz r5, 8(r23)
+@@ -8061,37 +7998,37 @@ _ab8a815a3d735ad3_LBB56_81:
+ 	bctrl
+ 	slwi r3, r3, 2
+ 	cmplwi	r3, 17
+-	bge cr0, _ab8a815a3d735ad3_LBB56_83
++	bge cr0, _ab8a815a3d735ad3_LBB55_80
+ 	mr	r3, r27
+ 	mr	r4, r26
+ 	li r5, 16
+ 	li r6, 1
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+-	b _ab8a815a3d735ad3_LBB56_88
+-_ab8a815a3d735ad3_LBB56_83:
++	b _ab8a815a3d735ad3_LBB55_85
++_ab8a815a3d735ad3_LBB55_80:
+ 	cmplwi	r3, 16
+ 	li r4, 16
+-	bc 12, gt, _ab8a815a3d735ad3_LBB56_85
+-	ori r24, r4, 0
+-	b _ab8a815a3d735ad3_LBB56_86
+-_ab8a815a3d735ad3_LBB56_85:
+-	addi r24, r3, 0
+-_ab8a815a3d735ad3_LBB56_86:
+-	li r22, 4
+-_ab8a815a3d735ad3_LBB56_87:
++	bc 12, gt, _ab8a815a3d735ad3_LBB55_82
++	ori r20, r4, 0
++	b _ab8a815a3d735ad3_LBB55_83
++_ab8a815a3d735ad3_LBB55_82:
++	addi r20, r3, 0
++_ab8a815a3d735ad3_LBB55_83:
++	li r19, 4
++_ab8a815a3d735ad3_LBB55_84:
+ 	mr	r3, r27
+ 	mr	r4, r26
+ 	li r5, 4
+ 	li r6, 1
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+-	addi r22, r22, -1
+-	cmplwi	r22, 0
++	addi r19, r19, -1
++	cmplwi	r19, 0
+ 	addi r26, r26, 16
+-	add r27, r27, r24
+-	bc 12, gt, _ab8a815a3d735ad3_LBB56_87
+-_ab8a815a3d735ad3_LBB56_88:
++	add r27, r27, r20
++	bc 12, gt, _ab8a815a3d735ad3_LBB55_84
++_ab8a815a3d735ad3_LBB55_85:
+ 	lwz r3, 4(r23)
+-	addi r26, r25, 116
++	addi r26, r21, 116
+ 	lwz r7, 44(r23)
+ 	lwz r3, 0(r3)
+ 	lwz r5, 8(r23)
+@@ -8104,37 +8041,37 @@ _ab8a815a3d735ad3_LBB56_88:
+ 	bctrl
+ 	slwi r3, r3, 2
+ 	cmplwi	r3, 17
+-	bge cr0, _ab8a815a3d735ad3_LBB56_90
++	bge cr0, _ab8a815a3d735ad3_LBB55_87
+ 	mr	r3, r27
+ 	mr	r4, r26
+ 	li r5, 16
+ 	li r6, 1
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+-	b _ab8a815a3d735ad3_LBB56_95
+-_ab8a815a3d735ad3_LBB56_90:
++	b _ab8a815a3d735ad3_LBB55_92
++_ab8a815a3d735ad3_LBB55_87:
+ 	cmplwi	r3, 16
+ 	li r4, 16
+-	bc 12, gt, _ab8a815a3d735ad3_LBB56_92
+-	ori r24, r4, 0
+-	b _ab8a815a3d735ad3_LBB56_93
+-_ab8a815a3d735ad3_LBB56_92:
+-	addi r24, r3, 0
+-_ab8a815a3d735ad3_LBB56_93:
+-	li r22, 4
+-_ab8a815a3d735ad3_LBB56_94:
++	bc 12, gt, _ab8a815a3d735ad3_LBB55_89
++	ori r20, r4, 0
++	b _ab8a815a3d735ad3_LBB55_90
++_ab8a815a3d735ad3_LBB55_89:
++	addi r20, r3, 0
++_ab8a815a3d735ad3_LBB55_90:
++	li r19, 4
++_ab8a815a3d735ad3_LBB55_91:
+ 	mr	r3, r27
+ 	mr	r4, r26
+ 	li r5, 4
+ 	li r6, 1
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+-	addi r22, r22, -1
+-	cmplwi	r22, 0
++	addi r19, r19, -1
++	cmplwi	r19, 0
+ 	addi r26, r26, 16
+-	add r27, r27, r24
+-	bc 12, gt, _ab8a815a3d735ad3_LBB56_94
+-_ab8a815a3d735ad3_LBB56_95:
++	add r27, r27, r20
++	bc 12, gt, _ab8a815a3d735ad3_LBB55_91
++_ab8a815a3d735ad3_LBB55_92:
+ 	lwz r3, 4(r23)
+-	addi r27, r25, 180
++	addi r27, r21, 180
+ 	lwz r7, 44(r23)
+ 	lwz r3, 0(r3)
+ 	lwz r5, 8(r23)
+@@ -8147,100 +8084,105 @@ _ab8a815a3d735ad3_LBB56_95:
+ 	bctrl
+ 	slwi r3, r3, 2
+ 	cmplwi	r3, 17
+-	bge cr0, _ab8a815a3d735ad3_LBB56_97
++	bge cr0, _ab8a815a3d735ad3_LBB55_94
+ 	mr	r3, r26
+ 	mr	r4, r27
+ 	li r5, 12
+ 	li r6, 1
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+-	b _ab8a815a3d735ad3_LBB56_102
+-_ab8a815a3d735ad3_LBB56_97:
++	b _ab8a815a3d735ad3_LBB55_99
++_ab8a815a3d735ad3_LBB55_94:
+ 	cmplwi	r3, 16
+ 	li r4, 16
+-	bc 12, gt, _ab8a815a3d735ad3_LBB56_99
++	bc 12, gt, _ab8a815a3d735ad3_LBB55_96
+ 	ori r28, r4, 0
+-	b _ab8a815a3d735ad3_LBB56_100
+-_ab8a815a3d735ad3_LBB56_99:
++	b _ab8a815a3d735ad3_LBB55_97
++_ab8a815a3d735ad3_LBB55_96:
+ 	addi r28, r3, 0
+-_ab8a815a3d735ad3_LBB56_100:
+-	li r24, 3
+-_ab8a815a3d735ad3_LBB56_101:
++_ab8a815a3d735ad3_LBB55_97:
++	li r23, 3
++_ab8a815a3d735ad3_LBB55_98:
+ 	mr	r3, r26
+ 	mr	r4, r27
+ 	li r5, 4
+ 	li r6, 1
+ 	bl _ab8a815a3d735ad3_ZL8writeRunjPKjjb
+-	addi r24, r24, -1
+-	cmplwi	r24, 0
++	addi r23, r23, -1
++	cmplwi	r23, 0
+ 	addi r27, r27, 16
+ 	add r26, r26, r28
+-	bc 12, gt, _ab8a815a3d735ad3_LBB56_101
+-_ab8a815a3d735ad3_LBB56_102:
+-	li r5, 12
++	bc 12, gt, _ab8a815a3d735ad3_LBB55_98
++_ab8a815a3d735ad3_LBB55_99:
+ 	addi r3, r29, -4
+-	addi r4, r1, 72
+-	mtctr r5
+-	mr	r5, r25
+-_ab8a815a3d735ad3_LBB56_103:
+-	lwzu r6, 4(r3)
+-	lwzu r7, 4(r4)
+-	stwu r6, 4(r5)
+-	stw r7, 176(r5)
+-	bdnz _ab8a815a3d735ad3_LBB56_103
+-	addi r3, r1, 8
+-	addi r4, r25, 48
+-	addi r5, r30, -4
+-	li r6, 16
++	add r4, r22, r24
++	addi r5, r1, 80
++	li r6, 12
+ 	mtctr r6
+-_ab8a815a3d735ad3_LBB56_105:
++_ab8a815a3d735ad3_LBB55_100:
+ 	lwzu r6, 4(r3)
+ 	lwzu r7, 4(r5)
+ 	stwu r6, 4(r4)
+-	stw r7, 64(r4)
+-	bdnz _ab8a815a3d735ad3_LBB56_105
++	stw r7, 176(r4)
++	bdnz _ab8a815a3d735ad3_LBB55_100
++	lis r5, _ab8a815a3d735ad3_ZL19s_previousViewSlots@ha
++	addi r5, r5, _ab8a815a3d735ad3_ZL19s_previousViewSlots@l
++	add r5, r24, r5
++	addi r3, r1, 16
++	addi r4, r30, -4
++	li r6, 16
++	addi r5, r5, 48
++	mtctr r6
++_ab8a815a3d735ad3_LBB55_102:
++	lwzu r6, 4(r3)
++	lwzu r7, 4(r4)
++	stwu r6, 4(r5)
++	stw r7, 64(r5)
++	bdnz _ab8a815a3d735ad3_LBB55_102
+ 	li r3, 1
+ 	stw r3, 0(r25)
+-_ab8a815a3d735ad3_LBB56_107:
+-	lfd f31, 296(r1)
+-	lfd f30, 288(r1)
+-	lfd f29, 280(r1)
+-	lfd f28, 272(r1)
+-	lfd f27, 264(r1)
+-	lfd f26, 256(r1)
+-	lfd f25, 248(r1)
+-	lfd f24, 240(r1)
+-	lfd f23, 232(r1)
+-	lwz r30, 224(r1)
+-	lwz r29, 220(r1)
+-	lwz r28, 216(r1)
+-	lwz r27, 212(r1)
+-	lwz r26, 208(r1)
+-	lwz r25, 204(r1)
+-	lwz r24, 200(r1)
+-	lwz r23, 196(r1)
+-	lwz r22, 192(r1)
+-	lwz r21, 188(r1)
+-	lwz r0, 308(r1)
+-	addi r1, r1, 304
++_ab8a815a3d735ad3_LBB55_104:
++	lfd f31, 312(r1)
++	lfd f30, 304(r1)
++	lfd f29, 296(r1)
++	lfd f28, 288(r1)
++	lfd f27, 280(r1)
++	lfd f26, 272(r1)
++	lfd f25, 264(r1)
++	lfd f24, 256(r1)
++	lfd f23, 248(r1)
++	lwz r30, 240(r1)
++	lwz r29, 236(r1)
++	lwz r28, 232(r1)
++	lwz r27, 228(r1)
++	lwz r26, 224(r1)
++	lwz r25, 220(r1)
++	lwz r24, 216(r1)
++	lwz r23, 212(r1)
++	lwz r22, 208(r1)
++	lwz r21, 204(r1)
++	lwz r20, 200(r1)
++	lwz r19, 196(r1)
++	lwz r0, 324(r1)
++	addi r1, r1, 320
+ 	mtlr r0
+ 	blr
+-_ab8a815a3d735ad3_LBB56_108:
++_ab8a815a3d735ad3_LBB55_105:
+ 	fdivs f29, f1, f2
+-	b _ab8a815a3d735ad3_LBB56_25
+-_ab8a815a3d735ad3_Lfunc_end56:
++	b _ab8a815a3d735ad3_LBB55_25
++_ab8a815a3d735ad3_Lfunc_end55:
+ 
+ 	.align 4
+ _ab8a815a3d735ad3memset:
+-_ab8a815a3d735ad3_Lfunc_begin57:
++_ab8a815a3d735ad3_Lfunc_begin56:
+ 	cmplwi	r5, 0
+ 	beqlr	cr0
+ 	addi r3, r3, -1
+ 	mtctr r5
+-_ab8a815a3d735ad3_LBB57_2:
++_ab8a815a3d735ad3_LBB56_2:
+ 	stbu r4, 1(r3)
+-	bdnz _ab8a815a3d735ad3_LBB57_2
++	bdnz _ab8a815a3d735ad3_LBB56_2
+ 	blr
+-_ab8a815a3d735ad3_Lfunc_end57:
++_ab8a815a3d735ad3_Lfunc_end56:
+ 
+ 	.align 4
+ _ab8a815a3d735ad3_ZL7s_batch:
+@@ -8431,12 +8373,6 @@ _ab8a815a3d735ad3_ZL17s_cloudProbeFrame:
+ _ab8a815a3d735ad3_ZL19s_previousViewSlots:
+ 	.int 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+ 	.align 4
+-_ab8a815a3d735ad3_ZL29s_backgroundPreviousViewSlots:
+-	.int 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+-	.align 4
+-_ab8a815a3d735ad3_ZL20s_backgroundViewCall:
+-	.int 0
+-	.align 4
+ _ab8a815a3d735ad3_L__ModuleStringPool:
+ 	.int	12
+ 	.int	16
+diff --git a/resources/BreathOfTheWild_BetterVR/src/shared.h b/resources/BreathOfTheWild_BetterVR/src/shared.h
+index 5e50cc2..0d8799f 100644
+--- a/resources/BreathOfTheWild_BetterVR/src/shared.h
++++ b/resources/BreathOfTheWild_BetterVR/src/shared.h
+@@ -193,10 +193,6 @@ static inline void noteEffectFrame(uint32 kind, float eyeOffset, uint32 seen, ui
+     _IMPORT_COREINIT_hook_NoteEffectFrame(kind, (eyeOffset < 0.0f) ? 0 : 1, seen, captured, rewritten, low, high);
+ }
+ 
+-// the menu's Staged View Fix row (Reprojection (Debug) card), asked of the host where it is used: 0 Off (every earlier build),
+-// 1 Env, 2 Env+Prev, 3 All; each value includes the ones before it
+-extern "C" uint32 _IMPORT_COREINIT_hook_NoteStagedViewFix(void);
+-
+ static inline void resolveSlot(uint32 uniformBlock, uint32 slot, uint32* outDstVA, uint32* outWordsPerRow) {
+     uint32 ptrA = readU32((void*)uniformBlock, 0);
+     uint32 descTableBase = readU32((void*)ptrA, 0);
+diff --git a/resources/BreathOfTheWild_BetterVR/src/updateEnvUniforms.cpp b/resources/BreathOfTheWild_BetterVR/src/updateEnvUniforms.cpp
+index 92542ee..3ea887e 100644
+--- a/resources/BreathOfTheWild_BetterVR/src/updateEnvUniforms.cpp
++++ b/resources/BreathOfTheWild_BetterVR/src/updateEnvUniforms.cpp
+@@ -159,7 +159,6 @@ extern "C" ATTR_KEEP void recalcEnvViewUniforms(void* modelRenderContext, float
+ 
+     float invEye[12];
+     gameMTXInverse(eyeView, invEye);
+-    const uint32 stagedViewFix = _IMPORT_COREINIT_hook_NoteStagedViewFix();
+ 
+     for (uint32 i = 0; i < count; i++) {
+         EnvViewEntry* e = &s_envViewBlocks[i];
+@@ -167,7 +166,5 @@ extern "C" ATTR_KEEP void recalcEnvViewUniforms(void* modelRenderContext, float
+         uint32 liveBuf = readU32((void*)e->blockPtr, 4);
+         if (liveBuf == 0) continue;
+         gpuWriteWordsLE(liveBuf + e->rowOff, invEye, 12);
+-        // the blob's view, 0x30 after the inverse (the capture matched both): the game staged it at record time
+-        if (stagedViewFix >= 1) gpuWriteWordsLE(liveBuf + e->rowOff + 0x30, eyeView, 12);
+     }
+ }
+diff --git a/resources/BreathOfTheWild_BetterVR/src/updateLightUniforms.cpp b/resources/BreathOfTheWild_BetterVR/src/updateLightUniforms.cpp
+index f9314b4..a93df82 100644
+--- a/resources/BreathOfTheWild_BetterVR/src/updateLightUniforms.cpp
++++ b/resources/BreathOfTheWild_BetterVR/src/updateLightUniforms.cpp
+@@ -144,20 +144,10 @@ static inline float readF32LE(uint32 va) {
+     return *(float*)&tmp;
+ }
+ 
+-// the camera this frame's display list was recorded with. At the record this is the live camera; at the replay the live camera
+-// has moved on, so `baked` reads the view the context's culling array was recorded with (as updateShadows.cpp does) when there
+-// is one
+-static inline bool getRecordCameraView(float* out12, bool baked = false) {
++// the camera this frame's display list was recorded with
++static inline bool getRecordCameraView(float* out12) {
+     uint32 ctx = sModelRenderContextPtr;
+     if (ctx == 0) return false;
+-    if (baked) {
+-        uint32 cullArraySrc = readU32((void*)ctx, 0x0C);
+-        if (cullArraySrc != 0) {
+-            const float* bakedView = (const float*)cullArraySrc;
+-            for (int i = 0; i < 12; i++) out12[i] = bakedView[i];
+-            return true;
+-        }
+-    }
+     void* layer = (void*)readU32((void*)ctx, 0x208);
+     if (layer == nullptr) return false;
+     float* cam = (float*)gameGetRenderCamera(layer);
+@@ -544,7 +534,7 @@ static void recalcPointLights(float eyeOffset, LightRewriteStats* stats) {
+     if (count > cap) count = cap;
+ 
+     float monoView[12];
+-    if (!getRecordCameraView(monoView, _IMPORT_COREINIT_hook_NoteStagedViewFix() >= 3)) return;
++    if (!getRecordCameraView(monoView)) return;
+ 
+     VRSharedMemory* sharedMemL = &gVRSharedMemory.shared;
+     const float* eyeView = (eyeOffset < 0.0f) ? sharedMemL->leftView : sharedMemL->rightView;
+diff --git a/resources/BreathOfTheWild_BetterVR/src/updateUniforms.cpp b/resources/BreathOfTheWild_BetterVR/src/updateUniforms.cpp
+index f61c7b9..da7a204 100644
+--- a/resources/BreathOfTheWild_BetterVR/src/updateUniforms.cpp
++++ b/resources/BreathOfTheWild_BetterVR/src/updateUniforms.cpp
+@@ -244,19 +244,8 @@ struct PreviousViewSlots {
+ 
+ static PreviousViewSlots s_previousViewSlots[2];
+ 
+-// the Divine Beast's background block's own copy (the menu's Staged View Fix row, Env+Prev and All): without it the background
+-// call keeps the slots 11-14 the game recorded, from the camera latch of the record
+-static PreviousViewSlots s_backgroundPreviousViewSlots[2];
+-static uint32 s_backgroundViewCall = 0;
+-
+-// the background recalc (patch_RND_StereoReplay.asm, recalcBackgroundGpuView) says around its hook_recalcGpuView call that it is
+-// the background block's
+-extern "C" ATTR_KEEP void hook_setBackgroundViewCall(uint32 on) {
+-    s_backgroundViewCall = (on != 0 && _IMPORT_COREINIT_hook_NoteStagedViewFix() >= 2) ? 1 : 0;
+-}
+-
+ static void writePreviousViewSlots(uint32 uniformBlock, uint32 eye, const float* viewMtx, const float* viewProjMtx, const float* projMtx, const float* invViewMtx) {
+-    PreviousViewSlots* previous = (s_backgroundViewCall != 0) ? &s_backgroundPreviousViewSlots[eye] : &s_previousViewSlots[eye];
++    PreviousViewSlots* previous = &s_previousViewSlots[eye];
+     if (previous->valid != 0) {
+         writeUniformSlot(uniformBlock, 11, previous->view, 3);
+         writeUniformSlot(uniformBlock, 12, previous->viewProj, 4);
+diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
+index 4216797..570ce9a 100644
+--- a/src/game/botw/camera/stereo_view.cpp
++++ b/src/game/botw/camera/stereo_view.cpp
+@@ -47,9 +47,8 @@ struct BackgroundRecord {
+     // offsets and follows start from, so a frame without a game refresh cannot compound them
+     BEMatrix34 gameView = {};
+     // the background world's position and the scene's base yaw this record was built on, and the XR latch it sampled.
+-    // The Latest head pose rebuilds the written view from these and the replay's own latch, so the backdrop and the
+-    // scene's eye views are built from the same views; Game camera writes view above, the record-time pose
+-    bool latestHeadPose = false;
++    // The replay rebuilds the written view from these and its own latch, so the backdrop and the scene's eye views
++    // are built from the same views
+     float backdropBaseYaw = 0.0f;
+     glm::fvec3 gameBasePos = glm::vec3(0.0f);
+     uint64_t frameSerial = 0;
+@@ -138,14 +137,6 @@ static std::atomic<float> s_backgroundPoseLagMsMax{ 0.0f };
+ static std::atomic<uint32_t> s_backgroundPoseLagCount{ 0 };
+ // the entry's one line saying where the background block's slot-17 rows came from this entry
+ static std::atomic<bool> s_backdropShadowSourceLogged{ false };
+-// the menu's Backdrop Staged Pose row (runtime.cpp): 0 Off, 1 Delta. The staged-views line is logged once per entry and
+-// again after the row changes; at Delta the window below counts the runs rewritten and prints at most once per five seconds
+-static std::atomic<bool> s_stagedViewsLogged{ false };
+-static std::atomic<int> s_stagedPoseSeen{ 0 };
+-static std::atomic<uint32_t> s_stagedPoseCalls{ 0 };
+-static std::atomic<uint32_t> s_stagedPoseRewritten{ 0 };
+-static std::atomic<uint32_t> s_stagedPoseDropped{ 0 };
+-static std::atomic<uint64_t> s_stagedPoseLastNs{ 0 };
+ // the five-second line's shadow-row window: how many backdrop blocks the hook saw, how many had slot-17 rows that
+ // are the game's shadow matrix and were retimed, how many rows were written and how many of those blocks were
+ // retimed in all four cascades, split by eye. A block retimed in all four cascades is the proof that block 22's
+@@ -464,11 +455,6 @@ static void ClearBackgroundEntryState() {
+     ResetBackgroundPoseSpread();
+     ResetBeastEffectWindows();
+     s_backdropShadowSourceLogged.store(false, std::memory_order_relaxed);
+-    s_stagedViewsLogged.store(false, std::memory_order_relaxed);
+-    s_stagedPoseCalls.store(0, std::memory_order_relaxed);
+-    s_stagedPoseRewritten.store(0, std::memory_order_relaxed);
+-    s_stagedPoseDropped.store(0, std::memory_order_relaxed);
+-    s_stagedPoseLastNs.store(0, std::memory_order_relaxed);
+     s_backdropShadowPrepared.store(0, std::memory_order_relaxed);
+     s_backdropShadowRetimed.store(0, std::memory_order_relaxed);
+     s_backdropShadowRows.store(0, std::memory_order_relaxed);
+@@ -1374,40 +1360,30 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+         // the hold does not apply. When the scene's base is the game's render camera (an event), the background
+         // camera is that camera plus the relation, so its own yaw is the backdrop's base and nothing is added. The
+         // relation is measured on every frame where the background camera's source is the pose the scene uses; a
+-        // held cutscene's camera carries no head, so it uses the relation measured before it started. The game-camera
+-        // choice keeps the previous behaviour bit for bit.
+-        const bool latestHeadPose = settings.backdropLatestHeadPose.load();
+-        // the game-camera choice's base for the yaw line is the game camera's own, the pose it wrote before this
+-        // hook's roll row; the latest choice replaces it below with the scene's base
+-        float backdropBaseYaw = gameYaw - appliedHeadYaw;
++        // held cutscene's camera carries no head, so it uses the relation measured before it started.
++        float backdropBaseYaw = gameOwnYaw - appliedHeadYaw;
+         // the background camera is the gameplay pose plus the relation: its yaw, less that pose's head yaw, less the
+         // scene's base yaw, leaves the relation alone. Only a frame with no game frame since the gameplay write is
+         // measured, so the head yaw taken off is the one that camera was derived with; a new Beast's relation then
+-        // replaces the last one. Measured in both head-pose choices, so switching back to Latest has it at once.
++        // replaces the last one.
+         if (sceneBase.has_value() && gameplayHeadYaw.has_value() && Camera::GetFramesSinceLastUpdate() == 0) {
+             s_backgroundWorldRelation.Update(NormalizeDegrees(gameOwnYaw - appliedHeadYaw - sceneBaseYaw), record.recordedAtNs);
+         }
+-        if (latestHeadPose) {
+-            if (!sceneBase.has_value()) {
+-                backdropBaseYaw = gameOwnYaw;
+-            }
+-            else if (s_backgroundWorldRelation.has) {
+-                backdropBaseYaw = NormalizeDegrees(sceneBaseYaw + s_backgroundWorldRelation.degrees);
+-            }
+-            else {
+-                // an entry whose first frames are a held third-person cutscene, before any gameplay frame measured the
+-                // relation: the game camera's own base is all there is
+-                backdropBaseYaw = NormalizeDegrees(gameOwnYaw - appliedHeadYaw);
+-            }
+-            // this record's latch: what the game's view block holds until the replay rewrites it
+-            const BackgroundPose pose = BuildBackgroundPose(gameBasePos, backdropBaseYaw, headPose, headOnlyPitch, headRoll, headYawContinuous, separatedEyes);
+-            worldRot = pose.rotation;
+-            basePos = pose.position;
++        if (!sceneBase.has_value()) {
++            backdropBaseYaw = gameOwnYaw;
++        }
++        else if (s_backgroundWorldRelation.has) {
++            backdropBaseYaw = NormalizeDegrees(sceneBaseYaw + s_backgroundWorldRelation.degrees);
+         }
+         else {
+-            worldRot = AdjustBackgroundRotation(worldRot, headOnlyPitch, headRoll, headYawContinuous);
+-            basePos = ApplyBackgroundPositionOffsets(gameBasePos, worldRot);
++            // an entry whose first frames are a held third-person cutscene, before any gameplay frame measured the
++            // relation: the game camera's own base is all there is
++            backdropBaseYaw = NormalizeDegrees(gameOwnYaw - appliedHeadYaw);
+         }
++        // this record's latch: what the game's view block holds until the replay rewrites it
++        const BackgroundPose pose = BuildBackgroundPose(gameBasePos, backdropBaseYaw, headPose, headOnlyPitch, headRoll, headYawContinuous, separatedEyes);
++        worldRot = pose.rotation;
++        basePos = pose.position;
+ 
+         // the pitch actually written at the pose rows' defaults, beside the game camera's and the head's
+         float backdropPitch = 0.0f;
+@@ -1418,12 +1394,11 @@ static void hook_ModifyProjectionUsingCamera(PPCInterpreter_t* hCPU) {
+         // of the head pose on top. Writing the matrix and pos/at/up from that one rotation, exactly as
+         // hook_GetRenderCamera writes the main camera, makes the four fields one pose: whether the draw reads the
+         // matrix or rebuilds the look-at, it gets the view recorded below, so the view block's slot 0 matches and the
+-        // replay can write it for each eye. The replay rebuilds the same pose from its own latch for Latest.
++        // replay can write it for each eye. The replay rebuilds the same pose from its own latch.
+         SetCameraWorld(camera, glm::translate(glm::identity<glm::fmat4>(), basePos) * glm::mat4_cast(worldRot));
+ 
+         record.view = camera.mtx;
+         record.gameView = gameView;
+-        record.latestHeadPose = latestHeadPose;
+         record.backdropBaseYaw = backdropBaseYaw;
+         record.gameBasePos = gameBasePos;
+         record.frameSerial = views->frameSerial;
+@@ -1679,10 +1654,9 @@ static std::string BackgroundDebugSummary() {
+     const std::string near = settings.backdropNearOverride.load() > 0.0f
+         ? fmt::format("{:.2f}", settings.backdropNearOverride.load())
+         : std::string("game");
+-    return fmt::format(" debug: show {} perEye {} headPose {} shadows {} push {:.2f} near {} pitchFollow {:.2f} pitchOffset {:+.0f} yawFollow {:.2f} rollFollow {:.2f} height {:+.0f} distance {:.0f} size {:.2f} eyeSeparation {:.2f}",
++    return fmt::format(" debug: show {} perEye {} shadows {} push {:.2f} near {} pitchFollow {:.2f} pitchOffset {:+.0f} yawFollow {:.2f} rollFollow {:.2f} height {:+.0f} distance {:.0f} size {:.2f} eyeSeparation {:.2f}",
+         settings.backdropShow.load() ? "on" : "off",
+         settings.backdropPerEye.load() ? "on" : "off",
+-        settings.backdropLatestHeadPose.load() ? "latest" : "game",
+         settings.backdropShadowFrame.load() ? "backdrop" : "main",
+         settings.backdropDepthPush.load(), near,
+         settings.backdropPitchFollow.load(), settings.backdropPitchOffset.load(), settings.backdropYawFollow.load(),
+@@ -2174,281 +2148,6 @@ static void hook_PrepareBackdropShadowRows(PPCInterpreter_t* hCPU) {
+     hCPU->gpr[3] = 0;
+ }
+ 
+-extern "C" int BetterVR_PS5_BackdropStagedPose();
+-
+-// The Backdrop Staged Pose row's probe and rewrite (Divine Beast Backdrop (Debug) card). Everything the game staged
+-// from the background camera object, which the record hook wrote with the record pose, keeps that pose in block 22
+-// unless something rewrites it: the replay's slots 0-7 and slot 17's shadow rows are the only ones that are. This looks at
+-// the block's own slots for 3x4 runs equal to one of five view matrices, within BlockViewMatches' tolerance: V_rec
+-// (the record pose), inv(V_rec), V_mainrec (the main camera's record view), inv(V_mainrec) and V_live (this eye's
+-// replay view); and at the pack's captured env blobs (the same shape loop's blobs) for the same five. The first call
+-// of an entry, and the first after the row changes, logs what it found; that probe also reads the block's own slot-34
+-// env blob and its slots 32-47, and prints the descriptor offsets and buffer bases of slots 2, 3, 13, 14 and 34 of both
+-// blocks, while the rewrite below stays on the slots 0-31 runs. At Delta a run equal to V_rec is staged as V_live and
+-// one equal to inv(V_rec) as inv(V_live); nothing else is written, so a run that is none of the five is never touched.
+-// The env blobs are frame-wide and shared with the main pass, so they are only ever read.
+-// Called from recalcBackgroundGpuView before its recalc, with r3 = the staging area, r4 = the pack's s_envViewBlocks,
+-// r5 = the frame's env capture count and f1 = the eye offset; returns the staged rows' address in r3, or 0.
+-static void hook_PrepareBackdropStagedViews(PPCInterpreter_t* hCPU) {
+-    hCPU->instructionPointer = hCPU->sprNew.LR;
+-
+-    const uint32_t stagingAddress = hCPU->gpr[3];
+-    const uint32_t envBlocksAddress = hCPU->gpr[4];
+-    const uint32_t envCount = std::min<uint32_t>(hCPU->gpr[5], 8);
+-    const bool left = hCPU->fpr[1].fp0 < 0.0f;
+-    hCPU->gpr[3] = 0;
+-
+-    const BackgroundGpuViewState& state = s_backgroundGpuViewState;
+-    if (!state.prepared) {
+-        return;
+-    }
+-    const int mode = BetterVR_PS5_BackdropStagedPose();
+-    const bool delta = mode == 1;
+-    if (s_stagedPoseSeen.exchange(mode, std::memory_order_relaxed) != mode) {
+-        s_stagedViewsLogged.store(false, std::memory_order_relaxed);
+-        s_stagedPoseCalls.store(0, std::memory_order_relaxed);
+-        s_stagedPoseRewritten.store(0, std::memory_order_relaxed);
+-        s_stagedPoseDropped.store(0, std::memory_order_relaxed);
+-        s_stagedPoseLastNs.store(0, std::memory_order_relaxed);
+-    }
+-    const bool probe = !s_stagedViewsLogged.load(std::memory_order_relaxed);
+-    if (!delta && !probe) {
+-        return;
+-    }
+-
+-    constexpr uint32_t kSlots = 32;
+-    constexpr uint32_t kProbeSlots = 48;
+-    constexpr uint32_t kRowsPerSlot = 8;
+-    constexpr uint32_t kEnvSlot = 34;
+-    constexpr uint32_t kEnvBlobBytes = 0x1000;
+-    constexpr uint32_t kEnvEntryBytes = 60;
+-    constexpr uint32_t kRunRows = 3;
+-
+-    const uint32_t backgroundBlock = state.blockEntry + 4;
+-    const uint32_t tableAddress = stagingAddress + kStagingEntry * kShadowEntryBytes;
+-    if (!IsCodecaveRange(state.sharedMemAddress, sizeof(VRSharedMemory))
+-        || (delta && !IsCodecaveRange(tableAddress, kStagedEntries * kShadowEntryBytes))
+-        || (envCount > 0 && !IsCodecaveRange(envBlocksAddress, 8 * kEnvEntryBytes))) {
+-        return;
+-    }
+-    VRSharedMemory sharedMem = {};
+-    Guest::Read(state.sharedMemAddress, &sharedMem);
+-    const BEMatrix34& liveEye = left ? sharedMem.leftView : sharedMem.rightView;
+-    if (liveEye.x_x.getLE() == 0.0f && liveEye.y_y.getLE() == 0.0f && liveEye.z_z.getLE() == 0.0f) {
+-        return;
+-    }
+-
+-    // the five views, as the 12 floats a run holds (three rows of x, y, z, translation). An inverse is taken in
+-    // double from the 3x4 with the bottom row 0,0,0,1
+-    enum { kRec, kRecInverse, kMainRec, kMainRecInverse, kLive, kKinds };
+-    static const char* const kKindNames[kKinds] = { "V_rec", "inv(V_rec)", "V_mainrec", "inv(V_mainrec)", "V_live" };
+-    const auto inverse12 = [](const float in[12], float out[12]) {
+-        glm::dmat4 matrix(1.0);
+-        for (int row = 0; row < 3; row++) {
+-            for (int column = 0; column < 4; column++) matrix[column][row] = in[row * 4 + column];
+-        }
+-        const glm::dmat4 inverted = glm::inverse(matrix);
+-        for (int row = 0; row < 3; row++) {
+-            for (int column = 0; column < 4; column++) out[row * 4 + column] = (float)inverted[column][row];
+-        }
+-    };
+-    float views[kKinds][12];
+-    ViewToFloats(state.recordView, views[kRec]);
+-    inverse12(views[kRec], views[kRecInverse]);
+-    ViewToFloats(state.mainRecordViewLE, views[kMainRec]);
+-    inverse12(views[kMainRec], views[kMainRecInverse]);
+-    ViewToFloats(liveEye, views[kLive]);
+-    // an unreadable main record view has no inverse worth comparing against
+-    const bool haveMainRecord = views[kMainRec][0] != 0.0f || views[kMainRec][5] != 0.0f || views[kMainRec][10] != 0.0f;
+-
+-    // the kinds the 12 floats at address (rows `stride` bytes apart) equal, as a bit set
+-    const auto kindsAt = [&](uint32_t address, uint32_t stride) {
+-        float first = ReadGuestFloatLE(address);
+-        uint32_t bits = 0;
+-        bool candidate = false;
+-        for (int kind = 0; kind < kKinds; kind++) {
+-            if (std::fabs(first - views[kind][0]) <= 0.001f && !((kind == kMainRec || kind == kMainRecInverse) && !haveMainRecord)) candidate = true;
+-        }
+-        if (!candidate) return bits;
+-        float run[12];
+-        for (uint32_t row = 0; row < kRunRows; row++) {
+-            for (uint32_t column = 0; column < 4; column++) run[row * 4 + column] = ReadGuestFloatLE(address + row * stride + column * 4);
+-        }
+-        for (int kind = 0; kind < kKinds; kind++) {
+-            if ((kind == kMainRec || kind == kMainRecInverse) && !haveMainRecord) continue;
+-            if (BlockViewMatches(run, views[kind])) bits |= 1u << kind;
+-        }
+-        return bits;
+-    };
+-    const auto kindsText = [&](uint32_t bits) {
+-        std::string text;
+-        for (int kind = 0; kind < kKinds; kind++) {
+-            if (bits & (1u << kind)) text += (text.empty() ? "" : "/") + std::string(kKindNames[kind]);
+-        }
+-        return text;
+-    };
+-
+-    struct Found {
+-        uint32_t slot;
+-        uint32_t row;
+-        uint32_t address;
+-        uint32_t stride;
+-        uint32_t bits;
+-        bool bottomRow;
+-    };
+-    std::vector<Found> found;
+-    for (uint32_t slot = 0; slot < kSlots; slot++) {
+-        uint32_t slotBase = 0;
+-        uint32_t stride = 0;
+-        if (!ReadUniformBlockSlotRows(backgroundBlock, slot, slotBase, stride) || slotBase == 0) continue;
+-        for (uint32_t row = 0; row < kRowsPerSlot; row++) {
+-            const uint32_t address = slotBase + row * stride;
+-            if (!IsGuestRange(address, (kRunRows + 1) * stride)) break;
+-            const uint32_t bits = kindsAt(address, stride);
+-            if (bits == 0) continue;
+-            bool duplicate = false;
+-            for (const Found& other : found) duplicate = duplicate || other.address == address;
+-            if (duplicate) continue;
+-            // a 16-float run is the same three rows with a fourth that reads 0, 0, 0, 1
+-            const bool bottomRow = ReadGuestFloatLE(address + 3 * stride) == 0.0f && ReadGuestFloatLE(address + 3 * stride + 4) == 0.0f
+-                && ReadGuestFloatLE(address + 3 * stride + 8) == 0.0f && ReadGuestFloatLE(address + 3 * stride + 12) == 1.0f;
+-            found.push_back({ slot, row, address, stride, bits, bottomRow });
+-        }
+-    }
+-
+-    uint32_t rowCount = 0;
+-    uint32_t rewritten = 0;
+-    uint32_t dropped = 0;
+-    if (delta) {
+-        // a run equal to V_rec becomes V_live, one equal to inv(V_rec) becomes inv(V_live); anything else is left
+-        float liveInverse[12];
+-        inverse12(views[kLive], liveInverse);
+-        StagedRow rows[kMaxStagedRows] = {};
+-        for (const Found& run : found) {
+-            const bool isRec = (run.bits & (1u << kRec)) != 0;
+-            const bool isRecInverse = (run.bits & (1u << kRecInverse)) != 0;
+-            if (isRec == isRecInverse) continue;
+-            if (rowCount + kRunRows > kMaxStagedRows) {
+-                dropped++;
+-                continue;
+-            }
+-            const float* source = isRec ? views[kLive] : liveInverse;
+-            for (uint32_t row = 0; row < kRunRows; row++) {
+-                StagedRow& out = rows[rowCount++];
+-                out.dst = run.address + row * run.stride;
+-                for (uint32_t column = 0; column < 4; column++) out.words[column] = source[row * 4 + column];
+-            }
+-            rewritten++;
+-        }
+-        if (rowCount > 0) {
+-            Guest::Set(tableAddress, rowCount);
+-            Guest::Write(tableAddress + sizeof(uint32_t), rows);
+-            hCPU->gpr[3] = tableAddress;
+-        }
+-        s_stagedPoseCalls.fetch_add(1, std::memory_order_relaxed);
+-        s_stagedPoseRewritten.fetch_add(rewritten, std::memory_order_relaxed);
+-        s_stagedPoseDropped.fetch_add(dropped, std::memory_order_relaxed);
+-    }
+-
+-    if (probe && !s_stagedViewsLogged.exchange(true, std::memory_order_relaxed)) {
+-        std::string blockText;
+-        for (const Found& run : found) {
+-            blockText += fmt::format("{}slot {} row {}{} = {}", blockText.empty() ? "" : ", ", run.slot, run.row, run.bottomRow ? " (+0,0,0,1)" : "", kindsText(run.bits));
+-        }
+-        if (blockText.empty()) blockText = "none";
+-        const uint32_t blockNumber = (state.blockEntry - state.shaderCtxField4) / 48;
+-        // the probe's wider read: slots above the rewrite's 32, log only, so Delta still rewrites exactly the runs it
+-        // found in slots 0-31
+-        std::vector<Found> probeFound;
+-        for (uint32_t slot = kSlots; slot < kProbeSlots; slot++) {
+-            uint32_t slotBase = 0;
+-            uint32_t stride = 0;
+-            if (!ReadUniformBlockSlotRows(backgroundBlock, slot, slotBase, stride) || slotBase == 0) continue;
+-            for (uint32_t row = 0; row < kRowsPerSlot; row++) {
+-                const uint32_t address = slotBase + row * stride;
+-                if (!IsGuestRange(address, (kRunRows + 1) * stride)) break;
+-                const uint32_t bits = kindsAt(address, stride);
+-                if (bits == 0) continue;
+-                bool duplicate = false;
+-                for (const Found& other : found) duplicate = duplicate || other.address == address;
+-                for (const Found& other : probeFound) duplicate = duplicate || other.address == address;
+-                if (duplicate) continue;
+-                const bool bottomRow = ReadGuestFloatLE(address + 3 * stride) == 0.0f && ReadGuestFloatLE(address + 3 * stride + 4) == 0.0f
+-                    && ReadGuestFloatLE(address + 3 * stride + 8) == 0.0f && ReadGuestFloatLE(address + 3 * stride + 12) == 1.0f;
+-                probeFound.push_back({ slot, row, address, stride, bits, bottomRow });
+-            }
+-        }
+-        std::string probeText;
+-        for (const Found& run : probeFound) {
+-            probeText += fmt::format("{}slot {} row {}{} = {}", probeText.empty() ? "" : ", ", run.slot, run.row, run.bottomRow ? " (+0,0,0,1)" : "", kindsText(run.bits));
+-        }
+-        if (probeText.empty()) probeText = "none";
+-        // the block's own slot-34 env blob, the same 12-float scan the captured blobs get
+-        std::string ownEnvText;
+-        uint32_t ownEnvBase = 0;
+-        uint32_t ownEnvStride = 0;
+-        if (ReadUniformBlockSlotRows(backgroundBlock, kEnvSlot, ownEnvBase, ownEnvStride) && IsGuestRange(ownEnvBase, kEnvBlobBytes)) {
+-            for (uint32_t offset = 0; offset + 48 <= kEnvBlobBytes; offset += 16) {
+-                const uint32_t bits = kindsAt(ownEnvBase + offset, 16);
+-                if (bits == 0) continue;
+-                ownEnvText += fmt::format("{}block {} +0x{:X} = {}", ownEnvText.empty() ? "" : ", ", blockNumber, offset, kindsText(bits));
+-            }
+-        }
+-        if (ownEnvText.empty()) ownEnvText = "none";
+-        // the env blobs the pack captured this frame (updateEnvUniforms.cpp: only blobs whose view matches the main
+-        // record view are kept), 12 contiguous floats at each 16 bytes of the blob
+-        std::string envText;
+-        for (uint32_t i = 0; i < envCount; i++) {
+-            const uint32_t entry = envBlocksAddress + i * kEnvEntryBytes;
+-            const uint32_t blockPtr = ReadGuestU32(entry);
+-            uint32_t blobBase = 0;
+-            uint32_t blobStride = 0;
+-            if (blockPtr == 0 || !ReadUniformBlockSlotRows(blockPtr, kEnvSlot, blobBase, blobStride) || !IsGuestRange(blobBase, kEnvBlobBytes)) continue;
+-            for (uint32_t offset = 0; offset + 48 <= kEnvBlobBytes; offset += 16) {
+-                const uint32_t bits = kindsAt(blobBase + offset, 16);
+-                if (bits == 0) continue;
+-                envText += fmt::format("{}block {} +0x{:X} = {}", envText.empty() ? "" : ", ", i, offset, kindsText(bits));
+-            }
+-        }
+-        if (envText.empty()) envText = "none";
+-        Log::print<INFO>("[bgcam] staged views ({} eye, Backdrop Staged Pose {}): block {} slots: {}; slots {}-{}: {}; block {} env: {}; env: {} captured block(s) this frame, runs: {}{}",
+-            left ? "left" : "right", delta ? "Delta" : "Off", blockNumber, blockText, kSlots, kProbeSlots - 1, probeText, blockNumber, ownEnvText, envCount, envText,
+-            delta ? fmt::format("; {} run(s) rewritten, {} not staged for room", rewritten, dropped) : std::string());
+-        // one compact line saying where the slots the probe names are, for both the backdrop's block and the main one
+-        const uint32_t mainBlock = state.shaderCtxField4 + 4;
+-        const uint32_t descriptorSlots[] = { 2, 3, 13, 14, 34 };
+-        const auto descriptorText = [&](uint32_t block) {
+-            std::string text;
+-            for (uint32_t slot : descriptorSlots) {
+-                uint32_t slotBase = 0;
+-                uint32_t stride = 0;
+-                if (!ReadUniformBlockSlotRows(block, slot, slotBase, stride)) {
+-                    text += fmt::format("{}slot {} none", text.empty() ? "" : ", ", slot);
+-                    continue;
+-                }
+-                const uint32_t base = ReadGuestU32(block + 4);
+-                text += fmt::format("{}slot {} +0x{:X} stride 0x{:X} base 0x{:08X}", text.empty() ? "" : ", ", slot, slotBase - base, stride, base);
+-            }
+-            return text;
+-        };
+-        Log::print<INFO>("[bgcam] backdrop slots ({} eye, Backdrop Staged Pose {}): block {}: {}; block 0: {}",
+-            left ? "left" : "right", delta ? "Delta" : "Off", blockNumber, descriptorText(backgroundBlock), descriptorText(mainBlock));
+-    }
+-
+-    if (delta) {
+-        const uint64_t now = GetTimeStamp();
+-        uint64_t last = s_stagedPoseLastNs.load(std::memory_order_relaxed);
+-        if (last == 0) {
+-            s_stagedPoseLastNs.compare_exchange_strong(last, now, std::memory_order_relaxed);
+-        }
+-        else if (now - last >= kBackgroundSummaryIntervalNs && s_stagedPoseLastNs.compare_exchange_strong(last, now, std::memory_order_relaxed)) {
+-            Log::print<INFO>("[bgcam] staged pose Delta: {} run(s) rewritten, {} not staged for room, in {} call(s) in the last window",
+-                s_stagedPoseRewritten.exchange(0, std::memory_order_relaxed), s_stagedPoseDropped.exchange(0, std::memory_order_relaxed),
+-                s_stagedPoseCalls.exchange(0, std::memory_order_relaxed));
+-        }
+-    }
+-}
+-
+ // the pack's star camera (updateParticles.cpp, recalcStarCamera) calls this with the translation terms of the star view
+ // it is about to rewrite, before it does. r3 is 1 while a Divine Beast's background is drawn (the stars then go without
+ // the translation) and 0 otherwise; in a Beast the translation's length goes to the summary's window.
+@@ -2588,16 +2287,6 @@ static void hook_NoteGlowProbe(PPCInterpreter_t* hCPU) {
+     }
+ }
+ 
+-extern "C" int BetterVR_PS5_StagedViewFix();
+-
+-// the pack's per-eye recalcs (updateEnvUniforms.cpp, updateUniforms.cpp, updateLightUniforms.cpp) ask which camera data the
+-// game staged at record time they also rewrite: r3 is the menu's Staged View Fix row (Reprojection (Debug) card, runtime.cpp), 0
+-// Off, 1 Env, 2 Env+Prev, 3 All
+-static void hook_NoteStagedViewFix(PPCInterpreter_t* hCPU) {
+-    hCPU->instructionPointer = hCPU->sprNew.LR;
+-    hCPU->gpr[3] = (uint32_t)BetterVR_PS5_StagedViewFix();
+-}
+-
+ static std::atomic<uint64_t> s_effectsLastSummaryNs{ 0 };
+ 
+ // the [effects] line, at most one per five seconds, in the open world as well as in a Beast. Called on the left eye's
+@@ -2709,34 +2398,31 @@ static void hook_PrepareBackgroundGpuView(PPCInterpreter_t* hCPU) {
+         return;
+     }
+ 
+-    // The Latest head pose is rebuilt here, at the display-list replay, from the same XR latch the scene's own eye
+-    // views were just built from (hook_GetRenderCamera samples it earlier in this replay): the record's latch was
+-    // taken at the stage post-calc, before StartFrame advanced it, so writing the recorded view would leave the
+-    // backdrop one frame behind the scene. The base yaw and position are the record's, because they are the game's
+-    // background world and not a head pose. Game camera keeps the recorded view, the previous build's pose.
+-    std::optional<Tracking::HeadViews> liveViews;
++    // The head pose is rebuilt here, at the display-list replay, from the same XR latch the scene's own eye views
++    // were just built from (hook_GetRenderCamera samples it earlier in this replay): the record's latch was taken at
++    // the stage post-calc, before StartFrame advanced it, so writing the recorded view would leave the backdrop one
++    // frame behind the scene. The base yaw and position are the record's, because they are the game's background world
++    // and not a head pose.
++    std::optional<Tracking::HeadViews> liveViews = Tracking::Views();
+     BackgroundPose livePose = {};
+     bool hasLivePose = false;
+-    if (record.latestHeadPose) {
+-        liveViews = Tracking::Views();
+-        if (liveViews.has_value()) {
+-            const glm::mat4 headPose = liveViews->MiddlePose();
+-            float headPitch = 0.0f;
+-            float headYaw = 0.0f;
+-            CameraPitchYawDegrees(headPose, headPitch, headYaw);
+-            const float headRoll = CameraRollDegrees(headPose);
+-            const float headYawContinuous = record.hasHeadYaw
+-                ? record.headYawContinuous + ShortestAngleDegrees(record.headYaw, headYaw)
+-                : headYaw;
+-            livePose = BuildBackgroundPose(record.gameBasePos, record.backdropBaseYaw, headPose, headPitch, headRoll, headYawContinuous, record.separatedEyes);
+-            hasLivePose = true;
+-            // the match below may run before this view is written (the first eye of the frame, or a block the game
+-            // has not refreshed): accept it beside the recorded and last written views
+-            record.hasPendingView = true;
+-            record.pendingView = livePose.view;
+-            record.pendingViewLeft = livePose.viewLeft;
+-            record.pendingViewRight = livePose.viewRight;
+-        }
++    if (liveViews.has_value()) {
++        const glm::mat4 headPose = liveViews->MiddlePose();
++        float headPitch = 0.0f;
++        float headYaw = 0.0f;
++        CameraPitchYawDegrees(headPose, headPitch, headYaw);
++        const float headRoll = CameraRollDegrees(headPose);
++        const float headYawContinuous = record.hasHeadYaw
++            ? record.headYawContinuous + ShortestAngleDegrees(record.headYaw, headYaw)
++            : headYaw;
++        livePose = BuildBackgroundPose(record.gameBasePos, record.backdropBaseYaw, headPose, headPitch, headRoll, headYawContinuous, record.separatedEyes);
++        hasLivePose = true;
++        // the match below may run before this view is written (the first eye of the frame, or a block the game
++        // has not refreshed): accept it beside the recorded and last written views
++        record.hasPendingView = true;
++        record.pendingView = livePose.view;
++        record.pendingViewLeft = livePose.viewLeft;
++        record.pendingViewRight = livePose.viewRight;
+     }
+ 
+     // The view-block line never reports the entry's first frames: the block still holds the previous entry's view
+@@ -3146,11 +2832,9 @@ void StereoView::RegisterHooks() {
+     CemuHost::RegisterHook("hook_ProbeBackgroundShadowContext", &hook_ProbeBackgroundShadowContext);
+     CemuHost::RegisterHook("hook_NoteStarView", &hook_NoteStarView);
+     CemuHost::RegisterHook("hook_NoteGlowProbe", &hook_NoteGlowProbe);
+-    CemuHost::RegisterHook("hook_NoteStagedViewFix", &hook_NoteStagedViewFix);
+     CemuHost::RegisterHook("hook_NoteEffectFrame", &hook_NoteEffectFrame);
+     CemuHost::RegisterHook("hook_PrepareBackgroundGpuView", &hook_PrepareBackgroundGpuView);
+     CemuHost::RegisterHook("hook_PrepareBackdropShadowRows", &hook_PrepareBackdropShadowRows);
+-    CemuHost::RegisterHook("hook_PrepareBackdropStagedViews", &hook_PrepareBackdropStagedViews);
+     CemuHost::RegisterHook("hook_RestoreBackgroundGpuView", &hook_RestoreBackgroundGpuView);
+     CemuHost::RegisterHook("hook_GetRenderProjection", &hook_GetRenderProjection);
+     CemuHost::RegisterHook("hook_CheckIfCameraCanSeePos", &hook_CheckIfCameraCanSeePos);
+diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
+index 2aa74ef..d25e3c6 100644
+--- a/src/rendering/imgui_menus.cpp
++++ b/src/rendering/imgui_menus.cpp
+@@ -1756,24 +1756,6 @@ void RND_Renderer::ImGuiOverlay::DrawSystemPage(bool* changed) {
+             DrawSetting(nullptr, "Per-eye Projection", "Off writes nothing to the background block: upstream's single projection.", [&]() {
+                 DrawDebugChoice("BackdropPerEye", settings.backdropPerEye, "On", "Off", changed);
+             });
+-            DrawSetting(nullptr, "Head pose", "Latest rebuilds the backdrop's view from the scene's own latch at replay; Game camera keeps the pose the game's background camera carried, one update old.", [&]() {
+-                DrawDebugChoice("BackdropHeadPose", settings.backdropLatestHeadPose, "Latest", "Game camera", changed);
+-            });
+-#if defined(__PROSPERO__)
+-            DrawSetting(nullptr, "Backdrop Staged Pose", "For the backdrop's lights and shadows that lag behind head shakes with Head pose Latest. Off is what earlier builds do. Delta gives the values the game staged from its background camera, in the backdrop's own block, this eye's view instead of the pose the camera had one update ago. Shake your head at the lake in a Beast with Head pose Latest, with Off and with Delta, and say whether the lag changed or any lighting turned wrong. Off in every run.", [&]() {
+-                const char* labels[2] = { "Off", "Delta" };
+-                bool reset = false;
+-                const int pressed = DrawDebugChoices("BackdropStagedPose", settings.backdropStagedPose.load(), labels, 2, settings.backdropStagedPose.load() == settings.backdropStagedPose.defaultValue, &reset);
+-                if (pressed >= 0) {
+-                    settings.backdropStagedPose = pressed;
+-                    *changed = true;
+-                }
+-                if (reset) {
+-                    settings.backdropStagedPose.Reset();
+-                    *changed = true;
+-                }
+-            });
+-#endif
+             DrawSetting(nullptr, "Backdrop shadows", "Backdrop view reads block 22's own shadow rows, the game's copy of the main eye's matrix, and retimes them to the view the backdrop is drawn with, so the mountains' shadows stay on them; Main view leaves the block's rows as the game recorded them, the previous build.", [&]() {
+                 DrawDebugChoice("BackdropShadowFrame", settings.backdropShadowFrame, "Backdrop view", "Main view", changed);
+             });
+@@ -1820,19 +1802,6 @@ void RND_Renderer::ImGuiOverlay::DrawSystemPage(bool* changed) {
+ #if defined(__PROSPERO__)
+         // the diagnostic rows left after the console tests, live: the defaults are what every earlier build did
+         if (BeginCard("##ReprojectionDebug", "Reprojection (Debug)", false)) {
+-            DrawSetting(nullptr, "Staged View Fix", "For lights and shading that lag behind fast head shakes. Off is what earlier builds do. Env also gives the environment data (sun glitter on water) the eye's view; Env+Prev also gives the Divine Beast's background its own previous-view data; All also corrects the point lights from the camera view the frame was recorded with. Each value includes the ones before it. Shake your head at the lake's sun glitter and at Vah Ruta's mountains with each value, and say whether the lag changed or any lighting turned wrong. Off in every run.", [&]() {
+-                const char* labels[4] = { "Off", "Env", "Env+Prev", "All" };
+-                bool reset = false;
+-                const int pressed = DrawDebugChoices("StagedViewFix", settings.stagedViewFix.load(), labels, 4, settings.stagedViewFix.load() == settings.stagedViewFix.defaultValue, &reset);
+-                if (pressed >= 0) {
+-                    settings.stagedViewFix = pressed;
+-                    *changed = true;
+-                }
+-                if (reset) {
+-                    settings.stagedViewFix.Reset();
+-                    *changed = true;
+-                }
+-            });
+             DrawSetting(nullptr, "Capture", "Saves about 1 second (60 frames) of the left and right pictures as they are sent to the headset, with each frame's head pose, to the captures folder. Does nothing while a capture is running.", [&]() {
+                 if (WideButton("Capture Both Eyes (Debug)")) {
+                     BetterVR_PS5_CaptureBothEyes();
+diff --git a/src/utils/mod_settings.cpp b/src/utils/mod_settings.cpp
+index bf596bd..28086ec 100644
+--- a/src/utils/mod_settings.cpp
++++ b/src/utils/mod_settings.cpp
+@@ -14,7 +14,7 @@ bool ModSettings::IsDebuggingToolsEnabled() const {
+ 
+ bool ModSettings::IsBackdropDebugDefault() const {
+     const auto atDefault = [](float value, float defaultValue) { return std::fabs(value - defaultValue) < 0.0005f; };
+-    return backdropShow.load() && backdropPerEye.load() && backdropLatestHeadPose.load()
++    return backdropShow.load() && backdropPerEye.load()
+         && backdropShadowFrame.load()
+         && atDefault(backdropDepthPush.load(), 0.0f) && atDefault(backdropNearOverride.load(), 0.10f)
+         && atDefault(backdropPitchFollow.load(), 1.0f) && atDefault(backdropPitchOffset.load(), 0.0f)
+@@ -26,7 +26,6 @@ bool ModSettings::IsBackdropDebugDefault() const {
+ void ModSettings::ResetBackdropDebug() {
+     backdropShow.Reset();
+     backdropPerEye.Reset();
+-    backdropLatestHeadPose.Reset();
+     backdropShadowFrame.Reset();
+     backdropDepthPush.Reset();
+     backdropNearOverride.Reset();
+diff --git a/src/utils/mod_settings.h b/src/utils/mod_settings.h
+index 9743181..62ca890 100644
+--- a/src/utils/mod_settings.h
++++ b/src/utils/mod_settings.h
+@@ -7,12 +7,6 @@
+ 
+ class ModSettingBase;
+ 
+-#if defined(__PROSPERO__)
+-// the Reprojection (Debug) card's row (port/bettervr/xr/runtime.cpp)
+-extern "C" void BetterVR_PS5_SetStagedViewFix(int mode);
+-extern "C" void BetterVR_PS5_SetBackdropStagedPose(int mode);
+-#endif
+-
+ inline std::vector<ModSettingBase*>& SettingRegistry() {
+     static std::vector<ModSettingBase*> registry;
+     return registry;
+@@ -331,44 +325,6 @@ public:
+     }
+ };
+ 
+-#if defined(__PROSPERO__)
+-// A choice among a few values (0 to count - 1) that is never kept: the default in every run (the file always says the
+-// default, and a value read from a file is ignored), an onChange call on every set. For a debug row that must not outlive
+-// the session.
+-class SessionChoiceSetting : public ModSetting<int> {
+-private:
+-    void (*m_onChange)(int);
+-    int m_count;
+-
+-public:
+-    using ModSetting<int>::operator=;
+-
+-    SessionChoiceSetting(const char* name, int defaultValue, int count, void (*onChange)(int) = nullptr): ModSetting<int>(name, defaultValue), m_onChange(onChange), m_count(count) {
+-        if (m_onChange != nullptr) {
+-            m_onChange(defaultValue);
+-        }
+-    }
+-
+-    int NormalizeValue(int value) const override {
+-        return value < 0 || value >= m_count ? defaultValue : value;
+-    }
+-
+-    int Set(const int value, std::memory_order order = std::memory_order_seq_cst) override {
+-        const int newValue = ModSetting<int>::Set(value, order);
+-        if (m_onChange != nullptr) {
+-            m_onChange(newValue);
+-        }
+-        return newValue;
+-    }
+-
+-    [[nodiscard]] std::string Serialize() const override {
+-        return std::to_string(defaultValue);
+-    }
+-
+-    void Deserialize(std::string_view) override {}
+-};
+-#endif
+-
+ template <typename T>
+ struct EnumEntry {
+     T value;
+@@ -736,14 +692,11 @@ struct ModSettings {
+ 
+     // Divine Beast backdrop debug (game/botw/camera/stereo_view.cpp; the System page's Advanced section): live
+     // values for the backdrop's per-eye write, so the console session can find playable ones. Near Plane 0.10 and
+-    // Roll Follow 1 are the values the Test request 90 session settled; Head pose Latest is the rc8 pose fix, and the
+-    // other rows are what the build before this menu did. An old settings file without one of these keys keeps the
+-    // default for it, so every saved value stays.
++    // Roll Follow 1 are the values the Test request 90 session settled, and the other rows are what the build before
++    // this menu did. An old settings file without one of these keys keeps the default for it, so every saved value
++    // stays.
+     BoolSetting backdropShow{ "DivineBeastBackdropShow", true };
+     BoolSetting backdropPerEye{ "DivineBeastBackdropPerEye", true };
+-    // latest: the view is rebuilt at replay from the scene's own XR latch (the fix); game camera: the pose the game's
+-    // own background camera carries, one game update old (the previous build)
+-    BoolSetting backdropLatestHeadPose{ "DivineBeastBackdropLatestHeadPose", true };
+     // backdrop: block 22's own shadow rows, the game's copy of the main eye's matrix, are retimed to the view the
+     // backdrop is drawn with, so the mountains' shadows stay on them (the fix); main view: block 22 keeps the rows
+     // the game recorded, the previous build, v0.8.0
+@@ -759,17 +712,6 @@ struct ModSettings {
+     FloatSetting backdropDistanceOffset{ "DivineBeastBackdropDistanceOffset", 0.0f, 0.0f, 5000.0f };
+     FloatSetting backdropSize{ "DivineBeastBackdropSize", 1.0f, 0.25f, 2.0f };
+     FloatSetting backdropEyeSeparation{ "DivineBeastBackdropEyeSeparation", 0.0f, 0.0f, 1.0f };
+-#if defined(__PROSPERO__)
+-    // a diagnostic for the lag of lights and shading on head shakes: 0 off (every earlier build), 1 the env blob's view is written
+-    // with the eye's view too, 2 the Divine Beast's background block also has its own previous-view slots, 3 the point lights'
+-    // row 6 is also corrected from the camera view the display list was recorded with; each value includes the ones before it;
+-    // never saved, 0 in every run
+-    SessionChoiceSetting stagedViewFix{ "StagedViewFix", 0, 4, &BetterVR_PS5_SetStagedViewFix };
+-    // the Divine Beast Backdrop (Debug) card's row: 0 off (every earlier build), 1 delta: the block-22 values that hold the
+-    // background camera's record pose are rewritten to the eye's replay view (stereo_view.cpp, hook_PrepareBackdropStagedViews);
+-    // never saved, 0 in every run
+-    SessionChoiceSetting backdropStagedPose{ "BackdropStagedPose", 0, 2, &BetterVR_PS5_SetBackdropStagedPose };
+-#endif
+ 
+     // Vibration (the Vibration page, rendering/imgui_menus.cpp): one on/off, strength and set of devices per
+     // situation, and the headset motor's own cap. The defaults are what v0.5.0 did: BetterVR's rumbles and the

@@ -59,24 +59,25 @@ what to send are in its own section below.
     in the world or moves with the head. Then do it again with Late Warp On; the frozen picture should look fixed in the world.
     Then shake the head at bright lights and at the Vah Ruta mountain shadows with Late Warp Off, then On, 15 s each. Say which lags
     less, and whether the edges wobble or black borders show with it On. Send the boot log.
-19. **Test request 112 (staged view fix).** At the lake with the sun glitter: Reprojection (Debug) Staged View Fix Off, then Env,
-    Env+Prev and All, pressing Capture Both Eyes while shaking the head each time. At Vah Ruta's mountains shake the head with
-    each value and say whether the shading lag changed. Say what lighting turns wrong, if any, and send the boot log.
+19. **Test request 112 (staged view fix) — withdrawn.** The Staged View Fix row is removed for release. At the lake with the sun
+    glitter: Reprojection (Debug) Staged View Fix Off, then Env, Env+Prev and All, pressing Capture Both Eyes while shaking the
+    head each time. At Vah Ruta's mountains shake the head with each value and say whether the shading lag changed. Say what
+    lighting turns wrong, if any, and send the boot log.
 20. **Test request 111 (picture scaling).** System > Picture Scaling, right after VR Resolution: at VR Resolution 1.25x
     (restart the game), compare Fast (the default) and Sharp at the same spot, looking at distant edges, text and the HUD
     while turning. Say which shimmers, which looks sharper, and whether turning feels smooth or juddery. Repeat both values
     at 1.5x (restart). Send the boot log and, from each run, the `[draws]` line that names the path and the
     `Compose to display` line.
 
-21. **Test request 113 (backdrop staged pose).** In a Divine Beast at the lake, with Head pose Latest: Divine Beast Backdrop (Debug)
-    Backdrop Staged Pose Off, then Delta, shaking the head 15 s each. Say whether the backdrop's lights and shadows still lag the
-    geometry, and what lighting turns wrong, if any. Send the boot log: its `[bgcam] staged views:` lines.
-22. **Test request 114 (title-screen choices, TV-only labels and Hand angle).** At a Divine Beast with Head pose Latest:
-    Backdrop Staged Pose Off, then Delta, shaking the head 15 s each; send the `[bgcam] staged views:` and
-    `[bgcam] backdrop slots:` lines. Turn on a
+21. **Test request 113 (backdrop staged pose) — withdrawn.** The Backdrop Staged Pose row and its `[bgcam] staged views:` and
+    `[bgcam] staged pose Delta:` probes are removed for release. In a Divine Beast at the lake, with Head pose Latest: Divine Beast
+    Backdrop (Debug) Backdrop Staged Pose Off, then Delta, shaking the head 15 s each. Say whether the backdrop's lights and shadows
+    still lag the geometry, and what lighting turns wrong, if any. Send the boot log: its `[bgcam] staged views:` lines.
+22. **Test request 114 (title-screen choices, TV-only labels and Hand angle).** The backdrop part is withdrawn: the Backdrop
+    Staged Pose row and its `[bgcam] staged views:` and `[bgcam] backdrop slots:` probes are removed for release. Turn on a
     community pack on the title page, play in VR, and send the `[packs] ... mirrored` line. Check the " · TV only" labels and
     Hand angle +32° as the section below says.
-Built, untested on console. **Checks.** The patch check applies all 90 BetterVR patches from `07abe223` and
+Built, untested on console. **Checks.** The patch check applies all 91 BetterVR patches from `07abe223` and
 all 76 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa patches 0006, 0008 and 0009
 and 0001-0006 to `75238ae4` in a temporary index. `tools/tests/test-bettervr-relation.sh` (the relation tracker,
 compiled from the patch and run), `tools/tests/test-bettervr-late-frame.cpp` (compiled and
@@ -89,6 +90,8 @@ angles and a whole burst, then `tools/eye-capture.py` over the folder), `tools/t
 `python3 -B tools/lang.py check` pass.
 
 ## 2026-12-09: the title screen's pack choices reach "The game in 3D", the picture rows say " · TV only", and Hand angle offers +32°; built, untested on console
+
+Tested on firmware 13.60: opening Graphic packs on the title screen, then Play in VR, no longer lags (v090rc12).
 
 A community pack's settings.xml entry is saved under the downloaded key the title page edits
 (`graphicPacks/downloadedGraphicPacks/BreathOfTheWild/<rel>/rules.txt`), while "The game in 3D" loads BetterVR's bundled
@@ -110,11 +113,9 @@ carry " · TV only". Settings > VR's Hand angle offers +32°, the value the runt
 `[packs] N title choices mirrored, M have no VR copy`. A refused in-game toggle prints
 `[packs] in game: <pack> is locked in VR`.
 
-**Test request 114 (title-screen choices, TV-only labels and Hand angle, 13.60 console; new in this build).** Install the
-`BotW-VR-v...zip` from the green "BetterVR build" run on this head. At a Divine Beast's lake with Head pose Latest:
-Backdrop Staged Pose Off, then Delta, shaking the head 15 s each; send the boot log's `[bgcam] staged views:` lines (they
-now also name block 22's own env blob and its slots 32-47) and its `[bgcam] backdrop slots:` line (the slot offsets and
-buffer bases), and say whether the lights and shadows still lag the geometry at Delta. On the title screen turn on a
+**Test request 114 (title-screen choices, TV-only labels and Hand angle, 13.60 console; new in this build).** The backdrop part
+is withdrawn: the Backdrop Staged Pose row and its `[bgcam] staged views:` and `[bgcam] backdrop slots:` probes are removed for
+release. Install the `BotW-VR-v...zip` from the green "BetterVR build" run on this head. On the title screen turn on a
 community pack (for example Infinite Stamina), Play in VR, and send the boot log's `[packs] ... mirrored` line; the
 pack should appear among the activated packs and work in the headset. Settings > Graphics should show " · TV only" on
 Upscaling to 4K, 120 Hz
@@ -128,6 +129,9 @@ Built, untested on console. **Checks.** `tools/tests/test-slot2.sh`, `tools/test
 
 ## 2026-12-09: the Divine Beast Backdrop (Debug) card has a Backdrop Staged Pose row, and the backdrop logs the views the game staged; built, untested on console
 
+**Withdrawn:** the Backdrop Staged Pose row and its `[bgcam] staged views:` and `[bgcam] staged pose Delta:` probes are removed for
+release.
+
 With Head pose Latest the backdrop's geometry follows the head but its lights and shadows lag. The replay rewrites the backdrop block's
 view slots (0-7) and its shadow rows (slot 17); whatever else the game staged from its background camera keeps the camera's
 record pose. The first time in each Divine Beast entry (and again after the row changes) the log says which of the block's runs, and which of the
@@ -139,7 +143,7 @@ Backdrop Staged Pose <value>`) rewrites, at Delta only, the runs in the block th
 the ones that equal its inverse to the inverse of the replay view. Nothing else is written: a run that matches none of the five, the
 shared env and light data, and the main pass are untouched. At Delta a line every five seconds counts the runs rewritten.
 
-**Test request 113 (backdrop staged pose, 13.60 console; new in this build).** In a Divine Beast at the lake with Head pose Latest:
+**Test request 113 (backdrop staged pose, 13.60 console; new in this build) — withdrawn.** In a Divine Beast at the lake with Head pose Latest:
 Backdrop Staged Pose Off, shake the head for 15 s; then Delta, shake the head for 15 s. Say whether the lights and shadows still lag
 the geometry at Delta, and whether any lighting turns wrong. Send the boot log: the `[bgcam] staged views:` lines (one per entry
 and one after each row change) and the `[bgcam] staged pose Delta:` lines.
@@ -181,6 +185,8 @@ and above 1.5x at both settings, the runtime's calls to it and the single `fastC
 
 ## 2026-12-08: the Reprojection (Debug) card has a Staged View Fix row; built, untested on console
 
+**Withdrawn:** the Staged View Fix row is removed for release.
+
 The game stages some camera data at record time, and the mod rewrites only part of it for each eye. The Staged View Fix row (Off,
 Env, Env+Prev, All; never saved, Off in every run) rewrites more of it, each value including the ones before it. Off is the previous
 build. **Env** also writes the eye's view into the environment data's second matrix (the one 0x30 after the inverse view the mod
@@ -188,7 +194,7 @@ already wrote). **Env+Prev** also gives the Divine Beast's background its own pr
 recorded ones. **All** also corrects the point lights' second position row from the camera view the frame was recorded with, not
 the live camera. A row change prints `Reprojection (Debug) row changed: Staged View Fix <value>`.
 
-**Test request 112 (staged view fix, 13.60 console; new in this build).** At the lake with the sun glitter: Reprojection (Debug)
+**Test request 112 (staged view fix, 13.60 console; new in this build) — withdrawn.** At the lake with the sun glitter: Reprojection (Debug)
 Staged View Fix Off; press Capture Both Eyes (Debug) while shaking the head. Repeat at Env, Env+Prev and All. At Vah Ruta's mountains
 shake the head at each value and say whether the shading lag changed. Say what lighting turns wrong, if any (too bright, dark,
 flickering, in either eye). Send the boot log and the capture folders with the value in their names.
