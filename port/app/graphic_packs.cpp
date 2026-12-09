@@ -146,8 +146,9 @@ namespace ps5emu
 			info.description = pack->GetDescription();
 			info.enabled = pack->IsEnabled();
 			info.tvOnly = ForcedInVr(rel);
-			// BetterVR's own packs keep their state while the headset is on (D5.2 item 4)
-			info.locked = ps5vr::Stereo() && LockedInVr(pack->GetNormalizedPathString());
+			// BetterVR's own packs keep their state while the headset is on (D5.2 item 4), and only
+			// while a game runs: the title page has no headset mode to read
+			info.locked = CafeSystem::IsTitleRunning() && ps5vr::Stereo() && LockedInVr(pack->GetNormalizedPathString());
 			info.choices = Choices(*pack);
 			result.push_back(std::move(info));
 		}

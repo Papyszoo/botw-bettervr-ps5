@@ -328,7 +328,9 @@ namespace ps5vr
 		// Enabled, under the lock: M2's flat screen
 		bool Wanted()
 		{
-			if (!s.checked)
+			// a title-time caller (the Graphic packs page's locked check) does not choose the mode:
+			// no game runs yet, and ReadMode would answer Flat for the whole process
+			if (!s.checked && CafeSystem::GetForegroundTitleId() != 0)
 			{
 				s.checked = true;
 				s_mode = ReadMode();
