@@ -1,0 +1,115 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Wed, 9 Dec 2026 11:39:53 +0100
+Subject: [PATCH] PS5: the backdrop staged-views probe also reads block 22's
+ own slot-34 env blob and slots 32-47 and logs the slot descriptor offsets and
+ buffer bases of both blocks; built, untested on console
+
+---
+ src/game/botw/camera/stereo_view.cpp | 71 ++++++++++++++++++++++++++--
+ 1 file changed, 66 insertions(+), 5 deletions(-)
+
+diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
+index afd1b47..4216797 100644
+--- a/src/game/botw/camera/stereo_view.cpp
++++ b/src/game/botw/camera/stereo_view.cpp
+@@ -2182,9 +2182,11 @@ extern "C" int BetterVR_PS5_BackdropStagedPose();
+ // the block's own slots for 3x4 runs equal to one of five view matrices, within BlockViewMatches' tolerance: V_rec
+ // (the record pose), inv(V_rec), V_mainrec (the main camera's record view), inv(V_mainrec) and V_live (this eye's
+ // replay view); and at the pack's captured env blobs (the same shape loop's blobs) for the same five. The first call
+-// of an entry, and the first after the row changes, logs what it found. At Delta a run equal to V_rec is staged as
+-// V_live and one equal to inv(V_rec) as inv(V_live); nothing else is written, so a run that is none of the five is
+-// never touched. The env blobs are frame-wide and shared with the main pass, so they are only ever read.
++// of an entry, and the first after the row changes, logs what it found; that probe also reads the block's own slot-34
++// env blob and its slots 32-47, and prints the descriptor offsets and buffer bases of slots 2, 3, 13, 14 and 34 of both
++// blocks, while the rewrite below stays on the slots 0-31 runs. At Delta a run equal to V_rec is staged as V_live and
++// one equal to inv(V_rec) as inv(V_live); nothing else is written, so a run that is none of the five is never touched.
++// The env blobs are frame-wide and shared with the main pass, so they are only ever read.
+ // Called from recalcBackgroundGpuView before its recalc, with r3 = the staging area, r4 = the pack's s_envViewBlocks,
+ // r5 = the frame's env capture count and f1 = the eye offset; returns the staged rows' address in r3, or 0.
+ static void hook_PrepareBackdropStagedViews(PPCInterpreter_t* hCPU) {
+@@ -2215,6 +2217,7 @@ static void hook_PrepareBackdropStagedViews(PPCInterpreter_t* hCPU) {
+     }
+ 
+     constexpr uint32_t kSlots = 32;
++    constexpr uint32_t kProbeSlots = 48;
+     constexpr uint32_t kRowsPerSlot = 8;
+     constexpr uint32_t kEnvSlot = 34;
+     constexpr uint32_t kEnvBlobBytes = 0x1000;
+@@ -2353,6 +2356,45 @@ static void hook_PrepareBackdropStagedViews(PPCInterpreter_t* hCPU) {
+             blockText += fmt::format("{}slot {} row {}{} = {}", blockText.empty() ? "" : ", ", run.slot, run.row, run.bottomRow ? " (+0,0,0,1)" : "", kindsText(run.bits));
+         }
+         if (blockText.empty()) blockText = "none";
++        const uint32_t blockNumber = (state.blockEntry - state.shaderCtxField4) / 48;
++        // the probe's wider read: slots above the rewrite's 32, log only, so Delta still rewrites exactly the runs it
++        // found in slots 0-31
++        std::vector<Found> probeFound;
++        for (uint32_t slot = kSlots; slot < kProbeSlots; slot++) {
++            uint32_t slotBase = 0;
++            uint32_t stride = 0;
++            if (!ReadUniformBlockSlotRows(backgroundBlock, slot, slotBase, stride) || slotBase == 0) continue;
++            for (uint32_t row = 0; row < kRowsPerSlot; row++) {
++                const uint32_t address = slotBase + row * stride;
++                if (!IsGuestRange(address, (kRunRows + 1) * stride)) break;
++                const uint32_t bits = kindsAt(address, stride);
++                if (bits == 0) continue;
++                bool duplicate = false;
++                for (const Found& other : found) duplicate = duplicate || other.address == address;
++                for (const Found& other : probeFound) duplicate = duplicate || other.address == address;
++                if (duplicate) continue;
++                const bool bottomRow = ReadGuestFloatLE(address + 3 * stride) == 0.0f && ReadGuestFloatLE(address + 3 * stride + 4) == 0.0f
++                    && ReadGuestFloatLE(address + 3 * stride + 8) == 0.0f && ReadGuestFloatLE(address + 3 * stride + 12) == 1.0f;
++                probeFound.push_back({ slot, row, address, stride, bits, bottomRow });
++            }
++        }
++        std::string probeText;
++        for (const Found& run : probeFound) {
++            probeText += fmt::format("{}slot {} row {}{} = {}", probeText.empty() ? "" : ", ", run.slot, run.row, run.bottomRow ? " (+0,0,0,1)" : "", kindsText(run.bits));
++        }
++        if (probeText.empty()) probeText = "none";
++        // the block's own slot-34 env blob, the same 12-float scan the captured blobs get
++        std::string ownEnvText;
++        uint32_t ownEnvBase = 0;
++        uint32_t ownEnvStride = 0;
++        if (ReadUniformBlockSlotRows(backgroundBlock, kEnvSlot, ownEnvBase, ownEnvStride) && IsGuestRange(ownEnvBase, kEnvBlobBytes)) {
++            for (uint32_t offset = 0; offset + 48 <= kEnvBlobBytes; offset += 16) {
++                const uint32_t bits = kindsAt(ownEnvBase + offset, 16);
++                if (bits == 0) continue;
++                ownEnvText += fmt::format("{}block {} +0x{:X} = {}", ownEnvText.empty() ? "" : ", ", blockNumber, offset, kindsText(bits));
++            }
++        }
++        if (ownEnvText.empty()) ownEnvText = "none";
+         // the env blobs the pack captured this frame (updateEnvUniforms.cpp: only blobs whose view matches the main
+         // record view are kept), 12 contiguous floats at each 16 bytes of the blob
+         std::string envText;
+@@ -2369,9 +2411,28 @@ static void hook_PrepareBackdropStagedViews(PPCInterpreter_t* hCPU) {
+             }
+         }
+         if (envText.empty()) envText = "none";
+-        Log::print<INFO>("[bgcam] staged views ({} eye, Backdrop Staged Pose {}): block {} slots: {}; env: {} captured block(s) this frame, runs: {}{}",
+-            left ? "left" : "right", delta ? "Delta" : "Off", (state.blockEntry - state.shaderCtxField4) / 48, blockText, envCount, envText,
++        Log::print<INFO>("[bgcam] staged views ({} eye, Backdrop Staged Pose {}): block {} slots: {}; slots {}-{}: {}; block {} env: {}; env: {} captured block(s) this frame, runs: {}{}",
++            left ? "left" : "right", delta ? "Delta" : "Off", blockNumber, blockText, kSlots, kProbeSlots - 1, probeText, blockNumber, ownEnvText, envCount, envText,
+             delta ? fmt::format("; {} run(s) rewritten, {} not staged for room", rewritten, dropped) : std::string());
++        // one compact line saying where the slots the probe names are, for both the backdrop's block and the main one
++        const uint32_t mainBlock = state.shaderCtxField4 + 4;
++        const uint32_t descriptorSlots[] = { 2, 3, 13, 14, 34 };
++        const auto descriptorText = [&](uint32_t block) {
++            std::string text;
++            for (uint32_t slot : descriptorSlots) {
++                uint32_t slotBase = 0;
++                uint32_t stride = 0;
++                if (!ReadUniformBlockSlotRows(block, slot, slotBase, stride)) {
++                    text += fmt::format("{}slot {} none", text.empty() ? "" : ", ", slot);
++                    continue;
++                }
++                const uint32_t base = ReadGuestU32(block + 4);
++                text += fmt::format("{}slot {} +0x{:X} stride 0x{:X} base 0x{:08X}", text.empty() ? "" : ", ", slot, slotBase - base, stride, base);
++            }
++            return text;
++        };
++        Log::print<INFO>("[bgcam] backdrop slots ({} eye, Backdrop Staged Pose {}): block {}: {}; block 0: {}",
++            left ? "left" : "right", delta ? "Delta" : "Off", blockNumber, descriptorText(backgroundBlock), descriptorText(mainBlock));
+     }
+ 
+     if (delta) {

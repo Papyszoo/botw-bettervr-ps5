@@ -72,7 +72,8 @@ what to send are in its own section below.
     Backdrop Staged Pose Off, then Delta, shaking the head 15 s each. Say whether the backdrop's lights and shadows still lag the
     geometry, and what lighting turns wrong, if any. Send the boot log: its `[bgcam] staged views:` lines.
 22. **Test request 114 (title-screen choices, TV-only labels and Hand angle).** At a Divine Beast with Head pose Latest:
-    Backdrop Staged Pose Off, then Delta, shaking the head 15 s each; send the `[bgcam] staged views:` lines. Turn on a
+    Backdrop Staged Pose Off, then Delta, shaking the head 15 s each; send the `[bgcam] staged views:` and
+    `[bgcam] backdrop slots:` lines. Turn on a
     community pack on the title page, play in VR, and send the `[packs] ... mirrored` line. Check the " · TV only" labels and
     Hand angle +32° as the section below says.
 Built, untested on console. **Checks.** The patch check applies all 89 BetterVR patches from `07abe223` and
@@ -111,10 +112,12 @@ carry " · TV only". Settings > VR's Hand angle offers +32°, the value the runt
 
 **Test request 114 (title-screen choices, TV-only labels and Hand angle, 13.60 console; new in this build).** Install the
 `BotW-VR-v...zip` from the green "BetterVR build" run on this head. At a Divine Beast's lake with Head pose Latest:
-Backdrop Staged Pose Off, then Delta, shaking the head 15 s each; send the boot log's `[bgcam] staged views:` lines and
-say whether the lights and shadows still lag the geometry at Delta. On the title screen turn on a community pack (for
-example Infinite Stamina), Play in VR, and send the boot log's `[packs] ... mirrored` line; the pack should appear among
-the activated packs and work in the headset. Settings > Graphics should show " · TV only" on Upscaling to 4K, 120 Hz
+Backdrop Staged Pose Off, then Delta, shaking the head 15 s each; send the boot log's `[bgcam] staged views:` lines (they
+now also name block 22's own env blob and its slots 32-47) and its `[bgcam] backdrop slots:` line (the slot offsets and
+buffer bases), and say whether the lights and shadows still lag the geometry at Delta. On the title screen turn on a
+community pack (for example Infinite Stamina), Play in VR, and send the boot log's `[packs] ... mirrored` line; the
+pack should appear among the activated packs and work in the headset. Settings > Graphics should show " · TV only" on
+Upscaling to 4K, 120 Hz
 output, Frame pacing, Frame generation, ReShade, Performance overlay and Shader notices in both modes, and the Graphic
 packs page on Graphics, FPS++ and Reshade Compatibility. Settings > VR > Hand angle should read +32° after a fresh
 install or "Back to BetterVR's defaults"; pick +30°, restart VR, then pick +32°, and send the boot log's `controllers:
