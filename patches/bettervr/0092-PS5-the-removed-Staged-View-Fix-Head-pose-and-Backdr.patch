@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Wed, 9 Dec 2026 19:51:14 +0100
+Subject: [PATCH] PS5: the removed Staged View Fix, Head pose and Backdrop
+ Staged Pose keys are retired so an old settings file ignores them without an
+ error; built, untested on console
+
+---
+ src/utils/mod_settings.cpp | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/src/utils/mod_settings.cpp b/src/utils/mod_settings.cpp
+index 28086ec..e1fbd0f 100644
+--- a/src/utils/mod_settings.cpp
++++ b/src/utils/mod_settings.cpp
+@@ -113,7 +113,8 @@ static void* Settings_ReadOpen(ImGuiContext*, ImGuiSettingsHandler*, const char*
+     return &GetSettings();
+ }
+ 
+-static constexpr std::array kRetiredOptionKeys = { "PlayMode", "PerformanceOverlayFrequency" };
++static constexpr std::array kRetiredOptionKeys = { "PlayMode", "PerformanceOverlayFrequency",
++    "DivineBeastBackdropLatestHeadPose", "StagedViewFix", "BackdropStagedPose" };
+ 
+ static void Settings_ReadLine(ImGuiContext*, ImGuiSettingsHandler*, void* entry, const char* line) {
+     auto* s = (ModSettings*)entry;
