@@ -5,12 +5,14 @@ the Wild VR mod for Cemu) to a jailbroken PS5, shown on PlayStation VR2 with the
 It is a fork of [PlayTendoh](https://github.com/premohq/PlayTendoh) (formerly PS5-ECAM), whose native Cemu it runs in.
 For what PlayTendoh itself does (the launcher, other systems), see its repository.
 
-**Status: experimental.** Version 0.8.0 runs BetterVR 1.0.2 on Crementif's Cemu fork. Tested on
-firmware 13.60: the PS5 system keyboard (naming a horse), the camera rune's target name staying steady,
-Magnesis rotation staying after letting go of the grip, rounded HUD pieces (dialogue box ends, popup
-corners), the bow crosshair keeping its screen size, showing on the sky and being solid at 100% opacity,
-third-person aiming, no audio crackle, and general play on BetterVR 1.0.2. Everything else is untested
-on console. The newest builds may be untested on a console;
+**Status: experimental.** Version 0.9.0 runs BetterVR 1.0.2 on Crementif's Cemu fork. Tested on
+firmware 13.60: a Divine Beast playing fine, and opening Graphic packs on the title screen then
+starting VR without the lag it used to add (0.9.0 test builds). 0.8.0's own list — the PS5 system
+keyboard (naming a horse), the camera rune's target name staying steady, Magnesis rotation staying
+after letting go of the grip, rounded HUD pieces (dialogue box ends, popup corners), the bow crosshair
+keeping its screen size, showing on the sky and being solid at 100% opacity, third-person aiming, no
+audio crackle, and general play on BetterVR 1.0.2 — was reported on that build. Everything else is
+untested on console. The newest builds may be untested on a console;
 [docs/bettervr-ps5/STATUS.md](docs/bettervr-ps5/STATUS.md) says which.
 
 ## What you need
@@ -27,7 +29,7 @@ No game files, keys, firmware or Sony SDK material are provided here, and none w
 ## Install
 
 1. Download the zip from the [releases](https://github.com/Papyszoo/botw-bettervr-ps5/releases).
-   Full releases (`v0.8.0` is the latest) are the stable choice. The rolling `testing` pre-release is
+   Full releases (`v0.9.0` is the latest) are the stable choice. The rolling `testing` pre-release is
    replaced for each new build and carries the newest changes; its notes start with "Untested on
    console" until a console result is recorded in STATUS.md.
 2. Follow [docs/bettervr-ps5/INSTALL.md](docs/bettervr-ps5/INSTALL.md): the game's formats, where the
@@ -47,8 +49,9 @@ To build it yourself, see [docs/BUILDING.md](docs/BUILDING.md).
 - On firmware other than 13.60 the Sense controllers' vibration and triggers stay off and VR runs without
   them. The headset motor covers 13.60, 12.40, 11.60, 10.00, 9.00, 8.40, 7.61 and 5.50, and the 9.00 and
   12.40 rows, with the Sense import fallback, are untested on a console.
-- The launcher's Graphic packs page changes the TV picture only; VR uses its own graphics settings, and
-  BetterVR's Graphics pack is added only at Play in VR.
+- The launcher's Graphic packs page applies to the TV picture; community packs chosen on the title
+  screen are carried into VR, and BetterVR's own Graphics, FPS++ and Reshade Compatibility packs stay
+  TV-only, set in the in-game menu.
 - The Extended Memory graphic pack is off by default.
 - Open reports: [#2](https://github.com/Papyszoo/botw-bettervr-ps5/issues/2) (feedback and
   troubleshooting) and [#3](https://github.com/Papyszoo/botw-bettervr-ps5/issues/3) (a crash at launch
