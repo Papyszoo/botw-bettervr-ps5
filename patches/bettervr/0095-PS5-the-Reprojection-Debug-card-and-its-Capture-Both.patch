@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Fri, 11 Dec 2026 15:17:35 +0100
+Subject: [PATCH] PS5: the Reprojection (Debug) card and its Capture Both Eyes
+ button are removed for release; built, untested on console
+
+---
+ src/rendering/imgui_menus.cpp | 15 ---------------
+ 1 file changed, 15 deletions(-)
+
+diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
+index a9576b1..6140129 100644
+--- a/src/rendering/imgui_menus.cpp
++++ b/src/rendering/imgui_menus.cpp
+@@ -36,9 +36,6 @@ extern "C" bool BetterVR_PS5_SenseHandConnected(int hand);
+ // the app's: the DualSense input the launcher maps to one of Cemu's buttons ("A", "B", "L", "R"), by name
+ // ("Cross", "Square", ...), so a custom mapping's footer shows the button that acts; empty when it has none
+ extern "C" void BetterVR_PS5_PadInputName(const char* button, char* out, int size);
+-// the runtime's: starts a burst of the two eye pictures as submitted to the headset (port/bettervr/xr/eye_capture.h);
+-// false, doing nothing, while a burst is running or being written
+-extern "C" bool BetterVR_PS5_CaptureBothEyes();
+ #endif
+ 
+ static constexpr ImVec4 kDescriptionColor = ImVec4(0.63f, 0.71f, 0.78f, 1.0f);
+@@ -1693,18 +1690,6 @@ void RND_Renderer::ImGuiOverlay::DrawSystemPage(bool* changed) {
+ #endif
+             EndCard();
+         }
+-
+-#if defined(__PROSPERO__)
+-        // the diagnostic rows left after the console tests, live: the defaults are what every earlier build did
+-        if (BeginCard("##ReprojectionDebug", "Reprojection (Debug)", false)) {
+-            DrawSetting(nullptr, "Capture", "Saves about 1 second (60 frames) of the left and right pictures as they are sent to the headset, with each frame's head pose, to the captures folder. Does nothing while a capture is running.", [&]() {
+-                if (WideButton("Capture Both Eyes (Debug)")) {
+-                    BetterVR_PS5_CaptureBothEyes();
+-                }
+-            });
+-            EndCard();
+-        }
+-#endif
+     }
+ 
+     // the read-only info goes last so it doesn't interrupt the gamepad cursor

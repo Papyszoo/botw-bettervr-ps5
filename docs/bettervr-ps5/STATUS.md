@@ -39,32 +39,30 @@ what to send are in its own section below.
 12. **Test request 104 (effect lines).** Vah Ruta at night, then Zora's Domain with its lights: head still for
     20 s, then shaking; Reprojection (Debug) Off and On once. Send the `[bgcam] summary`, `[effects] summary` and
     `Reprojection (Debug) row changed` lines.
-13. **Test request 105 (capture both eyes).** At the red light in Vah Ruta and at Zora's Domain's lights: System >
-    Advanced > Reprojection (Debug) > Capture Both Eyes (Debug), then shake the head for a second. The folder
-    is fetched afterwards.
+13. **Test request 105 (capture both eyes) — withdrawn.** The Capture Both Eyes (Debug) button and the card it sat in are
+    removed for release; the section below keeps what it did.
 14. **Test request 106 (frame time and pose test).** At bright lights at night (Vah Ruta's red light, Zora's
     Domain): Reprojection (Debug) Frame Time Render and Landing, shaking the head. Send the `Reprojection (Debug)
     state` lines. (Its Pose Test part is done: the headset ignored the pose, and the row is gone.)
-15. **Test request 107 (reflection eye shift).** At the red light in Vah Ruta: Capture Both Eyes with the row On, then
-    with it Off. Say which looks right in the headset.
+15. **Test request 107 (reflection eye shift) — withdrawn.** The Capture Both Eyes (Debug) button is removed for release.
 16. **Test request 108 (light cap).** At Zora's Domain's lights: Reprojection (Debug) Light Cap 48, then 160, shaking the
     head each time. Say whether the light lag changes, and send the boot log. (Light Cap now starts at 160.)
-17. **Test request 109 (head pose, and the glow test).** At bright lights: Reprojection (Debug) Head Pose Latch Slot,
-    Landing and Begin Pose, shaking the head 15 s each. Say which lags least and which is easiest on the eyes. Then at the
-    red light in Vah Ruta, holding still: Capture Both Eyes once per Glow Test value (Off, Skip Light Row 6, Skip Particle
-    Rewrite, Light Row 6 Per Eye), and say for each whether the floor glow moved or vanished. Then in Vah Ruta at night,
-    looking at the soft green circle in front of the view: Beast Clouds Main View, Recorded and Backdrop View, and say for
-    each whether the circle stayed, moved or vanished. Send the boot log. (The Glow Test buttons now read Off, No Row6, No Part
-    and Per Eye; the Beast Clouds buttons Main, Recorded and Backdrop.)
+17. **Test request 109 (head pose, and the glow test) — withdrawn.** The Capture Both Eyes (Debug) button is removed for
+    release. At bright lights: Reprojection (Debug) Head Pose Latch Slot, Landing and Begin Pose, shaking the head 15 s each.
+    Say which lags least and which is easiest on the eyes. Then at the red light in Vah Ruta, holding still: Glow Test Off,
+    Skip Light Row 6, Skip Particle Rewrite and Light Row 6 Per Eye, and say for each whether the floor glow moved or vanished.
+    Then in Vah Ruta at night, looking at the soft green circle in front of the view: Beast Clouds Main View, Recorded and
+    Backdrop View, and say for each whether the circle stayed, moved or vanished. Send the boot log. (The Glow Test buttons
+    now read Off, No Row6, No Part and Per Eye; the Beast Clouds buttons Main, Recorded and Backdrop.)
 18. **Test request 110 (hold test, and late warp).** In the open world, standing still: Reprojection (Debug) Hold Test (5 s), close
     the menu, and turn the head slowly about 30 degrees left and back within the 5 seconds. Say whether the frozen picture stays fixed
     in the world or moves with the head. Then do it again with Late Warp On; the frozen picture should look fixed in the world.
     Then shake the head at bright lights and at the Vah Ruta mountain shadows with Late Warp Off, then On, 15 s each. Say which lags
     less, and whether the edges wobble or black borders show with it On. Send the boot log.
-19. **Test request 112 (staged view fix) — withdrawn.** The Staged View Fix row is removed for release. At the lake with the sun
-    glitter: Reprojection (Debug) Staged View Fix Off, then Env, Env+Prev and All, pressing Capture Both Eyes while shaking the
-    head each time. At Vah Ruta's mountains shake the head with each value and say whether the shading lag changed. Say what
-    lighting turns wrong, if any, and send the boot log.
+19. **Test request 112 (staged view fix) — withdrawn.** The Staged View Fix row and the Capture Both Eyes (Debug) button are
+    removed for release. At the lake with the sun glitter: Reprojection (Debug) Staged View Fix Off, then Env, Env+Prev and
+    All, shaking the head each time. At Vah Ruta's mountains shake the head with each value and say whether the shading lag
+    changed. Say what lighting turns wrong, if any, and send the boot log.
 20. **Test request 111 (picture scaling).** System > Picture Scaling, right after VR Resolution: at VR Resolution 1.25x
     (restart the game), compare Fast (the default) and Sharp at the same spot, looking at distant edges, text and the HUD
     while turning. Say which shimmers, which looks sharper, and whether turning feels smooth or juddery. Repeat both values
@@ -79,17 +77,30 @@ what to send are in its own section below.
     Staged Pose row and its `[bgcam] staged views:` and `[bgcam] backdrop slots:` probes are removed for release. Turn on a
     community pack on the title page, play in VR, and send the `[packs] ... mirrored` line. Check the " · TV only" labels and
     Hand angle +32° as the section below says.
-Built, untested on console. **Checks.** The patch check applies all 94 BetterVR patches from `07abe223` and
+Built, untested on console. **Checks.** The patch check applies all 95 BetterVR patches from `07abe223` and
 all 76 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa patches 0006, 0008 and 0009
 and 0001-0006 to `75238ae4` in a temporary index. `tools/tests/test-bettervr-relation.sh` (the relation tracker,
 compiled from the patch and run), `tools/tests/test-bettervr-late-frame.cpp` (compiled and
 run), `tools/tests/test-bettervr-shadow-match.cpp` (compiled and run), `tools/tests/test-bettervr-star-camera.sh` (the star
 camera's model, compiled and run), `tools/tests/test-bettervr-effect-diag.sh` (the effect windows and lines and the glow probe,
 compiled from the patch and run), `tools/tests/test-bettervr-frame-time.cpp` (compiled and run), `tools/tests/test-bettervr-compose-path.cpp` (compiled and
-run), `tools/tests/test-bettervr-eye-capture.sh` (the capture's PNG writer, sampling,
-angles and a whole burst, then `tools/eye-capture.py` over the folder), `tools/tests/test-prompt-diag.sh`,
-`tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
+run), `tools/tests/test-prompt-diag.sh`, `tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
 `python3 -B tools/lang.py check` pass.
+
+## 2026-12-11: the Reprojection (Debug) card and its Capture Both Eyes button are removed for release; built, untested on console
+
+The card held one row, Capture, and its **Capture Both Eyes (Debug)** button: a burst of the 60 frames after the press,
+the two eyes as they were sent to the headset, written to `/data/botwvr/captures/`. The card is gone from System >
+Advanced with the burst, the captures folder, `tools/eye-capture.py`, its host test and the runtime hook behind it. The
+button saved no value, so no setting key is retired. No behaviour changes otherwise: the press was the only way to start
+a burst, so a run that never pressed it draws the same pictures and prints the same lines, and the per-frame
+`Wanted()` load is gone with it. The Advanced page keeps BetterVR's own **Debugging** card, and the **Debug** page is
+untouched.
+
+Patch 0095 is the menu only. The runtime's side is the app's own code and is edited directly: the burst
+(`port/bettervr/xr/eye_capture.h`), its calls and the `BetterVR_PS5_CaptureBothEyes` and `BetterVR_PS5_CapturesFolder`
+hooks (`port/bettervr/xr/runtime.cpp`, `port/bettervr/VrPS5.cpp`) are deleted, and the head probe line's angle helper
+moves to `ps5ft::YawPitchDegrees` (`port/bettervr/xr/frame_time.h`).
 
 ## 2026-12-09: the title screen's pack choices reach "The game in 3D", the picture rows say " · TV only", and Hand angle offers +32°; built, untested on console
 
@@ -187,7 +198,8 @@ and above 1.5x at both settings, the runtime's calls to it and the single `fastC
 
 ## 2026-12-08: the Reprojection (Debug) card has a Staged View Fix row; built, untested on console
 
-**Withdrawn:** the Staged View Fix row is removed for release.
+**Withdrawn:** the Staged View Fix row is removed for release. The Capture Both Eyes (Debug) button it names is removed with
+the card (2026-12-11).
 
 The game stages some camera data at record time, and the mod rewrites only part of it for each eye. The Staged View Fix row (Off,
 Env, Env+Prev, All; never saved, Off in every run) rewrites more of it, each value including the ones before it. Off is the previous
@@ -302,7 +314,7 @@ nothing is rewritten.
 
 **Test request 109 (extended, 13.60 console; new in this build).** In Vah Ruta at night, standing where the soft green circle
 shows, head turned the same way each time: Reprojection (Debug) Beast Clouds **Main View**, **Recorded**, **Backdrop View**. For
-each, say whether the circle stayed, moved or vanished (Capture Both Eyes once per value helps), and send the boot log (the
+each, say whether the circle stayed, moved or vanished, and send the boot log (the
 `[bgcam] summary` and `row changed` lines).
 
 ## 2026-12-08: a Glow Test row and a glow probe line for the Vah Ruta floor glow; built, untested on console
@@ -332,9 +344,9 @@ eye; `min |m2|` is the smallest |view z| of any light over the second; `spot dri
 gate dropped over the second, summed over frames.
 
 **Test request 109 (extended, 13.60 console; new in this build).** At the red light in Vah Ruta, holding still and with the
-head turned the same way each time: Reprojection (Debug) Glow Test **Off**, press Capture Both Eyes once; then **Skip Light
+head turned the same way each time: Reprojection (Debug) Glow Test **Off**, then **Skip Light
 Row 6**, **Skip Particle Rewrite** and **Light Row 6 Per Eye**, once each. For each value say whether the floor glow moved or
-vanished, and send the boot log (the `[glow] probe` and `row changed` lines) with the captures.
+vanished, and send the boot log (the `[glow] probe` and `row changed` lines).
 
 ## 2026-12-08: a Head Pose row, Pose Test removed, Light Cap starts at 160; built, untested on console
 
@@ -417,7 +429,8 @@ The particle rewrite (`updateParticles.cpp`) writes each eye its own view and pr
 both eyes by construction; it has no deliberate per-eye offset and gets no row. If Off does not change the glow, it is the next
 suspect (UNPROVEN either way).
 
-**Test request 107 (reflection eye shift, 13.60 console; new in this build).** Install the `BotW-VR-v...zip` from the green
+**Test request 107 (reflection eye shift, 13.60 console; new in this build) — withdrawn.** The Capture Both Eyes (Debug)
+button is removed for release. Install the `BotW-VR-v...zip` from the green
 "BetterVR build" run on this head.
 1. At the red light in Vah Ruta at night, Reprojection (Debug) > Reflection Eye Shift **On**: Capture Both Eyes (Debug).
 2. Same spot, same view: Reflection Eye Shift **Off**: Capture Both Eyes (Debug).
@@ -458,6 +471,9 @@ Restore with Reset All Reprojection Values.
 
 ## 2026-12-07: the menu can capture both eyes as they are submitted; built, untested on console
 
+**Withdrawn:** the card and its Capture Both Eyes (Debug) button are removed for release, with the burst, the captures
+folder and `tools/eye-capture.py` (2026-12-11).
+
 No behaviour change while idle. No PS5 tool records both PS VR2 eyes: the recording is Hmd2's own social screen, one
 flat view made inside closed libSceHmd2. Patch 0076 adds a **Capture Both Eyes (Debug)** button to System > Advanced >
 Reprojection (Debug); it calls `BetterVR_PS5_CaptureBothEyes` (`port/bettervr/xr/runtime.cpp`), which starts a burst of
@@ -482,7 +498,7 @@ Reprojection (Debug); it calls `BetterVR_PS5_CaptureBothEyes` (`port/bettervr/xr
   and which render frame an eye picture came from beyond its view pose and swapchain image: the game's frame serial is
   on the BetterVR side, not in the runtime.
 
-**Test request 105 (capture both eyes, 13.60 console; new in this build).** Install the `BotW-VR-v...zip` from the green
+**Test request 105 (capture both eyes, 13.60 console; new in this build) — withdrawn.** Install the `BotW-VR-v...zip` from the green
 "BetterVR build" run on this head.
 
 1. **Vah Ruta.** Stand at the red light, open the menu, System > Advanced > Reprojection (Debug) > Capture Both Eyes

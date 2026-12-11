@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// BotW-BetterVR on PS5: the pure parts of the Reprojection (Debug) card's remaining diagnostics (runtime.cpp's submit and
+// BotW-BetterVR on PS5: the pure parts of the reprojection diagnostics (runtime.cpp's submit and
 // xrLocateViews): the render time a frame goes to Hmd2 with, the min/avg/max of the latch-to-display lateness the short
 // state line prints, the landing-minus-render gap and head-pose probe lines, and the compose-to-display line.
 #ifndef PS5_BETTERVR_FRAME_TIME_H
@@ -45,6 +45,17 @@ namespace ps5ft
 		else if (d < -180.0)
 			d += 360.0;
 		return d;
+	}
+
+	// A head pose (hmd2's quat: x x y z w) as yaw and pitch degrees: yaw about +y, positive turning left
+	// (atan2(-forward.x, -forward.z), the hands' log line's), pitch positive looking up.
+	inline void YawPitchDegrees(const float q[4], float& yaw, float& pitch)
+	{
+		const float x = q[0], y = q[1], z = q[2], w = q[3];
+		const float fx = -2.0f * (x * z + w * y), fy = -2.0f * (y * z - w * x), fz = -(1.0f - 2.0f * (x * x + y * y));
+		const float deg = 180.0f / 3.14159265f;
+		yaw = std::atan2(-fx, -fz) * deg;
+		pitch = std::asin(std::fmax(-1.0f, std::fmin(1.0f, fy))) * deg;
 	}
 
 	// The probe line: the tracker's head at the open slot's display time T and at T + one slot, as yaw/pitch degrees from its
