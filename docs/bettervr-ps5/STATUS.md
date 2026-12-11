@@ -8,6 +8,8 @@ the console keyboard is 77, the tutorial shrine 78 and the cutscene height 79.
 
 ## v0.9 test build
 
+Tested on firmware 13.60: v090rc13 plays a Divine Beast fine.
+
 One install covers all twenty-two requests this build adds: the `BotW-VR-v...zip` from the green "BetterVR build"
 run on this head. Run them in this order so a setting is changed once; each request's steps, log lines and
 what to send are in its own section below.
@@ -77,7 +79,7 @@ what to send are in its own section below.
     Staged Pose row and its `[bgcam] staged views:` and `[bgcam] backdrop slots:` probes are removed for release. Turn on a
     community pack on the title page, play in VR, and send the `[packs] ... mirrored` line. Check the " · TV only" labels and
     Hand angle +32° as the section below says.
-Built, untested on console. **Checks.** The patch check applies all 92 BetterVR patches from `07abe223` and
+Built, untested on console. **Checks.** The patch check applies all 94 BetterVR patches from `07abe223` and
 all 76 Cemu patches from `6db0f53a` with `git am` in clean clones, and the Mesa patches 0006, 0008 and 0009
 and 0001-0006 to `75238ae4` in a temporary index. `tools/tests/test-bettervr-relation.sh` (the relation tracker,
 compiled from the patch and run), `tools/tests/test-bettervr-late-frame.cpp` (compiled and

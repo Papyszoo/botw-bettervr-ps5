@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Fri, 11 Dec 2026 14:32:19 +0100
+Subject: [PATCH] PS5: the removed Divine Beast backdrop debug keys are retired
+ so an old settings file ignores them without an error; built, untested on
+ console
+
+---
+ src/utils/mod_settings.cpp | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/src/utils/mod_settings.cpp b/src/utils/mod_settings.cpp
+index 4afd36e..e5dc93b 100644
+--- a/src/utils/mod_settings.cpp
++++ b/src/utils/mod_settings.cpp
+@@ -87,7 +87,12 @@ static void* Settings_ReadOpen(ImGuiContext*, ImGuiSettingsHandler*, const char*
+ }
+ 
+ static constexpr std::array kRetiredOptionKeys = { "PlayMode", "PerformanceOverlayFrequency",
+-    "DivineBeastBackdropLatestHeadPose", "StagedViewFix", "BackdropStagedPose" };
++    "DivineBeastBackdropLatestHeadPose", "StagedViewFix", "BackdropStagedPose",
++    "DivineBeastBackdropShow", "DivineBeastBackdropPerEye", "DivineBeastBackdropShadowFrame",
++    "DivineBeastBackdropDepthPush", "DivineBeastBackdropNearOverride", "DivineBeastBackdropPitchFollow",
++    "DivineBeastBackdropPitchOffset", "DivineBeastBackdropYawFollow", "DivineBeastBackdropRollFollow",
++    "DivineBeastBackdropHeightOffset", "DivineBeastBackdropDistanceOffset", "DivineBeastBackdropSize",
++    "DivineBeastBackdropEyeSeparation" };
+ 
+ static void Settings_ReadLine(ImGuiContext*, ImGuiSettingsHandler*, void* entry, const char* line) {
+     auto* s = (ModSettings*)entry;
