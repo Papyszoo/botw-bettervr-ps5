@@ -9,7 +9,7 @@ Subject: [PATCH] PS5: the port's keyboard hook is told whether the game asked
  1 file changed, 5 insertions(+), 3 deletions(-)
 
 diff --git a/src/Cafe/OS/libs/swkbd/swkbd.cpp b/src/Cafe/OS/libs/swkbd/swkbd.cpp
-index 24d37d6e..56f3df06 100644
+index 24d37d6..56f3df0 100644
 --- a/src/Cafe/OS/libs/swkbd/swkbd.cpp
 +++ b/src/Cafe/OS/libs/swkbd/swkbd.cpp
 @@ -411,8 +411,9 @@ void swkbd_finishInput();

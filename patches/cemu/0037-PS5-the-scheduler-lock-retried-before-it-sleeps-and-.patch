@@ -38,7 +38,7 @@ Both are off unless the port asks: then nothing changes.
  2 files changed, 50 insertions(+), 1 deletion(-)
 
 diff --git a/src/Cafe/OS/libs/coreinit/coreinit_Scheduler.cpp b/src/Cafe/OS/libs/coreinit/coreinit_Scheduler.cpp
-index bb310778..8d68cabc 100644
+index bb31077..8d68cab 100644
 --- a/src/Cafe/OS/libs/coreinit/coreinit_Scheduler.cpp
 +++ b/src/Cafe/OS/libs/coreinit/coreinit_Scheduler.cpp
 @@ -11,10 +11,35 @@ CRITICAL_SECTION s_csSchedulerLock;
@@ -78,7 +78,7 @@ index bb310778..8d68cabc 100644
  	pthread_mutex_lock(&s_ptmSchedulerLock);
  #endif
 diff --git a/src/Cafe/OS/libs/coreinit/coreinit_Thread.cpp b/src/Cafe/OS/libs/coreinit/coreinit_Thread.cpp
-index 84b4937f..b6495891 100644
+index 84b4937..b649589 100644
 --- a/src/Cafe/OS/libs/coreinit/coreinit_Thread.cpp
 +++ b/src/Cafe/OS/libs/coreinit/coreinit_Thread.cpp
 @@ -1248,6 +1248,11 @@ namespace coreinit

@@ -16,7 +16,7 @@ GPU, to tell whether this is why.
  1 file changed, 13 insertions(+)
 
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
-index 962ea4a7..60043a43 100644
+index 962ea4a..60043a4 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
 @@ -11,6 +11,7 @@ void PS5Cemu_ImguiUploads();

@@ -11,7 +11,7 @@ half (@934329f) is in the BetterVR fork.
  1 file changed, 4 insertions(+), 1 deletion(-)
 
 diff --git a/src/Cafe/HW/Latte/LegacyShaderDecompiler/LatteDecompiler.cpp b/src/Cafe/HW/Latte/LegacyShaderDecompiler/LatteDecompiler.cpp
-index 8b1348c9..e2c4c4d5 100644
+index 8b1348c..e2c4c4d 100644
 --- a/src/Cafe/HW/Latte/LegacyShaderDecompiler/LatteDecompiler.cpp
 +++ b/src/Cafe/HW/Latte/LegacyShaderDecompiler/LatteDecompiler.cpp
 @@ -1151,6 +1151,8 @@ void LatteDecompiler_DecompileGeometryShader(uint64 shaderBaseHash, uint32* cont

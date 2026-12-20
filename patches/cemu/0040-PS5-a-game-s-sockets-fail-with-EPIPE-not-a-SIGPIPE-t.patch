@@ -19,7 +19,7 @@ address could be written past its 16 bytes).
  1 file changed, 25 insertions(+), 7 deletions(-)
 
 diff --git a/src/Cafe/OS/libs/nsysnet/nsysnet.cpp b/src/Cafe/OS/libs/nsysnet/nsysnet.cpp
-index ffb84bd4..52f95070 100644
+index ffb84bd..52f9507 100644
 --- a/src/Cafe/OS/libs/nsysnet/nsysnet.cpp
 +++ b/src/Cafe/OS/libs/nsysnet/nsysnet.cpp
 @@ -278,6 +278,15 @@ WUSOCKET nsysnet_createVirtualSocket(sint32 family, sint32 type, sint32 protocol

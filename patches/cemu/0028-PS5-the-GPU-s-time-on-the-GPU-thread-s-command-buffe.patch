@@ -19,7 +19,7 @@ the sum is the GPU's busy time. Off, nothing changes.
  3 files changed, 101 insertions(+)
 
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanAPI.h b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanAPI.h
-index 71780b1c..418e6798 100644
+index 71780b1..418e679 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanAPI.h
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanAPI.h
 @@ -215,6 +215,7 @@ VKFUNC_DEVICE(vkCmdResetQueryPool);
@@ -31,7 +31,7 @@ index 71780b1c..418e6798 100644
  
  // event
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
-index 499e4997..962ea4a7 100644
+index 499e499..962ea4a 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
 @@ -1065,6 +1065,10 @@ VulkanRenderer::~VulkanRenderer()
@@ -168,7 +168,7 @@ index 499e4997..962ea4a7 100644
  	// make sure some states are set for this command buffer
  	vkCmdSetViewport(m_state.currentCommandBuffer, 0, 1, &m_state.currentViewport);
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h
-index 319f48db..9488627f 100644
+index 319f48d..9488627 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h
 @@ -727,6 +727,17 @@ private:

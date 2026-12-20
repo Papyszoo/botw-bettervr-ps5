@@ -23,7 +23,7 @@ the bytes held.
  3 files changed, 301 insertions(+), 33 deletions(-)
 
 diff --git a/src/Cafe/HW/Latte/Core/LatteIndices.cpp b/src/Cafe/HW/Latte/Core/LatteIndices.cpp
-index 651d4682..fa0a7b2c 100644
+index 651d468..fa0a7b2 100644
 --- a/src/Cafe/HW/Latte/Core/LatteIndices.cpp
 +++ b/src/Cafe/HW/Latte/Core/LatteIndices.cpp
 @@ -12,11 +12,147 @@
@@ -407,7 +407,7 @@ index 651d4682..fa0a7b2c 100644
 +#endif
  }
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VKRMemoryManager.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/VKRMemoryManager.cpp
-index 54ca20cf..aac4a5b3 100644
+index 54ca20c..aac4a5b 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VKRMemoryManager.cpp
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VKRMemoryManager.cpp
 @@ -183,8 +183,8 @@ VKRSynchronizedHeapAllocator::VKRSynchronizedHeapAllocator(class VKRMemoryManage
@@ -436,7 +436,7 @@ index 54ca20cf..aac4a5b3 100644
  }
  
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VKRMemoryManager.h b/src/Cafe/HW/Latte/Renderer/Vulkan/VKRMemoryManager.h
-index b81b65ea..4e1dfad0 100644
+index b81b65e..4e1dfad 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VKRMemoryManager.h
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VKRMemoryManager.h
 @@ -206,12 +206,6 @@ private:

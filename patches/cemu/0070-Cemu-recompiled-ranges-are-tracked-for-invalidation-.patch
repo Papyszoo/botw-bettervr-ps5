@@ -1,7 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Exzap <13877693+Exzap@users.noreply.github.com>
 Date: Wed, 18 Nov 2026 09:34:09 +0100
-Subject: [PATCH] Cemu: recompiled ranges are tracked for invalidation (cemu-project/Cemu@922f6179)
+Subject: [PATCH] Cemu: recompiled ranges are tracked for invalidation
+ (cemu-project/Cemu@922f6179)
 
 A function's ranges are a small vector and every range the boundary tracker follows is registered.
 The port's patch 0041 already registers them (Wii Party U's minigames, cemu-project/Cemu#2084); this

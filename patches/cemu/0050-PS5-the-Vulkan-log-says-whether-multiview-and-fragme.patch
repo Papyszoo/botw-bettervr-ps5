@@ -12,7 +12,7 @@ and fragment shading rate (supported, layered, 2x2, 4x4).
  1 file changed, 11 insertions(+)
 
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
-index f846fef6..1aac40f2 100644
+index f846fef..1aac40f 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
 @@ -391,6 +391,11 @@ void VulkanRenderer::GetDeviceFeatures()

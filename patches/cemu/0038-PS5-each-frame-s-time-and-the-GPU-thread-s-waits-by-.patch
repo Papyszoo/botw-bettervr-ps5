@@ -26,7 +26,7 @@ Otherwise nothing changes.
  2 files changed, 82 insertions(+), 3 deletions(-)
 
 diff --git a/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp b/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp
-index 32821486..bc6853fa 100644
+index 3282148..bc6853f 100644
 --- a/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp
 +++ b/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp
 @@ -793,8 +793,39 @@ void LatteRenderTarget_trackUpdates()
@@ -70,7 +70,7 @@ index 32821486..bc6853fa 100644
  	if(LatteGPUState.frameCounter > 5)
  		performanceMonitor.gpuTime_frameTime.endMeasuring();
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
-index dd557e98..d8f489bf 100644
+index dd557e9..d8f489b 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
 @@ -2449,12 +2449,32 @@ void VulkanRenderer::ProcessFinishedCommandBuffers()

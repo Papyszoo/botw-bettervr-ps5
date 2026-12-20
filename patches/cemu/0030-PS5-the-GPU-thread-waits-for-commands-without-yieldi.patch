@@ -16,7 +16,7 @@ experiment as the idle cores'), the wait spins without yielding.
  1 file changed, 14 insertions(+)
 
 diff --git a/src/Cafe/HW/Latte/Core/LatteCommandProcessor.cpp b/src/Cafe/HW/Latte/Core/LatteCommandProcessor.cpp
-index bcfdc902..1dfae0e5 100644
+index bcfdc90..1dfae0e 100644
 --- a/src/Cafe/HW/Latte/Core/LatteCommandProcessor.cpp
 +++ b/src/Cafe/HW/Latte/Core/LatteCommandProcessor.cpp
 @@ -8,6 +8,14 @@

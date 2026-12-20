@@ -1,7 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Exzap <13877693+Exzap@users.noreply.github.com>
 Date: Fri, 20 Nov 2026 23:05:28 +0100
-Subject: [PATCH] Cemu: attachments use an identity view (cemu-project/Cemu@2f49c079)
+Subject: [PATCH] Cemu: attachments use an identity view
+ (cemu-project/Cemu@2f49c079)
 
 Fixes cemu-project/Cemu#1856, BotW's VK_ERROR_DEVICE_LOST. The snd_core hunks the upstream commit
 carries belong with its AX accuracy work and are not part of this fix, so they are left out.

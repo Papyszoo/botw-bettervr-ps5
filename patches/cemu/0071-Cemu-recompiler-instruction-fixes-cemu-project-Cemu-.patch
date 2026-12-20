@@ -1,7 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Exzap <13877693+Exzap@users.noreply.github.com>
 Date: Wed, 18 Nov 2026 09:59:38 +0100
-Subject: [PATCH] Cemu: recompiler instruction fixes (cemu-project/Cemu@04eaa92a)
+Subject: [PATCH] Cemu: recompiler instruction fixes
+ (cemu-project/Cemu@04eaa92a)
 
 STWCX reads XER.SO, the rotate swaps its operand only after the temp move, and a single-precision
 FMSUB no longer reports failure.

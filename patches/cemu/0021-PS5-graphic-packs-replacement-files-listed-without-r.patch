@@ -20,7 +20,7 @@ the process.
  1 file changed, 26 insertions(+), 12 deletions(-)
 
 diff --git a/src/Cafe/GraphicPack/GraphicPack2.cpp b/src/Cafe/GraphicPack/GraphicPack2.cpp
-index 90b1f46f..bda3a48a 100644
+index 90b1f46..bda3a48 100644
 --- a/src/Cafe/GraphicPack/GraphicPack2.cpp
 +++ b/src/Cafe/GraphicPack/GraphicPack2.cpp
 @@ -961,22 +961,36 @@ void GraphicPack2::_iterateReplacedFiles(const fs::path& currentPath, bool isAOC

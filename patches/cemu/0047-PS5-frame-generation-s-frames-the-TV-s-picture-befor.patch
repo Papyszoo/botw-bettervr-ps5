@@ -13,7 +13,7 @@ generation has something to do, as before.
  1 file changed, 9 insertions(+), 4 deletions(-)
 
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
-index 2a20db9a..f50e6733 100644
+index 2a20db9..f50e673 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
 @@ -3471,17 +3471,22 @@ void VulkanRenderer::SwapBuffer(bool mainWindow)

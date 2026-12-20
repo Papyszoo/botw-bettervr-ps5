@@ -42,7 +42,7 @@ the sampling is reads only, from threads that already exist. Built, untested on 
  9 files changed, 206 insertions(+), 1 deletion(-)
 
 diff --git a/src/Cafe/HW/Espresso/Interpreter/PPCInterpreterHLE.cpp b/src/Cafe/HW/Espresso/Interpreter/PPCInterpreterHLE.cpp
-index cf7ba195..1c38f5ad 100644
+index cf7ba19..1c38f5a 100644
 --- a/src/Cafe/HW/Espresso/Interpreter/PPCInterpreterHLE.cpp
 +++ b/src/Cafe/HW/Espresso/Interpreter/PPCInterpreterHLE.cpp
 @@ -1,6 +1,10 @@
@@ -109,7 +109,7 @@ index cf7ba195..1c38f5ad 100644
  }
 \ No newline at end of file
 diff --git a/src/Cafe/HW/Espresso/PPCState.h b/src/Cafe/HW/Espresso/PPCState.h
-index fd943d39..209e3b6e 100644
+index fd943d3..209e3b6 100644
 --- a/src/Cafe/HW/Espresso/PPCState.h
 +++ b/src/Cafe/HW/Espresso/PPCState.h
 @@ -235,6 +235,9 @@ using HLEIDX = sint32;
@@ -123,7 +123,7 @@ index fd943d39..209e3b6e 100644
  // HLE scheduler
  
 diff --git a/src/Cafe/HW/Espresso/Recompiler/BackendX64/BackendX64.cpp b/src/Cafe/HW/Espresso/Recompiler/BackendX64/BackendX64.cpp
-index 53647af2..ca4a203c 100644
+index 53647af..ca4a203 100644
 --- a/src/Cafe/HW/Espresso/Recompiler/BackendX64/BackendX64.cpp
 +++ b/src/Cafe/HW/Espresso/Recompiler/BackendX64/BackendX64.cpp
 @@ -7,6 +7,10 @@
@@ -152,7 +152,7 @@ index 53647af2..ca4a203c 100644
  	hCPU->rspTemp = prevRSPTemp;
  	return PPCInterpreter_getCurrentInstance();
 diff --git a/src/Cafe/HW/Latte/Core/LattePerformanceMonitor.h b/src/Cafe/HW/Latte/Core/LattePerformanceMonitor.h
-index bd841b9c..f49ea6e5 100644
+index bd841b9..f49ea6e 100644
 --- a/src/Cafe/HW/Latte/Core/LattePerformanceMonitor.h
 +++ b/src/Cafe/HW/Latte/Core/LattePerformanceMonitor.h
 @@ -32,6 +32,13 @@ public:
@@ -170,7 +170,7 @@ index bd841b9c..f49ea6e5 100644
  	// ten-second windows rather than single frames
  	uint64 getTotal() const
 diff --git a/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp b/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp
-index b1a034db..5374940c 100644
+index b1a034d..5374940 100644
 --- a/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp
 +++ b/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp
 @@ -25,6 +25,9 @@
@@ -253,7 +253,7 @@ index b1a034db..5374940c 100644
  		s_ps5LastSwapTsc = now;
  	}
 diff --git a/src/Cafe/OS/libs/TCL/TCL.cpp b/src/Cafe/OS/libs/TCL/TCL.cpp
-index d5ac3110..6d053bff 100644
+index d5ac311..6d053bf 100644
 --- a/src/Cafe/OS/libs/TCL/TCL.cpp
 +++ b/src/Cafe/OS/libs/TCL/TCL.cpp
 @@ -3,6 +3,11 @@
@@ -290,7 +290,7 @@ index d5ac3110..6d053bff 100644
  		else
  		{
 diff --git a/src/Cafe/OS/libs/coreinit/coreinit_Thread.cpp b/src/Cafe/OS/libs/coreinit/coreinit_Thread.cpp
-index b6495891..9e2c1d03 100644
+index b649589..9e2c1d0 100644
 --- a/src/Cafe/OS/libs/coreinit/coreinit_Thread.cpp
 +++ b/src/Cafe/OS/libs/coreinit/coreinit_Thread.cpp
 @@ -3,6 +3,9 @@
@@ -327,7 +327,7 @@ index b6495891..9e2c1d03 100644
  			{
  				__OSLockScheduler();
 diff --git a/src/Cafe/OS/libs/snd_core/ax_ist.cpp b/src/Cafe/OS/libs/snd_core/ax_ist.cpp
-index 85bc3dd3..738cf0fd 100644
+index 85bc3dd..738cf0f 100644
 --- a/src/Cafe/OS/libs/snd_core/ax_ist.cpp
 +++ b/src/Cafe/OS/libs/snd_core/ax_ist.cpp
 @@ -5,6 +5,10 @@
@@ -394,7 +394,7 @@ index 85bc3dd3..738cf0fd 100644
  	}
  
 diff --git a/src/Cafe/OS/libs/snd_core/ax_out.cpp b/src/Cafe/OS/libs/snd_core/ax_out.cpp
-index 0d9d930f..dbfdf19f 100644
+index 0d9d930..dbfdf19 100644
 --- a/src/Cafe/OS/libs/snd_core/ax_out.cpp
 +++ b/src/Cafe/OS/libs/snd_core/ax_out.cpp
 @@ -4,6 +4,20 @@

@@ -19,7 +19,7 @@ skipped.
  2 files changed, 108 insertions(+)
 
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/TextureReadbackVk.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/TextureReadbackVk.cpp
-index 4e780a8b..94104f1c 100644
+index 4e780a8..94104f1 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/TextureReadbackVk.cpp
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/TextureReadbackVk.cpp
 @@ -2,6 +2,64 @@
@@ -109,7 +109,7 @@ index 4e780a8b..94104f1c 100644
  
  	renderer->barrier_sequentializeTransfer();
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
-index d521d6d2..f4aa088e 100644
+index d521d6d..f4aa088 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
 @@ -1,5 +1,10 @@

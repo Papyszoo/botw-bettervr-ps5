@@ -19,7 +19,7 @@ Vulkan entry points.
  4 files changed, 59 insertions(+), 8 deletions(-)
 
 diff --git a/src/Cafe/CMakeLists.txt b/src/Cafe/CMakeLists.txt
-index d2132c19..529f8f93 100644
+index d2132c1..529f8f9 100644
 --- a/src/Cafe/CMakeLists.txt
 +++ b/src/Cafe/CMakeLists.txt
 @@ -565,8 +565,19 @@ if(CEMU_PS5)
@@ -43,7 +43,7 @@ index d2132c19..529f8f93 100644
  
  if(APPLE)
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/SwapchainInfoVk.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/SwapchainInfoVk.cpp
-index b27aae0e..513d8a79 100644
+index b27aae0..513d8a7 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/SwapchainInfoVk.cpp
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/SwapchainInfoVk.cpp
 @@ -42,6 +42,10 @@ void SwapchainInfoVk::Create()
@@ -58,7 +58,7 @@ index b27aae0e..513d8a79 100644
  	VkResult result = vkCreateSwapchainKHR(m_logicalDevice, &create_info, nullptr, &m_swapchain);
  	if (result != VK_SUCCESS)
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanAPI.h b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanAPI.h
-index 418e6798..4e39d206 100644
+index 418e679..4e39d20 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanAPI.h
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanAPI.h
 @@ -186,6 +186,9 @@ VKFUNC_DEVICE(vkCmdClearDepthStencilImage);
@@ -72,7 +72,7 @@ index 418e6798..4e39d206 100644
  VKFUNC_DEVICE(vkCmdSetBlendConstants);
  VKFUNC_DEVICE(vkCmdSetDepthBias);
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
-index d8f489bf..465fc5a5 100644
+index d8f489b..465fc5a 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
 @@ -2458,6 +2458,7 @@ std::atomic<uint64> g_ps5GpuWaitTicks[6]{};

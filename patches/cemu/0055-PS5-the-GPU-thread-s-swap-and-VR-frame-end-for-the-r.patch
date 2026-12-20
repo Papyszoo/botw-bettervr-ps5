@@ -9,7 +9,7 @@ Subject: [PATCH] PS5: the GPU thread's swap and VR frame end for the runtime's
  1 file changed, 25 insertions(+)
 
 diff --git a/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp b/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp
-index 40fb5a7a..a6dbb816 100644
+index 40fb5a7..a6dbb81 100644
 --- a/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp
 +++ b/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp
 @@ -800,8 +800,18 @@ void LatteRenderTarget_trackUpdates()

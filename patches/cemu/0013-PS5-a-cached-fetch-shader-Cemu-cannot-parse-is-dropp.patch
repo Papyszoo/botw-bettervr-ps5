@@ -24,7 +24,7 @@ from the cache. The game's own fetch shaders assert as before.
  3 files changed, 57 insertions(+), 1 deletion(-)
 
 diff --git a/src/Cafe/HW/Latte/Core/FetchShader.cpp b/src/Cafe/HW/Latte/Core/FetchShader.cpp
-index 2aed3925..988a5667 100644
+index 2aed392..988a566 100644
 --- a/src/Cafe/HW/Latte/Core/FetchShader.cpp
 +++ b/src/Cafe/HW/Latte/Core/FetchShader.cpp
 @@ -16,6 +16,26 @@
@@ -116,7 +116,7 @@ index 2aed3925..988a5667 100644
  {
  	UnregisterInCache();
 diff --git a/src/Cafe/HW/Latte/Core/FetchShader.h b/src/Cafe/HW/Latte/Core/FetchShader.h
-index e571d90d..be6d499a 100644
+index e571d90..be6d499 100644
 --- a/src/Cafe/HW/Latte/Core/FetchShader.h
 +++ b/src/Cafe/HW/Latte/Core/FetchShader.h
 @@ -81,3 +81,8 @@ struct LatteFetchShader
@@ -129,7 +129,7 @@ index e571d90d..be6d499a 100644
 +LatteFetchShader* LatteShaderRecompiler_createFetchShaderFromCache(LatteFetchShader::CacheHash fsHash, uint32* contextRegister, uint32* fsProgramCode, uint32 fsProgramSize);
 +#endif
 diff --git a/src/Cafe/HW/Latte/Core/LatteShaderCache.cpp b/src/Cafe/HW/Latte/Core/LatteShaderCache.cpp
-index 7625534d..8ae2fade 100644
+index 7625534..8ae2fad 100644
 --- a/src/Cafe/HW/Latte/Core/LatteShaderCache.cpp
 +++ b/src/Cafe/HW/Latte/Core/LatteShaderCache.cpp
 @@ -852,7 +852,14 @@ bool LatteShaderCache_readSeparableVertexShader(MemStreamReader& streamReader, u

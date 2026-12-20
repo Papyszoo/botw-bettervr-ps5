@@ -15,7 +15,7 @@ pipeline and descriptor sets with the TSC.
  2 files changed, 117 insertions(+), 4 deletions(-)
 
 diff --git a/src/Cafe/HW/Latte/Core/LatteIndices.cpp b/src/Cafe/HW/Latte/Core/LatteIndices.cpp
-index aa64a70c..651d4682 100644
+index aa64a70..651d468 100644
 --- a/src/Cafe/HW/Latte/Core/LatteIndices.cpp
 +++ b/src/Cafe/HW/Latte/Core/LatteIndices.cpp
 @@ -10,6 +10,15 @@
@@ -46,7 +46,7 @@ index aa64a70c..651d4682 100644
  
  	// decode indices
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererCore.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererCore.cpp
-index 88b7ca8d..794bf391 100644
+index 88b7ca8..794bf39 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererCore.cpp
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererCore.cpp
 @@ -21,7 +21,8 @@ extern bool hasValidFramebufferAttached;

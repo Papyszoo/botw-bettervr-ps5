@@ -11,7 +11,7 @@ directory rather than Cemu's bin/.
  1 file changed, 6 insertions(+)
 
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index 6c2ae545..1dfec8c5 100644
+index 6c2ae54..1dfec8c 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
 @@ -249,6 +249,12 @@ endif()

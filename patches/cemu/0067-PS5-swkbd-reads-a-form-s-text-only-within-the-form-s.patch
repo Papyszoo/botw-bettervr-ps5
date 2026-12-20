@@ -18,7 +18,7 @@ Built, untested on console.
  1 file changed, 3 insertions(+), 1 deletion(-)
 
 diff --git a/src/Cafe/OS/libs/swkbd/swkbd.cpp b/src/Cafe/OS/libs/swkbd/swkbd.cpp
-index 1c0a68bd..6e294357 100644
+index 1c0a68b..6e29435 100644
 --- a/src/Cafe/OS/libs/swkbd/swkbd.cpp
 +++ b/src/Cafe/OS/libs/swkbd/swkbd.cpp
 @@ -568,7 +568,9 @@ namespace

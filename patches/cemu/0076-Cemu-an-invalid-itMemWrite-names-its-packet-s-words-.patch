@@ -9,7 +9,7 @@ Subject: [PATCH] Cemu: an invalid itMemWrite names its packet's words and the
  1 file changed, 28 insertions(+), 12 deletions(-)
 
 diff --git a/src/Cafe/HW/Latte/Core/LatteCommandProcessor.cpp b/src/Cafe/HW/Latte/Core/LatteCommandProcessor.cpp
-index 40c25f0c..02b4f0e3 100644
+index 40c25f0..02b4f0e 100644
 --- a/src/Cafe/HW/Latte/Core/LatteCommandProcessor.cpp
 +++ b/src/Cafe/HW/Latte/Core/LatteCommandProcessor.cpp
 @@ -39,6 +39,20 @@ typedef uint32be* LatteCMDPtr;

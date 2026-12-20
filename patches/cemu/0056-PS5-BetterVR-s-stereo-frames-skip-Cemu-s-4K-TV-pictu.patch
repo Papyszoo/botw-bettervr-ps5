@@ -9,7 +9,7 @@ Subject: [PATCH] PS5: BetterVR's stereo frames skip Cemu's 4K TV picture, Hmd2
  1 file changed, 12 insertions(+), 2 deletions(-)
 
 diff --git a/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp b/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp
-index a6dbb816..b1a034db 100644
+index a6dbb81..b1a034d 100644
 --- a/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp
 +++ b/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp
 @@ -23,6 +23,9 @@

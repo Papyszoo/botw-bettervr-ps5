@@ -13,7 +13,7 @@ RADV holds a descriptor pool to its declared sizes, where desktop drivers let it
  5 files changed, 90 insertions(+), 5 deletions(-)
 
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VKRBase.h b/src/Cafe/HW/Latte/Renderer/Vulkan/VKRBase.h
-index 280211b7..0ca958aa 100644
+index 280211b..0ca958a 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VKRBase.h
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VKRBase.h
 @@ -233,4 +233,7 @@ public:
@@ -26,7 +26,7 @@ index 280211b7..0ca958aa 100644
  };
 \ No newline at end of file
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
-index ab1fc059..864448c2 100644
+index ab1fc05..864448c 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
 @@ -996,6 +996,11 @@ VulkanRenderer::~VulkanRenderer()
@@ -141,7 +141,7 @@ index ab1fc059..864448c2 100644
  	performanceMonitor.vk.numDescriptorSets.decrement();
  }
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h
-index 1ecfabc4..319f48db 100644
+index 1ecfabc..319f48d 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h
 @@ -232,6 +232,12 @@ public:
@@ -169,7 +169,7 @@ index 1ecfabc4..319f48db 100644
    public:
  	struct QueueFamilyIndices
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererCore.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererCore.cpp
-index d7a81981..a00c7c4a 100644
+index d7a8198..a00c7c4 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererCore.cpp
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererCore.cpp
 @@ -653,7 +653,11 @@ VkDescriptorSetInfo* VulkanRenderer::draw_getOrCreateDescriptorSet(PipelineInfo*
@@ -185,7 +185,7 @@ index d7a81981..a00c7c4a 100644
  		UnrecoverableError(fmt::format("Failed to allocate descriptor sets. Currently allocated: Descriptors={} TextureSamplers={} DynUniformBuffers={} StorageBuffers={}",
  			performanceMonitor.vk.numDescriptorSets.get(),
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanSurfaceCopy.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanSurfaceCopy.cpp
-index 236d843f..9f9ba995 100644
+index 236d843..9f9ba99 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanSurfaceCopy.cpp
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanSurfaceCopy.cpp
 @@ -529,7 +529,11 @@ VKRObjectDescriptorSet* VulkanRenderer::surfaceCopy_getOrCreateDescriptorSet(VkC

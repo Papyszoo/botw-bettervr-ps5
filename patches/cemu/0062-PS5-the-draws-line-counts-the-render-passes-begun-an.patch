@@ -27,7 +27,7 @@ second patch.
  2 files changed, 18 insertions(+)
 
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
-index 028488cc..8f5a50e9 100644
+index 028488c..8f5a50e 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
 @@ -20,6 +20,9 @@ void PS5Cemu_StreamFrame(const uint8* rgb, int width, int height);
@@ -52,7 +52,7 @@ index 028488cc..8f5a50e9 100644
  	// check if any previously submitted command buffers have finished execution
  	ProcessFinishedCommandBuffers();
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererCore.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererCore.cpp
-index 2f97f668..d2435350 100644
+index 2f97f66..d243535 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererCore.cpp
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererCore.cpp
 @@ -46,6 +46,13 @@ std::atomic<uint64> g_ps5DescriptorSetsMade{0};

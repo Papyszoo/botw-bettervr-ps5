@@ -14,7 +14,7 @@ device goes. hmd2.cpp (third_party/hmd2, from photo-splat-vr) is built into Cemu
  2 files changed, 29 insertions(+), 2 deletions(-)
 
 diff --git a/src/Cafe/CMakeLists.txt b/src/Cafe/CMakeLists.txt
-index a59a038c..6988386b 100644
+index a59a038..6988386 100644
 --- a/src/Cafe/CMakeLists.txt
 +++ b/src/Cafe/CMakeLists.txt
 @@ -591,6 +591,13 @@ if(CEMU_PS5)
@@ -32,7 +32,7 @@ index a59a038c..6988386b 100644
  
  if(APPLE)
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
-index f50e6733..f846fef6 100644
+index f50e673..f846fef 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
 @@ -14,6 +14,8 @@ uint32 PS5Cemu_SubmitDraws();

@@ -13,7 +13,7 @@ Subject: [PATCH] PS5: the console's keyboard in VR runs from swkbd's state
  3 files changed, 233 insertions(+), 27 deletions(-)
 
 diff --git a/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp b/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp
-index 5374940c..65f777d3 100644
+index 5374940..65f777d 100644
 --- a/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp
 +++ b/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp
 @@ -1289,6 +1289,11 @@ void LatteRenderTarget_copyToBackbuffer(LatteTextureView* textureView, bool isPa
@@ -29,7 +29,7 @@ index 5374940c..65f777d3 100644
  	g_renderer->HandleScreenshotRequest(textureView, isPadView);
  	if (!g_renderer->ImguiBegin(!isPadView))
 diff --git a/src/Cafe/OS/libs/swkbd/swkbd.cpp b/src/Cafe/OS/libs/swkbd/swkbd.cpp
-index 56f3df06..1c0a68bd 100644
+index 56f3df0..1c0a68b 100644
 --- a/src/Cafe/OS/libs/swkbd/swkbd.cpp
 +++ b/src/Cafe/OS/libs/swkbd/swkbd.cpp
 @@ -8,6 +8,8 @@
@@ -447,7 +447,7 @@ index 56f3df06..1c0a68bd 100644
  			cafeExportRegisterFunc(SwkbdCalc, "swkbd", "SwkbdCalc__3RplFRCQ3_2nn5swkbd14ControllerInfo", LogType::SWKBD);
  			cafeExportRegisterFunc(SwkbdGetStateKeyboard, "swkbd", "SwkbdGetStateKeyboard__3RplFv", LogType::SWKBD);
 diff --git a/src/Cafe/OS/libs/swkbd/swkbd.h b/src/Cafe/OS/libs/swkbd/swkbd.h
-index db466ea6..13f3cce2 100644
+index db466ea..13f3cce 100644
 --- a/src/Cafe/OS/libs/swkbd/swkbd.h
 +++ b/src/Cafe/OS/libs/swkbd/swkbd.h
 @@ -1,6 +1,11 @@

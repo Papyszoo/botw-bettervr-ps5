@@ -24,7 +24,7 @@ Built, untested on console.
  2 files changed, 50 insertions(+), 31 deletions(-)
 
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/TextureReadbackVk.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/TextureReadbackVk.cpp
-index 95cfb7a5..66da0503 100644
+index 95cfb7a..66da050 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/TextureReadbackVk.cpp
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/TextureReadbackVk.cpp
 @@ -3,9 +3,10 @@
@@ -113,7 +113,7 @@ index 95cfb7a5..66da0503 100644
  	}
  	if (copy.imageExtent.height > 0)
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
-index 8f5a50e9..622efe9f 100644
+index 8f5a50e..622efe9 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
 @@ -2,8 +2,11 @@

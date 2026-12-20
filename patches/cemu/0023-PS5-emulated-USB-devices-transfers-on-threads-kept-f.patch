@@ -26,7 +26,7 @@ on or taken off changed them under its portal lock.
  4 files changed, 140 insertions(+), 57 deletions(-)
 
 diff --git a/src/Cafe/OS/libs/nsyshid/Dimensions.cpp b/src/Cafe/OS/libs/nsyshid/Dimensions.cpp
-index b23560f1..8105991d 100644
+index b23560f..8105991 100644
 --- a/src/Cafe/OS/libs/nsyshid/Dimensions.cpp
 +++ b/src/Cafe/OS/libs/nsyshid/Dimensions.cpp
 @@ -515,20 +515,24 @@ namespace nsyshid
@@ -74,7 +74,7 @@ index b23560f1..8105991d 100644
  	}
  
 diff --git a/src/Cafe/OS/libs/nsyshid/Infinity.cpp b/src/Cafe/OS/libs/nsyshid/Infinity.cpp
-index 94ef817e..6756a522 100644
+index 94ef817..6756a52 100644
 --- a/src/Cafe/OS/libs/nsyshid/Infinity.cpp
 +++ b/src/Cafe/OS/libs/nsyshid/Infinity.cpp
 @@ -475,24 +475,28 @@ namespace nsyshid
@@ -128,7 +128,7 @@ index 94ef817e..6756a522 100644
  	}
  
 diff --git a/src/Cafe/OS/libs/nsyshid/Skylander.cpp b/src/Cafe/OS/libs/nsyshid/Skylander.cpp
-index 5097d6e9..43950dca 100644
+index 5097d6e..43950dc 100644
 --- a/src/Cafe/OS/libs/nsyshid/Skylander.cpp
 +++ b/src/Cafe/OS/libs/nsyshid/Skylander.cpp
 @@ -962,17 +962,21 @@ namespace nsyshid
@@ -161,7 +161,7 @@ index 5097d6e9..43950dca 100644
  			uint8 active = 0x00;
  			if (m_activated)
 diff --git a/src/Cafe/OS/libs/nsyshid/nsyshid.cpp b/src/Cafe/OS/libs/nsyshid/nsyshid.cpp
-index 7c11a0ad..2dd312ee 100644
+index 7c11a0a..2dd312e 100644
 --- a/src/Cafe/OS/libs/nsyshid/nsyshid.cpp
 +++ b/src/Cafe/OS/libs/nsyshid/nsyshid.cpp
 @@ -1,9 +1,17 @@

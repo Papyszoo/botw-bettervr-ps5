@@ -27,7 +27,7 @@ the DualSense for its own keyboard. Elsewhere nothing changes.
  1 file changed, 53 insertions(+), 38 deletions(-)
 
 diff --git a/src/Cafe/OS/libs/swkbd/swkbd.cpp b/src/Cafe/OS/libs/swkbd/swkbd.cpp
-index 79882fac..24d37d6e 100644
+index 79882fa..24d37d6 100644
 --- a/src/Cafe/OS/libs/swkbd/swkbd.cpp
 +++ b/src/Cafe/OS/libs/swkbd/swkbd.cpp
 @@ -5,9 +5,6 @@

@@ -11,7 +11,7 @@ The queue is shared with BetterVR's host module (its own submit) and the OpenXR 
  1 file changed, 14 insertions(+), 2 deletions(-)
 
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
-index 1aac40f2..06781b13 100644
+index 1aac40f..06781b1 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
 @@ -16,6 +16,10 @@ extern bool g_ps5StandardBorderColors; // below

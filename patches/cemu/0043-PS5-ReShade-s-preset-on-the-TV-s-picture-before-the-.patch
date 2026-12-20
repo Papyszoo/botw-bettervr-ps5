@@ -16,7 +16,7 @@ PS5Cemu_PostEffects before the GamePad's screen, the overlays and the in-game me
  4 files changed, 44 insertions(+)
 
 diff --git a/src/Cafe/CMakeLists.txt b/src/Cafe/CMakeLists.txt
-index 529f8f93..a59a038c 100644
+index 529f8f9..a59a038 100644
 --- a/src/Cafe/CMakeLists.txt
 +++ b/src/Cafe/CMakeLists.txt
 @@ -578,6 +578,19 @@ if(CEMU_PS5)
@@ -40,7 +40,7 @@ index 529f8f93..a59a038c 100644
  
  if(APPLE)
 diff --git a/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp b/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp
-index bc6853fa..40fb5a7a 100644
+index bc6853f..40fb5a7 100644
 --- a/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp
 +++ b/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp
 @@ -1032,6 +1032,8 @@ void LatteRenderTarget_getScreenImageArea(sint32* x, sint32* y, sint32* width, s
@@ -64,7 +64,7 @@ index bc6853fa..40fb5a7a 100644
  	g_renderer->HandleScreenshotRequest(textureView, isPadView);
  	if (!g_renderer->ImguiBegin(!isPadView))
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
-index 465fc5a5..2a20db9a 100644
+index 465fc5a..2a20db9 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
 @@ -2459,6 +2459,7 @@ static bool s_ps5WaitingForPreviousFrame = false;
@@ -106,7 +106,7 @@ index 465fc5a5..2a20db9a 100644
  {
  	if (m_recordedDrawcalls > 0 || m_submitOnIdle)
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h
-index 9488627f..92c454de 100644
+index 9488627..92c454d 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h
 @@ -237,6 +237,8 @@ public:

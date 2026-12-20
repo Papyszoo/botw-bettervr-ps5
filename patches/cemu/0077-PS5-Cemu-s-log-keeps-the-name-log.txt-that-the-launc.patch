@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Sun, 20 Dec 2026 01:48:55 +0100
+Subject: [PATCH] PS5: Cemu's log keeps the name log.txt that the launcher
+ rotates and copies; built, untested on console
+
+---
+ src/Cemu/Logging/CemuLogging.cpp | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/src/Cemu/Logging/CemuLogging.cpp b/src/Cemu/Logging/CemuLogging.cpp
+index 521df5d..d46770b 100644
+--- a/src/Cemu/Logging/CemuLogging.cpp
++++ b/src/Cemu/Logging/CemuLogging.cpp
+@@ -151,7 +151,12 @@ void cemuLog_thread()
+ 
+ fs::path cemuLog_GetLogFilePath()
+ {
++#if defined(CEMU_PS5)
++	// the port's launcher rotates, displays and copies log.txt by name
++	return ActiveSettings::GetUserDataPath("log.txt");
++#else
+     return ActiveSettings::GetUserDataPath("BetterVR_log.txt");
++#endif
+ }
+ 
+ void cemuLog_createLogFile(bool triggeredByCrash)

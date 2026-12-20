@@ -19,7 +19,7 @@ is uploaded, as before, since nothing changed.
  3 files changed, 36 insertions(+), 1 deletion(-)
 
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h
-index 92c454de..8a4fdaa4 100644
+index 92c454d..8a4fdaa 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h
 @@ -1078,6 +1078,9 @@ private:
@@ -33,7 +33,7 @@ index 92c454de..8a4fdaa4 100644
  	VulkanFoveationState m_foveation;
  	FoveationPattern foveation_getPattern(bool isRightPass) const;
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererCore.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererCore.cpp
-index 794bf391..2f97f668 100644
+index 794bf39..2f97f66 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererCore.cpp
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererCore.cpp
 @@ -589,7 +589,13 @@ void VulkanRenderer::uniformData_updateUniformVarsIncremental(uint32 shaderStage
@@ -52,7 +52,7 @@ index 794bf391..2f97f668 100644
  	if (hasChange)
  	{
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererView.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererView.cpp
-index 50bf02c5..95975523 100644
+index 50bf02c..9597552 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererView.cpp
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererView.cpp
 @@ -283,12 +283,38 @@ bool VulkanRenderer::uniformData_buildRightView(LatteDecompilerShader* shader, c

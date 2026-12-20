@@ -31,7 +31,7 @@ depth and height arithmetic, and the bucket scan of lookup or lookupWithColorOrD
  2 files changed, 163 insertions(+), 63 deletions(-)
 
 diff --git a/src/Cafe/HW/Latte/Core/LatteTextureLegacy.cpp b/src/Cafe/HW/Latte/Core/LatteTextureLegacy.cpp
-index 033513b2..d744a02e 100644
+index 033513b..d744a02 100644
 --- a/src/Cafe/HW/Latte/Core/LatteTextureLegacy.cpp
 +++ b/src/Cafe/HW/Latte/Core/LatteTextureLegacy.cpp
 @@ -10,6 +10,39 @@
@@ -273,7 +273,7 @@ index 033513b2..d744a02e 100644
  
  #ifdef ENABLE_OPENGL
 diff --git a/src/Cafe/HW/Latte/Core/LatteTextureView.cpp b/src/Cafe/HW/Latte/Core/LatteTextureView.cpp
-index a18aa866..0c113a16 100644
+index a18aa86..0c113a1 100644
 --- a/src/Cafe/HW/Latte/Core/LatteTextureView.cpp
 +++ b/src/Cafe/HW/Latte/Core/LatteTextureView.cpp
 @@ -4,6 +4,10 @@

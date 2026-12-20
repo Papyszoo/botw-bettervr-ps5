@@ -22,7 +22,7 @@ that were copied into an empty one.
  3 files changed, 53 insertions(+), 15 deletions(-)
 
 diff --git a/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp b/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp
-index 89ced4ac..3399741e 100644
+index 89ced4a..3399741 100644
 --- a/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp
 +++ b/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp
 @@ -1001,6 +1001,8 @@ void LatteRenderTarget_getScreenImageArea(sint32* x, sint32* y, sint32* width, s
@@ -51,7 +51,7 @@ index 89ced4ac..3399741e 100644
  	if ((renderTarget & RENDER_TARGET_DRC) && g_renderer->IsPadWindowActive())
  		LatteRenderTarget_copyToBackbuffer(texView, true);
 diff --git a/src/Cafe/HW/Latte/Renderer/Renderer.h b/src/Cafe/HW/Latte/Renderer/Renderer.h
-index 4f3caf1f..bf506451 100644
+index 4f3caf1..bf50645 100644
 --- a/src/Cafe/HW/Latte/Renderer/Renderer.h
 +++ b/src/Cafe/HW/Latte/Renderer/Renderer.h
 @@ -72,6 +72,12 @@ public:
@@ -68,7 +68,7 @@ index 4f3caf1f..bf506451 100644
  
  	virtual void DrawBackbufferQuad(LatteTextureView* texView, RendererOutputShader* shader, bool useLinearTexFilter,
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
-index 60043a43..dd557e98 100644
+index 60043a4..dd557e9 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
 @@ -12,6 +12,8 @@ void PS5Cemu_ImguiUploads();

@@ -10,7 +10,7 @@ The first console run of BetterVR 1.0.0 stopped in AddCallbackInternal (fault ad
  1 file changed, 13 insertions(+)
 
 diff --git a/src/Cafe/OS/libs/proc_ui/proc_ui.cpp b/src/Cafe/OS/libs/proc_ui/proc_ui.cpp
-index 942b3e2a..aa0d4dfc 100644
+index 942b3e2..aa0d4df 100644
 --- a/src/Cafe/OS/libs/proc_ui/proc_ui.cpp
 +++ b/src/Cafe/OS/libs/proc_ui/proc_ui.cpp
 @@ -18,6 +18,11 @@

@@ -14,10 +14,10 @@ Subject: [PATCH] PS5: a diagnostic records the game's Font and Layout opens
  5 files changed, 73 insertions(+)
 
 diff --git a/src/Cafe/CMakeLists.txt b/src/Cafe/CMakeLists.txt
-index 6988386b..9e2e4630 100644
+index a222cc3..b85921b 100644
 --- a/src/Cafe/CMakeLists.txt
 +++ b/src/Cafe/CMakeLists.txt
-@@ -567,6 +567,8 @@ if(CEMU_PS5)
+@@ -568,6 +568,8 @@ if(CEMU_PS5)
  		"${CEMU_PS5_PORT_DIR}/cemu/VulkanPS5.cpp"
  		"${CEMU_PS5_PORT_DIR}/cemu/FrameGenPS5.cpp"
  		"${CEMU_PS5_PORT_DIR}/cemu/FrameGenPS5.h"
@@ -27,7 +27,7 @@ index 6988386b..9e2e4630 100644
  	target_include_directories(CemuCafe PUBLIC "${CEMU_PS5_PORT_DIR}/cemu")
  	# frame generation (#66): Mihawk-99's PS5_MihawkGen, its compute shaders compiled into it, calling
 diff --git a/src/Cafe/Filesystem/fsc.cpp b/src/Cafe/Filesystem/fsc.cpp
-index 031f2fb2..6a92d631 100644
+index 031f2fb..6a92d63 100644
 --- a/src/Cafe/Filesystem/fsc.cpp
 +++ b/src/Cafe/Filesystem/fsc.cpp
 @@ -1,6 +1,10 @@
@@ -54,7 +54,7 @@ index 031f2fb2..6a92d631 100644
  					return fscVirtualFile;
  				}				
 diff --git a/src/Cafe/HW/Latte/Core/LatteTextureLegacy.cpp b/src/Cafe/HW/Latte/Core/LatteTextureLegacy.cpp
-index d744a02e..d9ce5ff0 100644
+index d744a02..d9ce5ff 100644
 --- a/src/Cafe/HW/Latte/Core/LatteTextureLegacy.cpp
 +++ b/src/Cafe/HW/Latte/Core/LatteTextureLegacy.cpp
 @@ -13,6 +13,7 @@
@@ -80,7 +80,7 @@ index d744a02e..d9ce5ff0 100644
  		{
  			LatteTexture_UpdateCacheFromDynamicTextures(baseTexture);
 diff --git a/src/Cafe/HW/Latte/Core/LatteTextureLoader.cpp b/src/Cafe/HW/Latte/Core/LatteTextureLoader.cpp
-index 7fcd2355..a47ff3df 100644
+index 7fcd235..a47ff3d 100644
 --- a/src/Cafe/HW/Latte/Core/LatteTextureLoader.cpp
 +++ b/src/Cafe/HW/Latte/Core/LatteTextureLoader.cpp
 @@ -3,8 +3,41 @@
@@ -142,7 +142,7 @@ index 7fcd2355..a47ff3df 100644
  	if (textureLoader.dump)
  	{
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererCore.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererCore.cpp
-index d2435350..08b112f2 100644
+index d243535..08b112f 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererCore.cpp
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererCore.cpp
 @@ -19,6 +19,7 @@

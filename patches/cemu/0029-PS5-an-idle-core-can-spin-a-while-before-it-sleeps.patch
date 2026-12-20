@@ -19,7 +19,7 @@ as everywhere else).
  2 files changed, 20 insertions(+)
 
 diff --git a/src/Cafe/OS/libs/coreinit/coreinit_Thread.cpp b/src/Cafe/OS/libs/coreinit/coreinit_Thread.cpp
-index 2346aa48..84b4937f 100644
+index 2346aa4..84b4937 100644
 --- a/src/Cafe/OS/libs/coreinit/coreinit_Thread.cpp
 +++ b/src/Cafe/OS/libs/coreinit/coreinit_Thread.cpp
 @@ -1244,6 +1244,11 @@ namespace coreinit
@@ -49,7 +49,7 @@ index 2346aa48..84b4937f 100644
  				if (!sSchedulerActive.load(std::memory_order::relaxed))
  					Fiber::Switch(*t_schedulerFiber); // switch back to original thread to exit
 diff --git a/src/util/helpers/Semaphore.h b/src/util/helpers/Semaphore.h
-index 46761b82..e20644a0 100644
+index 46761b8..e20644a 100644
 --- a/src/util/helpers/Semaphore.h
 +++ b/src/util/helpers/Semaphore.h
 @@ -117,6 +117,14 @@ public:

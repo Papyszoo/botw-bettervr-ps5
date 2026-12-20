@@ -40,7 +40,7 @@ code from CEMU_PS5_PORT_DIR:
  21 files changed, 163 insertions(+), 22 deletions(-)
 
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 8a5cbff3..6556cce2 100644
+index 8a5cbff..6556cce 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -3,6 +3,10 @@ cmake_minimum_required(VERSION 3.21.1)
@@ -87,7 +87,7 @@ index 8a5cbff3..6556cce2 100644
  	if (ENABLE_WAYLAND)
  		find_package(Wayland REQUIRED Client)
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index 7003428b..6c2ae545 100644
+index 7003428..6c2ae54 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
 @@ -25,7 +25,7 @@ elseif(UNIX)
@@ -150,7 +150,7 @@ index 7003428b..6c2ae545 100644
  	target_link_libraries(CemuBin PRIVATE execinfo SPIRV-Tools SPIRV-Tools-opt)
  endif()
 diff --git a/src/Cafe/CMakeLists.txt b/src/Cafe/CMakeLists.txt
-index 6af5dd33..d2132c19 100644
+index 6af5dd3..d2132c1 100644
 --- a/src/Cafe/CMakeLists.txt
 +++ b/src/Cafe/CMakeLists.txt
 @@ -559,6 +559,16 @@ if (ENABLE_VULKAN)
@@ -171,7 +171,7 @@ index 6af5dd33..d2132c19 100644
  	target_sources(CemuCafe PRIVATE
  	    HW/Latte/Renderer/MetalView.mm
 diff --git a/src/Cafe/HW/Espresso/Recompiler/BackendX64/BackendX64.cpp b/src/Cafe/HW/Espresso/Recompiler/BackendX64/BackendX64.cpp
-index 056af08c..53647af2 100644
+index 056af08..53647af 100644
 --- a/src/Cafe/HW/Espresso/Recompiler/BackendX64/BackendX64.cpp
 +++ b/src/Cafe/HW/Espresso/Recompiler/BackendX64/BackendX64.cpp
 @@ -285,7 +285,7 @@ bool PPCRecompilerX64Gen_imlInstruction_macro(PPCRecFunction_t* PPCRecFunction,
@@ -198,7 +198,7 @@ index 056af08c..53647af2 100644
  }
  
 diff --git a/src/Cafe/HW/Espresso/Recompiler/PPCRecompiler.h b/src/Cafe/HW/Espresso/Recompiler/PPCRecompiler.h
-index 3e9a7940..e70f029a 100644
+index 3e9a794..e70f029 100644
 --- a/src/Cafe/HW/Espresso/Recompiler/PPCRecompiler.h
 +++ b/src/Cafe/HW/Espresso/Recompiler/PPCRecompiler.h
 @@ -127,6 +127,13 @@ struct ppcImlGenContext_t
@@ -216,7 +216,7 @@ index 3e9a7940..e70f029a 100644
  {
  	PPCREC_JUMP_ENTRY ppcRecompilerDirectJumpTable[PPC_REC_ALIGN_TO_4MB(PPC_REC_CODE_AREA_SIZE/4)]; // lookup table for ppc offset to native code function
 diff --git a/src/Cafe/HW/Espresso/Recompiler/PPCRecompilerImlGen.cpp b/src/Cafe/HW/Espresso/Recompiler/PPCRecompilerImlGen.cpp
-index b7075ec3..ea100710 100644
+index b7075ec..ea10071 100644
 --- a/src/Cafe/HW/Espresso/Recompiler/PPCRecompilerImlGen.cpp
 +++ b/src/Cafe/HW/Espresso/Recompiler/PPCRecompilerImlGen.cpp
 @@ -466,7 +466,7 @@ bool PPCRecompilerImlGen_MFTB(ppcImlGenContext_t* ppcImlGenContext, uint32 opcod
@@ -229,7 +229,7 @@ index b7075ec3..ea100710 100644
  	}
  	return false;
 diff --git a/src/Cafe/HW/Espresso/Recompiler/PPCRecompilerImlGenFPU.cpp b/src/Cafe/HW/Espresso/Recompiler/PPCRecompilerImlGenFPU.cpp
-index 1052df1e..1ddfd403 100644
+index 1052df1..1ddfd40 100644
 --- a/src/Cafe/HW/Espresso/Recompiler/PPCRecompilerImlGenFPU.cpp
 +++ b/src/Cafe/HW/Espresso/Recompiler/PPCRecompilerImlGenFPU.cpp
 @@ -643,7 +643,7 @@ bool PPCRecompilerImlGen_FRES(ppcImlGenContext_t* ppcImlGenContext, uint32 opcod
@@ -273,7 +273,7 @@ index 1052df1e..1ddfd403 100644
  	PPRecompilerImmGen_roundToSinglePrecision(ppcImlGenContext, fprDps0);
  	PPRecompilerImmGen_roundToSinglePrecision(ppcImlGenContext, fprDps1);
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanAPI.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanAPI.cpp
-index b7dc5001..e10dd96f 100644
+index b7dc500..e10dd96 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanAPI.cpp
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanAPI.cpp
 @@ -142,6 +142,47 @@ bool InitializeDeviceVulkan(VkDevice device)
@@ -325,7 +325,7 @@ index b7dc5001..e10dd96f 100644
  
  void* dlopen_vulkan_loader()
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanAPI.h b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanAPI.h
-index a0f2cda8..71780b1c 100644
+index a0f2cda..71780b1 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanAPI.h
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanAPI.h
 @@ -26,6 +26,9 @@ extern bool g_vulkan_available;
@@ -354,7 +354,7 @@ index a0f2cda8..71780b1c 100644
  VKFUNC_INSTANCE(vkCreateXcbSurfaceKHR);
  #ifdef HAS_WAYLAND
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
-index 1f0badcb..d521d6d2 100644
+index 1f0badc..d521d6d 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
 @@ -115,6 +115,8 @@ std::vector<VulkanRenderer::DeviceInfo> VulkanRenderer::GetDevices()
@@ -396,7 +396,7 @@ index 1f0badcb..d521d6d2 100644
  	if(windowInfo.backend == WindowSystem::WindowHandleInfo::Backend::X11)
  		return CreateXlibSurface(instance, static_cast<Display*>(windowInfo.display), reinterpret_cast<Window>(windowInfo.surface));
 diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h
-index e92cff9c..1ecfabc4 100644
+index e92cff9..1ecfabc 100644
 --- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h
 +++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h
 @@ -214,7 +214,7 @@ public:
@@ -409,7 +409,7 @@ index e92cff9c..1ecfabc4 100644
      static VkSurfaceKHR CreateXcbSurface(VkInstance instance, xcb_connection_t* connection, xcb_window_t window);
  	#ifdef HAS_WAYLAND
 diff --git a/src/Common/CMakeLists.txt b/src/Common/CMakeLists.txt
-index d3ffb711..42550c55 100644
+index d3ffb71..42550c5 100644
 --- a/src/Common/CMakeLists.txt
 +++ b/src/Common/CMakeLists.txt
 @@ -63,7 +63,7 @@ target_link_libraries(CemuCommon PRIVATE
@@ -422,7 +422,7 @@ index d3ffb711..42550c55 100644
  endif()
  
 diff --git a/src/Common/GLInclude/GLInclude.h b/src/Common/GLInclude/GLInclude.h
-index e6a4e8cf..eba299c1 100644
+index e6a4e8c..eba299c 100644
 --- a/src/Common/GLInclude/GLInclude.h
 +++ b/src/Common/GLInclude/GLInclude.h
 @@ -6,7 +6,7 @@
@@ -435,7 +435,7 @@ index e6a4e8cf..eba299c1 100644
  // from Xlib
  #define Bool int
 diff --git a/src/Common/GLInclude/glFunctions.h b/src/Common/GLInclude/glFunctions.h
-index 76ff846f..dbb0cacc 100644
+index 76ff846..dbb0cac 100644
 --- a/src/Common/GLInclude/glFunctions.h
 +++ b/src/Common/GLInclude/glFunctions.h
 @@ -299,7 +299,7 @@ GLFUNC(PFNWGLSWAPINTERVALEXTPROC, wglSwapIntervalEXT)
@@ -448,7 +448,7 @@ index 76ff846f..dbb0cacc 100644
  EGLFUNC(PFNEGLGETCURRENTDISPLAYPROC, eglGetCurrentDisplay)
  #endif
 diff --git a/src/Common/platform.h b/src/Common/platform.h
-index 08462a97..ef28540b 100644
+index 08462a9..ef28540 100644
 --- a/src/Common/platform.h
 +++ b/src/Common/platform.h
 @@ -8,12 +8,16 @@
@@ -469,7 +469,7 @@ index 08462a97..ef28540b 100644
  #elif BOOST_OS_MACOS
  #include <libkern/OSByteOrder.h>
 diff --git a/src/Common/precompiled.h b/src/Common/precompiled.h
-index e0373952..6f43fd83 100644
+index e037395..6f43fd8 100644
 --- a/src/Common/precompiled.h
 +++ b/src/Common/precompiled.h
 @@ -589,7 +589,10 @@ std::atomic<T>* _rawPtrToAtomic(T* ptr)
@@ -485,7 +485,7 @@ index e0373952..6f43fd83 100644
  #else
  #define ATTR_MS_ABI
 diff --git a/src/audio/CMakeLists.txt b/src/audio/CMakeLists.txt
-index 7f2d6264..94562812 100644
+index 7f2d626..9456281 100644
 --- a/src/audio/CMakeLists.txt
 +++ b/src/audio/CMakeLists.txt
 @@ -20,6 +20,14 @@ if(WIN32)
@@ -504,7 +504,7 @@ index 7f2d6264..94562812 100644
  	target_sources(CemuAudio PRIVATE
  		CubebAPI.cpp
 diff --git a/src/gui/interface/WindowSystem.h b/src/gui/interface/WindowSystem.h
-index f5be24fb..36a2e5dc 100644
+index f5be24f..36a2e5d 100644
 --- a/src/gui/interface/WindowSystem.h
 +++ b/src/gui/interface/WindowSystem.h
 @@ -12,6 +12,7 @@ namespace WindowSystem
@@ -516,7 +516,7 @@ index f5be24fb..36a2e5dc 100644
  		void* display = nullptr;
  		void* surface = nullptr;
 diff --git a/src/input/CMakeLists.txt b/src/input/CMakeLists.txt
-index 4978ef0a..69c70412 100644
+index 4978ef0..69c7041 100644
 --- a/src/input/CMakeLists.txt
 +++ b/src/input/CMakeLists.txt
 @@ -88,6 +88,16 @@ if (SUPPORTS_WIIMOTE)
@@ -537,7 +537,7 @@ index 4978ef0a..69c70412 100644
  	target_sources(CemuInput PRIVATE
  		api/SDL/SDLController.cpp
 diff --git a/src/util/CMakeLists.txt b/src/util/CMakeLists.txt
-index a008e5cc..1c08248a 100644
+index a008e5c..1c08248 100644
 --- a/src/util/CMakeLists.txt
 +++ b/src/util/CMakeLists.txt
 @@ -69,7 +69,14 @@ add_library(CemuUtil
@@ -557,7 +557,7 @@ index a008e5cc..1c08248a 100644
  	target_sources(CemuUtil PRIVATE MemMapper/MemMapperWin.cpp)
  	target_sources(CemuUtil PRIVATE SystemInfo/SystemInfoWin.cpp)
 diff --git a/src/util/helpers/helpers.cpp b/src/util/helpers/helpers.cpp
-index d13a31a2..2e0195a4 100644
+index d13a31a..2e0195a 100644
 --- a/src/util/helpers/helpers.cpp
 +++ b/src/util/helpers/helpers.cpp
 @@ -14,6 +14,8 @@

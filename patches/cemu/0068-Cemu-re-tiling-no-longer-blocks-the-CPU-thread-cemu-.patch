@@ -1,7 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Exzap <13877693+Exzap@users.noreply.github.com>
 Date: Thu, 12 Nov 2026 14:02:41 +0100
-Subject: [PATCH] Cemu: re-tiling no longer blocks the CPU thread (cemu-project/Cemu@9cac8759)
+Subject: [PATCH] Cemu: re-tiling no longer blocks the CPU thread
+ (cemu-project/Cemu@9cac8759)
 
 The tiling aperture is reworked and larger retiles run off the CPU emulation thread, the one BotW
 saturates on the PS5. Its surface handling and handle lifetime are upstream's.
@@ -31,7 +32,7 @@ index 6988386..a222cc3 100644
    OS/libs/h264_avc/H264DecBackendAVC.cpp
    OS/libs/h264_avc/h264dec.h
 diff --git a/src/Cafe/HW/MMU/MMU.cpp b/src/Cafe/HW/MMU/MMU.cpp
-index 11df031..b9baf17 100644
+index 93d0ff4..28fb8e4 100644
 --- a/src/Cafe/HW/MMU/MMU.cpp
 +++ b/src/Cafe/HW/MMU/MMU.cpp
 @@ -117,7 +117,7 @@ MMURange mmuRange_IOSU_AREA				{ 0x0FC00000, 0x00400000, MMU_MEM_AREA_ID::IOSU_P
@@ -40,11 +41,11 @@ index 11df031..b9baf17 100644
  MMURange mmuRange_FGBUCKET				{ 0xE0000000, 0x04000000, MMU_MEM_AREA_ID::FGBUCKET, "FGBUCKET" }; // foreground bucket (64MiB)
 -MMURange mmuRange_TILINGAPERTURE		{ 0xE8000000, 0x02000000, MMU_MEM_AREA_ID::TILING_APERATURE, "TILINGAPERTURE" }; // tiling aperture
 +MMURange mmuRange_TILINGAPERTURE		{ 0xE8000000, 0x02000000, MMU_MEM_AREA_ID::TILING_APERTURE, "TILINGAPERTURE" }; // tiling aperture
+ MMURange mmuRange_HOSTMODULE_AREA		{ 0xEA000000, 0x02000000, MMU_MEM_AREA_ID::HOSTMODULE_PRIVATE, "HOSTMODULE_AREA" }; // 32MiB
  MMURange mmuRange_MEM1					{ 0xF4000000, 0x02000000, MMU_MEM_AREA_ID::MEM1, "MEM1" }; // 32MiB
  MMURange mmuRange_RPLLOADER				{ 0xF6000000, 0x02000000, MMU_MEM_AREA_ID::RPLLOADER, "RPLLOADER_AREA" }; // shared with RPLLoader
- MMURange mmuRange_SHARED_AREA			{ 0xF8000000, 0x02000000, MMU_MEM_AREA_ID::SHAREDDATA, "SHARED_AREA", MMURange::MFLAG::FLAG_MAP_EARLY }; // 32MiB, Cemuhook accesses this memory region at boot
 diff --git a/src/Cafe/HW/MMU/MMU.h b/src/Cafe/HW/MMU/MMU.h
-index 8a68568..56fc34e 100644
+index f489fd1..b3edd79 100644
 --- a/src/Cafe/HW/MMU/MMU.h
 +++ b/src/Cafe/HW/MMU/MMU.h
 @@ -26,7 +26,7 @@ enum class MMU_MEM_AREA_ID
