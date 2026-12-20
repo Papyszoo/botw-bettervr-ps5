@@ -17,11 +17,11 @@ misses no longer rebuilds or drops it.
  1 file changed, 48 insertions(+), 3 deletions(-)
 
 diff --git a/src/game/botw/player/skeleton.cpp b/src/game/botw/player/skeleton.cpp
-index aa45c81..212c141 100644
+index 1925a59..1ed2cb6 100644
 --- a/src/game/botw/player/skeleton.cpp
 +++ b/src/game/botw/player/skeleton.cpp
-@@ -443,6 +443,49 @@ static void hook_ShouldReposePlayer(PPCInterpreter_t* hCPU) {
-         hCPU->gpr[3] = 1;
+@@ -460,6 +460,49 @@ static glm::vec3 UpdateClimbBodyOffset() {
+     return s_offset;
  }
  
 +// A texture-streaming hitch can leave the gameplay camera without an update for five presented frames, which
@@ -70,7 +70,7 @@ index aa45c81..212c141 100644
  static void hook_ModifyBoneMatrix(PPCInterpreter_t* hCPU) {
      hCPU->instructionPointer = hCPU->sprNew.LR;
      const uint32_t modelUnitPtr = hCPU->gpr[7];
-@@ -457,9 +500,11 @@ static void hook_ModifyBoneMatrix(PPCInterpreter_t* hCPU) {
+@@ -474,9 +517,11 @@ static void hook_ModifyBoneMatrix(PPCInterpreter_t* hCPU) {
  
      std::string boneName(Guest::CString(boneNamePtr));
      const auto modelName = Guest::Get<sead::FixedSafeString100>(gsysModelPtr + 0x128);
@@ -83,7 +83,7 @@ index aa45c81..212c141 100644
          return;
  
      if (boneName == "Skl_Root")
-@@ -484,7 +529,7 @@ static void hook_ModifyBoneMatrix(PPCInterpreter_t* hCPU) {
+@@ -501,7 +546,7 @@ static void hook_ModifyBoneMatrix(PPCInterpreter_t* hCPU) {
          s_twoHandGrip = {};
          s_armPoseFrame = {};
          s_twoHandGripActive = false;
@@ -92,7 +92,7 @@ index aa45c81..212c141 100644
      }
  
      auto writeBoneMatrix = [&](const glm::mat4x3& mtx, const glm::fvec3& scale) {
-@@ -498,7 +543,7 @@ static void hook_ModifyBoneMatrix(PPCInterpreter_t* hCPU) {
+@@ -515,7 +560,7 @@ static void hook_ModifyBoneMatrix(PPCInterpreter_t* hCPU) {
          Guest::Set(scalePtr, scale);
      };
  

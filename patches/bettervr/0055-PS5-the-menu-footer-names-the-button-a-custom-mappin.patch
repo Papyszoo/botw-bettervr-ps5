@@ -12,7 +12,7 @@ No player-visible string is added to the launcher, so no port/lang file changes.
  1 file changed, 44 insertions(+), 17 deletions(-)
 
 diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
-index 6a1274d..0aad5ff 100644
+index 75763c2..7f08c57 100644
 --- a/src/rendering/imgui_menus.cpp
 +++ b/src/rendering/imgui_menus.cpp
 @@ -26,10 +26,12 @@ extern "C" void BetterVR_PS5_SetSenseTriggers(int on);
@@ -32,7 +32,7 @@ index 6a1274d..0aad5ff 100644
  #endif
  
  static constexpr ImVec4 kDescriptionColor = ImVec4(0.63f, 0.71f, 0.78f, 1.0f);
-@@ -2017,23 +2019,48 @@ static const char* GetControllerModMenuPrompt() {
+@@ -1939,23 +1941,48 @@ static const char* GetControllerModMenuPrompt() {
  }
  
  struct MenuNavGlyphs {

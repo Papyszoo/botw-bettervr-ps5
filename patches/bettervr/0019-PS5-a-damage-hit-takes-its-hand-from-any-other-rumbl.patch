@@ -25,10 +25,10 @@ hits.
  6 files changed, 86 insertions(+), 28 deletions(-)
 
 diff --git a/src/game/botw/camera/camera.cpp b/src/game/botw/camera/camera.cpp
-index 47fc218..9eee503 100644
+index fe6e96a..fe3b747 100644
 --- a/src/game/botw/camera/camera.cpp
 +++ b/src/game/botw/camera/camera.cpp
-@@ -808,7 +808,8 @@ static void hook_OverwriteFloatParam(PPCInterpreter_t* hCPU) {
+@@ -877,7 +877,8 @@ static void hook_OverwriteFloatParam(PPCInterpreter_t* hCPU) {
  
  // 0x02CAB32C is the first getStaticParam call in PlayerLargeDamage's own setup, the same site the pack
  // patches to neutralize its movement. It runs when the large-damage action starts, which is the hit path

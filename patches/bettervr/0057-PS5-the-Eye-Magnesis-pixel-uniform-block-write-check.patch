@@ -4,16 +4,29 @@ Date: Fri, 4 Dec 2026 15:21:55 +0100
 Subject: [PATCH] PS5: the Eye Magnesis pixel uniform block write checks the
  game pointer first; built, untested on console
 
-hook_ModifyPixelUniformBlockData reads and writes the block the game passes in r5 with Guest::Read/Guest::Write, which are unchecked copies; r5 is guest data. A value outside the game's range (the existing IsGuestRange helper) is now refused before either copy, so the block keeps what the game set; the refusal is logged once per five seconds. No other change.
+hook_ModifyPixelUniformBlockData reads and writes the block the game passes in r5 with Guest::Read/Guest::Write, which are unchecked copies; r5 is guest data. A value outside the game's range is now refused before either copy, so the block keeps what the game set; the refusal is logged once per five seconds. No other change.
 ---
- src/game/botw/camera/stereo_view.cpp | 12 ++++++++++++
- 1 file changed, 12 insertions(+)
+ src/game/botw/camera/stereo_view.cpp | 18 ++++++++++++++++++
+ 1 file changed, 18 insertions(+)
 
 diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
-index e29aae2..f55db2e 100644
+index 7a0c746..e80ed17 100644
 --- a/src/game/botw/camera/stereo_view.cpp
 +++ b/src/game/botw/camera/stereo_view.cpp
-@@ -1976,6 +1976,18 @@ static void hook_ModifyPixelUniformBlockData(PPCInterpreter_t* hCPU) {
+@@ -467,6 +467,12 @@ static void hook_CheckIfCameraCanSeePos(PPCInterpreter_t* hCPU) {
+     hCPU->gpr[3] = 0;
+ }
+ 
++// a guest address a hook reads or writes through is checked the way the pack's other guest pointers are
++// (inside the game's mapped range and with the whole value in it), because Guest::Write is an unchecked memcpy
++static bool IsGuestRange(uint32_t address, uint32_t size) {
++    return address >= 0x04000000 && address <= 0x50000000 - size;
++}
++
+ static void hook_ModifyPixelUniformBlockData(PPCInterpreter_t* hCPU) {
+     hCPU->instructionPointer = hCPU->sprNew.LR;
+ 
+@@ -480,6 +486,18 @@ static void hook_ModifyPixelUniformBlockData(PPCInterpreter_t* hCPU) {
          return;
      }
  

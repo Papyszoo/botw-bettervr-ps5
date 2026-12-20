@@ -12,10 +12,10 @@ Alpha is now standard over: ONE, ONE_MINUS_SRC_ALPHA, so out.a = src.a + dst.a *
  1 file changed, 2 insertions(+), 2 deletions(-)
 
 diff --git a/src/game/botw/interface/interface_hooks.cpp b/src/game/botw/interface/interface_hooks.cpp
-index a3b35a6..c998492 100644
+index 237965a..c539a51 100644
 --- a/src/game/botw/interface/interface_hooks.cpp
 +++ b/src/game/botw/interface/interface_hooks.cpp
-@@ -147,8 +147,8 @@ static void hook_FixUIBlending(PPCInterpreter_t* hCPU) {
+@@ -148,8 +148,8 @@ static void hook_FixUIBlending(PPCInterpreter_t* hCPU) {
      bool matchesAlpha = alphaSrcFactor == GX2_BLENDFACTOR::SRC_ALPHA && alphaDstFactor == GX2_BLENDFACTOR::ONE_MINUS_SRC_ALPHA && alphaCombineFunc == GX2_COMBINEFUNC::DST_PLUS_SRC;
      if (matchesColorSettings && matchesAlpha) {
          hCPU->gpr[7] = 1;

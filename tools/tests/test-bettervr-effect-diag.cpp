@@ -51,7 +51,6 @@ static void ResetAll() {
     for (auto& kind : s_effectWindows) {
         for (auto& eye : kind) eye.Drain();
     }
-    ResetBeastEffectWindows();
     s_headYawPeak.store(0.0f);
 }
 
@@ -105,45 +104,20 @@ int main() {
         Check(got.low == 1.0f && got.high == 40.0f, "four threads, extremes", got.high);
     }
 
-    // routing: the open world fills the [effects] windows only, a Beast fills the [bgcam] windows for particles and clouds
+    // routing: the windows are per kind and eye, clouds are not counted, and an invalid kind or eye is ignored
     {
         ResetAll();
-        NoteEffectFrame(kEffectParticle, 0, 6, 6, 6, 100.0f, 400.0f, false, false);
-        NoteEffectFrame(kEffectCloud, 0, 3, 3, 3, 50.0f, 50.0f, false, false);
-        NoteEffectFrame(kEffectPointLight, 1, 4, 4, 4, 0.0f, 0.25f, false, true);
-        EffectSnapshot beastParticles = s_beastEffectWindows[kEffectParticle][0].Drain();
-        EffectSnapshot beastClouds = s_beastEffectWindows[kEffectCloud][0].Drain();
-        Check(beastParticles.calls == 0 && beastClouds.calls == 0, "open world leaves the Beast windows empty", beastParticles.calls);
+        NoteEffectFrame(kEffectParticle, 0, 6, 6, 6, 100.0f, 400.0f, false);
+        NoteEffectFrame(kEffectCloud, 0, 3, 3, 3, 50.0f, 50.0f, false);
+        NoteEffectFrame(kEffectPointLight, 1, 4, 4, 4, 0.0f, 0.25f, true);
+        NoteEffectFrame(7, 0, 1, 1, 1, 1.0f, 1.0f, true);
+        NoteEffectFrame(kEffectParticle, 2, 1, 1, 1, 1.0f, 1.0f, true);
         EffectSnapshot particles = s_effectWindows[kEffectParticle][0].Drain();
         EffectSnapshot clouds = s_effectWindows[kEffectCloud][0].Drain();
         EffectSnapshot lights = s_effectWindows[kEffectPointLight][1].Drain();
-        Check(particles.rewritten == 6 && clouds.calls == 0, "particles counted, clouds not in the [effects] line", particles.rewritten);
-        Check(lights.rewritten == 4 && lights.oldView == 4 && lights.high == 0.25f, "point lights counted with the mismatch", lights.high);
-
-        NoteEffectFrame(kEffectParticle, 0, 6, 6, 6, 100.0f, 400.0f, true, false);
-        NoteEffectFrame(kEffectParticle, 1, 6, 6, 5, 9.0f, 16.0f, true, false);
-        NoteEffectFrame(kEffectCloud, 0, 3, 3, 3, 2500.0f, 2500.0f, true, false);
-        NoteEffectFrame(kEffectPointLight, 0, 4, 4, 4, 0.0f, 0.0f, true, false);
-        NoteEffectFrame(7, 0, 1, 1, 1, 1.0f, 1.0f, true, false);
-        NoteEffectFrame(kEffectParticle, 2, 1, 1, 1, 1.0f, 1.0f, true, false);
-        EffectSnapshot fogParticles[2] = { s_beastEffectWindows[kEffectParticle][0].Drain(), s_beastEffectWindows[kEffectParticle][1].Drain() };
-        EffectSnapshot fogClouds[2] = { s_beastEffectWindows[kEffectCloud][0].Drain(), s_beastEffectWindows[kEffectCloud][1].Drain() };
-        Check(fogParticles[0].rewritten == 6 && fogParticles[1].rewritten == 5 && fogClouds[0].rewritten == 3, "a Beast fills the fog windows per eye", fogParticles[1].rewritten);
-        CheckText(FormatBeastFogText(fogParticles, fogClouds),
-            " particleViewTranslation L min 10.0 max 20.0 rewritten 6 R min 3.0 max 4.0 rewritten 5"
-            " cloudViewTranslation L min 50.0 max 50.0 rewritten 3 R min 0.0 max 0.0 rewritten 0",
-            "the [bgcam] line's tail");
-    }
-
-    // the Beast tail with a squared length of a 3,716.7-unit translation
-    {
-        EffectSnapshot particles[2];
-        EffectSnapshot clouds[2];
-        particles[0].low = 3716.7f * 3716.7f;
-        particles[0].high = 3716.7f * 3716.7f;
-        particles[0].rewritten = 1800;
-        const std::string tail = FormatBeastFogText(particles, clouds);
-        Check(tail.find("particleViewTranslation L min 3716.7 max 3716.7 rewritten 1800 R min 0.0") != std::string::npos, "3716.7 survives the square and root", 3716.7);
+        Check(particles.rewritten == 6 && particles.oldView == 0 && particles.high == 400.0f, "particles counted with their extremes", particles.high);
+        Check(clouds.calls == 0, "clouds are not counted in the [effects] line", clouds.calls);
+        Check(lights.rewritten == 4 && lights.oldView == 4 && lights.high == 0.25f, "point lights counted with the mismatch and old view", lights.high);
     }
 
     // the [effects] line
@@ -151,11 +125,11 @@ int main() {
         ResetAll();
         for (int frame = 0; frame < 3; frame++) {
             for (uint32_t eye = 0; eye < 2; eye++) {
-                NoteEffectFrame(kEffectParticle, eye, 9, 8, 8, 0.0f, 0.0f, false, false);
-                NoteEffectFrame(kEffectPointLight, eye, 4, 4, 3, 0.0f, 0.0125f * (float)(eye + 1) * (float)(frame + 1), false, frame == 2);
+                NoteEffectFrame(kEffectParticle, eye, 9, 8, 8, 0.0f, 0.0f, false);
+                NoteEffectFrame(kEffectPointLight, eye, 4, 4, 3, 0.0f, 0.0125f * (float)(eye + 1) * (float)(frame + 1), frame == 2);
             }
         }
-        NoteEffectFrame(kEffectCapsuleLight, 0, 1, 1, 1, 0.0f, 0.5f, false, false);
+        NoteEffectFrame(kEffectCapsuleLight, 0, 1, 1, 1, 0.0f, 0.5f, false);
         EffectSnapshot snapshots[kEffectKinds][2];
         for (uint32_t kind = 0; kind < kEffectKinds; kind++) {
             for (uint32_t eye = 0; eye < 2; eye++) snapshots[kind][eye] = s_effectWindows[kind][eye].Drain();

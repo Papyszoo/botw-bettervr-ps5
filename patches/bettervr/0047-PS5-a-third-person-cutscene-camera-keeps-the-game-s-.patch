@@ -16,7 +16,7 @@ One INFO line says the latch: Event camera lift removed for '<event>': <y> m.
  3 files changed, 33 insertions(+)
 
 diff --git a/src/game/botw/camera/camera.cpp b/src/game/botw/camera/camera.cpp
-index b62903c..a6de3e3 100644
+index 02cca17..d51f26f 100644
 --- a/src/game/botw/camera/camera.cpp
 +++ b/src/game/botw/camera/camera.cpp
 @@ -26,6 +26,11 @@ static glm::fvec3 s_heldEventCameraPosition = glm::fvec3();
@@ -30,8 +30,8 @@ index b62903c..a6de3e3 100644
 +static std::string s_thirdPersonEventName;
  static glm::fvec3 s_lastGameplayCameraTarget = glm::fvec3();
  static bool s_hasGameplayCameraTarget = false;
- static bool s_isSwimming = false;
-@@ -66,6 +71,16 @@ void Camera::LatchEventCameraHold(std::string_view eventName) {
+ static uint32_t s_gameplayActCameraPtr = 0;
+@@ -69,6 +74,16 @@ void Camera::LatchEventCameraHold(std::string_view eventName) {
      s_heldEventCameraRotation = s_wsCameraRotation;
  }
  
@@ -48,7 +48,7 @@ index b62903c..a6de3e3 100644
  static std::atomic_bool s_appliesFirstPersonTurning = false;
  struct SnapTurnRequest {
      int32_t direction = 0;
-@@ -281,6 +296,16 @@ static glm::fvec3 GetAppliedHeadsetOffset(glm::fvec3 eyePos) {
+@@ -302,6 +317,16 @@ static glm::fvec3 GetAppliedHeadsetOffset(glm::fvec3 eyePos) {
          eyePos.x -= appliedHeadPos.x;
          eyePos.z -= appliedHeadPos.z;
      }
@@ -79,10 +79,10 @@ index 2bdc183..f789d74 100644
      // a hook should pass the same views to each call so everything comes from one XR frame
      std::pair<glm::fvec3, glm::fquat> BuildMiddlePose(const std::optional<Tracking::HeadViews>& views, const glm::fvec3& gameplayPos, const glm::fquat& gameplayRot);
 diff --git a/src/game/botw/game_state.cpp b/src/game/botw/game_state.cpp
-index f45a554..36f8a39 100644
+index 8ed7967..bb283fb 100644
 --- a/src/game/botw/game_state.cpp
 +++ b/src/game/botw/game_state.cpp
-@@ -204,6 +204,7 @@ static void hook_GetEventName(PPCInterpreter_t* hCPU) {
+@@ -206,6 +206,7 @@ static void hook_GetEventName(PPCInterpreter_t* hCPU) {
              s_eventCameraHold = false;
              s_respawnDemo = false;
              s_tutorialDemo = false;
@@ -90,7 +90,7 @@ index f45a554..36f8a39 100644
              Log::print<INFO>("Event '{}' has now ended", s_currentEvent);
              s_currentEvent.clear();
              s_currentEntryPoint.clear();
-@@ -235,6 +236,11 @@ static void hook_GetEventName(PPCInterpreter_t* hCPU) {
+@@ -237,6 +238,11 @@ static void hook_GetEventName(PPCInterpreter_t* hCPU) {
      if (eventCameraHold && s_currentEvent != eventName) {
          Camera::LatchEventCameraHold(eventName);
      }

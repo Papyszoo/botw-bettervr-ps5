@@ -5,17 +5,37 @@ Subject: [PATCH] PS5: the eye pictures are opaque, so the runtime's 1x copy of
  them keeps the compose's alpha; built, untested on console
 
 ---
- resources/shaders/present_depth.frag | 6 +++++-
- 1 file changed, 5 insertions(+), 1 deletion(-)
+ .../shaders/prebuilt/present_depth.frag.spv   | Bin 4452 -> 4432 bytes
+ resources/shaders/present_depth.frag          |   6 +++++-
+ 2 files changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/resources/shaders/prebuilt/present_depth.frag.spv b/resources/shaders/prebuilt/present_depth.frag.spv
+index 863ab67515b7031194cd6c10a9886368559d0142..0be003471d631cb9a65e8611b1ab17d6f0d38ba4 100644
+GIT binary patch
+delta 418
+zcmXw#y-EX75QXR7tVTAuZ2ZY4yI4hxLVN&4uof($tzhLtBwY$C5d=x)BUs9I76D5;
+z-$7feG=fI`j_fY?Ff-qo8SdWq-fJ(^{8rt}S;K<mcVX!4@#4}uE1vyZwEb&lHMEQl
+zEi%<K|Fb<Pqm~sf^%L*Xq8%r$o#Kw6Gh4D9;tfiRgT^p&o#}Nlnyk>ku>tCkw1{iy
+zmI1AcVd_cAn-H-kHOF!!Z<AQ{2Wt5l?5f<6P>W~i3AT&3PR?v@eTs+j?i)ZE8i=R&
+zt-+*ACOW4}*ZU-%u|hBKh2-n2*f+VDaK#oS^Tbnr;F$P>G_QX7tLTV#{2<Cx&XQo~
+J6brI_^ao)+DCz(J
+
+delta 438
+zcmXw#y-EW?6ov0hRs%`aO#&O(buEne1IYsz1Z%+}+6Gej5V1>PB|;#i@)0a$I}5?m
+z&UZ*!D;o==en)qgIoxx<`@`(KbywZ6;`gd%&gvH0&O97C|2V$#&gU<F8SFb}Rxz_p
+zbYg)i_XX=i8MQ2bt)6?A<Z&%>aYFSP`fM9^NW4QyKBx}^mo9Fj$+SiT$9gEmG>L6A
+zV?gT~F!glgA!1wP97~aE8L{k-$W>2ZH^q(?xp;=2U`NzqJhQ1CkUSK3?*LWMKx1*=
+z>`k|Eq91hWdY{BgR_F!3{`~)olxz*tjJ}e6<Hdwa_ERuVyx^zKh-%Qh`c-HDuATDW
+Q?<6Y9>$yjyYrrx31&9eJ`~Uy|
 
 diff --git a/resources/shaders/present_depth.frag b/resources/shaders/present_depth.frag
-index e1f2acf..6df89b9 100644
+index bd0c21f..2a98544 100644
 --- a/resources/shaders/present_depth.frag
 +++ b/resources/shaders/present_depth.frag
-@@ -53,6 +53,10 @@ void main() {
-     vec3 finalFadeColor = gameFade >= customFade ? gameFadeColor : customFadeCol;
- 
-     vec3 color = mix(colorTexture.rgb, finalFadeColor, finalFade);
+@@ -72,6 +72,10 @@ void main() {
+         color = mix(color, vec3(luma), edge * vignette * 0.6);
+         color = mix(color, vignetteColor, edge * mix(0.35, 0.9, vignette));
+     }
 -    outColor = vec4(settings.srgbEncode > 0.5 ? EncodeSrgb(color) : color, colorTexture.a);
 +    // The eye pictures are opaque. This pipeline is the 3D scene's, which is a projection layer:
 +    // its alpha is not composited, and the runtime over Hmd2 copies these pixels into the headset's

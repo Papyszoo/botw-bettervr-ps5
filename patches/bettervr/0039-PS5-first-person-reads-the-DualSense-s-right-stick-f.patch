@@ -16,10 +16,10 @@ before. The first-person snap line is INFO, as the third-person one already is.
  2 files changed, 6 insertions(+), 3 deletions(-)
 
 diff --git a/src/game/botw/camera/camera.cpp b/src/game/botw/camera/camera.cpp
-index 4c6945f..08f35cb 100644
+index 322ad4e..1709dc9 100644
 --- a/src/game/botw/camera/camera.cpp
 +++ b/src/game/botw/camera/camera.cpp
-@@ -206,7 +206,7 @@ static float ConsumePendingCameraYawDelta() {
+@@ -209,7 +209,7 @@ static float ConsumePendingCameraYawDelta() {
      }
  
      SignalSnapTurnFade();
@@ -29,10 +29,10 @@ index 4c6945f..08f35cb 100644
  }
  
 diff --git a/src/game/botw/input/controls.cpp b/src/game/botw/input/controls.cpp
-index acb1918..875ca12 100644
+index c68da10..cc0c2bd 100644
 --- a/src/game/botw/input/controls.cpp
 +++ b/src/game/botw/input/controls.cpp
-@@ -254,7 +254,8 @@ static void UpdateTurning(const XrActionStateVector2f& rightStickSource, float p
+@@ -267,7 +267,8 @@ static void UpdateTurning(const XrActionStateVector2f& rightStickSource, float p
      }
      else if (GetSettings().GetSnapTurnAngle() > 0) {
          Camera::SetSmoothTurnInput(0.0f);
@@ -42,7 +42,7 @@ index acb1918..875ca12 100644
      }
      else {
          s_firstPersonSnapTurnStickLatched = false;
-@@ -1747,7 +1748,9 @@ static void hook_InjectXRInput(PPCInterpreter_t* hCPU) {
+@@ -1884,7 +1885,9 @@ static void hook_InjectXRInput(PPCInterpreter_t* hCPU) {
  #endif
  
      const bool thirdPersonSnapTurn = ShouldSnapTurnThirdPerson(state.inGame) && !ImGuiMenus::g_isOpen && Camera::AppliesFirstPersonTurning();

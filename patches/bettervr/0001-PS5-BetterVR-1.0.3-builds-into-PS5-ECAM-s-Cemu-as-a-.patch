@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Patryk <papyszoo@gmail.com>
 Date: Wed, 18 Nov 2026 00:59:37 +0100
-Subject: [PATCH] PS5: BetterVR 1.0.2 builds into PS5-ECAM's Cemu as a host
+Subject: [PATCH] PS5: BetterVR 1.0.3 builds into PS5-ECAM's Cemu as a host
  module
 
 CEMU_PS5 takes the platform, the OpenXR runtime over hmd2 and the stand-ins from the port
@@ -19,11 +19,11 @@ headers stay; no libatomic link (the port defines the generic atomic functions).
  src/cemu/host_module.cpp           | 13 +++++++++++++
  src/game/botw/game.cpp             |  2 +-
  src/rendering/vk_backend.cpp       |  8 +++++++-
- src/utils/logger.cpp               | 13 +++++++++++++
+ src/utils/logger.cpp               | 12 ++++++++++++
  src/utils/mod_settings.h           | 25 +++++++++++++++++++++++++
  src/utils/platform.h               | 10 ++++++++++
  src/utils/update_check.cpp         |  2 +-
- 10 files changed, 103 insertions(+), 11 deletions(-)
+ 10 files changed, 102 insertions(+), 11 deletions(-)
 
 diff --git a/dependencies/CMakeLists.txt b/dependencies/CMakeLists.txt
 index 48c1e60..7ff8007 100644
@@ -45,7 +45,7 @@ index 48c1e60..7ff8007 100644
  
  set_target_properties(BetterVR_ImPlot BetterVR_ImGuiVulkan PROPERTIES FOLDER "dependencies")
 diff --git a/dependencies/imgui_impl_vulkan.cpp b/dependencies/imgui_impl_vulkan.cpp
-index 6a0edd3..e88820f 100644
+index 18050cf..9a10bb4 100644
 --- a/dependencies/imgui_impl_vulkan.cpp
 +++ b/dependencies/imgui_impl_vulkan.cpp
 @@ -88,6 +88,14 @@
@@ -63,7 +63,7 @@ index 6a0edd3..e88820f 100644
  #ifndef IM_MAX
  #define IM_MAX(A, B)    (((A) >= (B)) ? (A) : (B))
  #endif
-@@ -784,7 +792,10 @@ bool ImGui_ImplVulkan_CreateFontsTexture()
+@@ -787,7 +795,10 @@ bool ImGui_ImplVulkan_CreateFontsTexture()
      // Destroy existing texture (if any)
      if (bd->FontTexture.DescriptorSet)
      {
@@ -75,7 +75,7 @@ index 6a0edd3..e88820f 100644
          ImGui_ImplVulkan_DestroyFontsTexture();
      }
  
-@@ -958,11 +969,14 @@ bool ImGui_ImplVulkan_CreateFontsTexture()
+@@ -961,11 +972,14 @@ bool ImGui_ImplVulkan_CreateFontsTexture()
      end_info.pCommandBuffers = &bd->TexCommandBuffer;
      err = vkEndCommandBuffer(bd->TexCommandBuffer);
      check_vk_result(err);
@@ -95,23 +95,23 @@ index 6a0edd3..e88820f 100644
      vkDestroyBuffer(v->Device, upload_buffer, v->Allocator);
      vkFreeMemory(v->Device, upload_buffer_memory, v->Allocator);
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index 26f58ee..ee8d53e 100644
+index cfbe09a..2e4088f 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
-@@ -121,6 +121,9 @@ add_library(BetterVR STATIC
- )
- if (WIN32)
-     target_sources(BetterVR PRIVATE utils/platform_win32.cpp)
+@@ -137,6 +137,9 @@ if (WIN32)
+     file(CONFIGURE OUTPUT "${BETTERVR_RESOURCES_RC}" CONTENT "BETTERVR_PARTICLE_SHADERS RCDATA \"${BETTERVR_PARTICLE_SHADERS}\"\n")
+     set_source_files_properties("${BETTERVR_RESOURCES_RC}" DIRECTORY "${Cemu_SOURCE_DIR}/src" PROPERTIES OBJECT_DEPENDS "${BETTERVR_PARTICLE_SHADERS}")
+     target_sources(BetterVR INTERFACE "${BETTERVR_RESOURCES_RC}")
 +elseif (CEMU_PS5)
 +    # PS5-ECAM: the platform, the OpenXR runtime over hmd2 and the stand-ins are the port's
 +    include("${CEMU_PS5_PORT_DIR}/bettervr/module.cmake")
  else ()
-     target_sources(BetterVR PRIVATE utils/platform_linux.cpp)
- endif ()
-@@ -142,8 +145,9 @@ if (NOT TARGET glm::glm)
+     enable_language(ASM)
+     target_sources(BetterVR PRIVATE utils/platform_linux.cpp utils/embedded_resources_linux.S)
+@@ -160,8 +163,9 @@ if (NOT TARGET glm::glm)
      find_package(glm CONFIG REQUIRED)
  endif ()
- target_link_libraries(BetterVR PRIVATE BetterVR_ImPlot BetterVR_ImGuiVulkan OpenXR::openxr_loader glm::glm fmt::fmt pugixml::pugixml CURL::libcurl)
+ target_link_libraries(BetterVR PRIVATE BetterVR_ImPlot BetterVR_ImGuiVulkan OpenXR::openxr_loader glm::glm fmt::fmt pugixml::pugixml CURL::libcurl zstd::zstd)
 -# std::atomic of structs wider than 8 bytes calls into libatomic outside of MSVC
 -if (NOT MSVC)
 +# std::atomic of structs wider than 8 bytes calls into libatomic outside of MSVC (the PS5 port
@@ -121,10 +121,10 @@ index 26f58ee..ee8d53e 100644
  endif ()
  
 diff --git a/src/cemu/host_module.cpp b/src/cemu/host_module.cpp
-index 808239b..4d72ac6 100644
+index ba8d68f..664a758 100644
 --- a/src/cemu/host_module.cpp
 +++ b/src/cemu/host_module.cpp
-@@ -17,6 +17,10 @@
+@@ -18,6 +18,10 @@
  
  #include "Cafe/HostModule/HostModule.h"
  
@@ -135,7 +135,7 @@ index 808239b..4d72ac6 100644
  PFN_vkGetInstanceProcAddr VulkanLoader::GetInstanceProcAddr() {
      return HostModule::GetVkInstanceProcAddr();
  }
-@@ -242,9 +246,11 @@ public:
+@@ -255,9 +259,11 @@ public:
          SetEnvironmentVariableW(L"DISABLE_VULKAN_OBS_CAPTURE", L"1");
          SetEnvironmentVariableW(L"DISABLE_LAYER_NV_PRESENT_1", L"1");
  #endif
@@ -147,7 +147,7 @@ index 808239b..4d72ac6 100644
      }
  
      void OnExit() override {
-@@ -297,6 +303,13 @@ public:
+@@ -311,6 +317,13 @@ public:
      }
  
      bool CreateVkInstance(const VkInstanceCreateInfo& createInfo, VkInstance& instance, VkResult& result) override {
@@ -162,10 +162,10 @@ index 808239b..4d72ac6 100644
          m_active = title != nullptr;
          if (!m_active) {
 diff --git a/src/game/botw/game.cpp b/src/game/botw/game.cpp
-index 631b67c..7a82e1a 100644
+index 4811b46..8900687 100644
 --- a/src/game/botw/game.cpp
 +++ b/src/game/botw/game.cpp
-@@ -34,7 +34,7 @@ std::span<const Game::Title> Game::GetTitles() {
+@@ -38,7 +38,7 @@ std::span<const Game::Title> Game::GetTitles() {
  
  const Game::Title* Game::FindTitle(uint64_t titleId) {
      for (const Title& title : kTitles) {
@@ -175,7 +175,7 @@ index 631b67c..7a82e1a 100644
          }
      }
 diff --git a/src/rendering/vk_backend.cpp b/src/rendering/vk_backend.cpp
-index d947707..649c9f6 100644
+index d5c2c93..0ff4c38 100644
 --- a/src/rendering/vk_backend.cpp
 +++ b/src/rendering/vk_backend.cpp
 @@ -1,6 +1,7 @@
@@ -215,10 +215,10 @@ index d947707..649c9f6 100644
      }
      for (const CachedFramebuffer& cachedFramebuffer : m_framebuffers) {
 diff --git a/src/utils/logger.cpp b/src/utils/logger.cpp
-index b7809db..6f05918 100644
+index 7521895..60fb0ba 100644
 --- a/src/utils/logger.cpp
 +++ b/src/utils/logger.cpp
-@@ -238,7 +238,11 @@ static bool DecodeWallClock(uint64_t ticks, WallClock& out) {
+@@ -109,7 +109,11 @@ static void WriteToDebugger(const char*) {
  }
  
  static uint32_t CurrentThreadId() {
@@ -230,8 +230,8 @@ index b7809db..6f05918 100644
  }
  
  static uint32_t CurrentProcessId() {
-@@ -370,11 +374,20 @@ static void AppendRecord(std::string& batch, const LogRecord& record) {
-     batch.append("\n");
+@@ -168,6 +172,11 @@ static const char* GetLogTypeName(LogType type) {
+     return "?";
  }
  
 +#if defined(__PROSPERO__)
@@ -239,20 +239,21 @@ index b7809db..6f05918 100644
 +void BetterVR_PS5_LogBatch(const char* data, size_t size);
 +#endif
 +
- static void WriteBatch(const std::string& batch) {
-     if (batch.empty()) {
-         return;
-     }
+ void Log::submit(LogType type, std::string_view message) {
+     s_line.clear();
+     if (s_showThreadIds.load(std::memory_order_relaxed)) {
+@@ -177,6 +186,9 @@ void Log::submit(LogType type, std::string_view message) {
+     s_line.append(message);
  
+     CemuHost::WriteLog(s_line, s_showTimestamps.load(std::memory_order_relaxed));
 +#if defined(__PROSPERO__)
-+    BetterVR_PS5_LogBatch(batch.data(), batch.size());
++    BetterVR_PS5_LogBatch(s_line.data(), s_line.size());
 +#endif
-+
-     if (IsLogFileOpen()) {
-         WriteToLogFile(batch.data(), batch.size());
-     }
+ 
+     s_line.append("\n");
+     if (s_consoleOpen.load(std::memory_order_relaxed)) {
 diff --git a/src/utils/mod_settings.h b/src/utils/mod_settings.h
-index b592cce..3c42552 100644
+index 7381eb3..1c5ccc3 100644
 --- a/src/utils/mod_settings.h
 +++ b/src/utils/mod_settings.h
 @@ -1,4 +1,6 @@
@@ -294,10 +295,10 @@ index b592cce..3c42552 100644
              parsed = valueString.starts_with('-') ? std::numeric_limits<T>::lowest() : std::numeric_limits<T>::max();
          }
 diff --git a/src/utils/platform.h b/src/utils/platform.h
-index 2291e2c..32123ce 100644
+index 0845426..8866e7d 100644
 --- a/src/utils/platform.h
 +++ b/src/utils/platform.h
-@@ -11,6 +11,16 @@
+@@ -12,6 +12,16 @@
  #define BETTERVR_DEBUG_BREAK() __builtin_trap()
  #endif
  

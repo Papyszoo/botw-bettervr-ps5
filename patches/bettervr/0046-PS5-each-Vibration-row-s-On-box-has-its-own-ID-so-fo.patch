@@ -9,10 +9,10 @@ Subject: [PATCH] PS5: each Vibration row's On box has its own ID, so focus
  1 file changed, 3 insertions(+)
 
 diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
-index 6232198..42da771 100644
+index db4bcb3..6710ab8 100644
 --- a/src/rendering/imgui_menus.cpp
 +++ b/src/rendering/imgui_menus.cpp
-@@ -1455,10 +1455,13 @@ void RND_Renderer::ImGuiOverlay::DrawVibrationPage(bool* changed) {
+@@ -1461,10 +1461,13 @@ void RND_Renderer::ImGuiOverlay::DrawVibrationPage(bool* changed) {
  
              ImGui::TableSetColumnIndex(1);
              bool on = enabled.load();

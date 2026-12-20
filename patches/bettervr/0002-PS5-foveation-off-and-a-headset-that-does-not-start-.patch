@@ -13,10 +13,10 @@ Subject: [PATCH] PS5: foveation off, and a headset that does not start ends
  2 files changed, 26 insertions(+)
 
 diff --git a/src/cemu/host_module.cpp b/src/cemu/host_module.cpp
-index 4d72ac6..e34368a 100644
+index 664a758..575195d 100644
 --- a/src/cemu/host_module.cpp
 +++ b/src/cemu/host_module.cpp
-@@ -19,6 +19,7 @@
+@@ -20,6 +20,7 @@
  
  #if defined(__PROSPERO__)
  bool PS5Cemu_BetterVRWanted(uint64_t titleId); // port/bettervr/VrPS5.cpp
@@ -24,7 +24,7 @@ index 4d72ac6..e34368a 100644
  #endif
  
  PFN_vkGetInstanceProcAddr VulkanLoader::GetInstanceProcAddr() {
-@@ -315,7 +316,12 @@ public:
+@@ -329,7 +330,12 @@ public:
          if (!m_active) {
              return false;
          }
@@ -37,7 +37,7 @@ index 4d72ac6..e34368a 100644
          const auto createInstance = (PFN_vkCreateInstance)VulkanLoader::GetInstanceProcAddr()(VK_NULL_HANDLE, "vkCreateInstance");
          result = VulkanDevice::CreateInstance(createInstance, &createInfo, nullptr, &instance);
          return true;
-@@ -351,8 +357,24 @@ public:
+@@ -365,8 +371,24 @@ public:
          if (!m_active) {
              return;
          }
@@ -63,10 +63,10 @@ index 4d72ac6..e34368a 100644
  
      void OnHostEvent(const HostModule::HostEvent& event, VkCommandBuffer commandBuffer) override {
 diff --git a/src/utils/mod_settings.h b/src/utils/mod_settings.h
-index 3c42552..f73586a 100644
+index 1c5ccc3..809b590 100644
 --- a/src/utils/mod_settings.h
 +++ b/src/utils/mod_settings.h
-@@ -588,7 +588,11 @@ struct ModSettings {
+@@ -592,7 +592,11 @@ struct ModSettings {
      BoolSetting preventFirstPersonRagdoll{ "PreventFirstPersonRagdoll", true };
      EnumSetting<AngularVelocityFixerMode> buggyAngularVelocity{ "BuggyAngularVelocity", AngularVelocityFixerMode::AUTO };
      EnumSetting<PerformanceOverlayMode> performanceOverlay{ "PerformanceOverlay", PerformanceOverlayMode::DISABLE };

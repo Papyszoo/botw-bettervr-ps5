@@ -253,3 +253,41 @@ cmake -DPACK_DIR=$PWD/resources/BreathOfTheWild_BetterVR -P cmake/validate_patch
 They check address materialization, cross-file label references and the absence of `.string` output
 from old compilers; none of them compares the asm with the sources. Only `cmp` does that, so an asm
 that was not regenerated passes all three. `tools/package.sh` ships the committed file.
+
+## BetterVR 1.0.3 on the PS5 (2026-12-20)
+
+The earlier sections are the 0.9.23 setup notes; these are the current facts after the 1.0.3 merge.
+
+- **Pins and layout:** BetterVR is 1.0.3 (`59f61930`) and Cemu is the fork commit it uses
+  (`3b873769`), both in `tools/deps.json`. 1.0.3 builds into Cemu as a host module and has no
+  D3D12/Vulkan-layer source; its 33 pack `.asm` files replace the 32 counted above. The old Linux
+  patch section describes the 0.9.23 port; upstream now ships `platform_linux.cpp` and
+  `vk_backend.cpp`, and `patches/bettervr/0001` only makes it a CEMU_PS5 host module.
+- **Build inputs:** `src/CMakeLists.txt` lists every 1.0.3 source, including `particle_shaders.*`,
+  `mesh_detail.*`, `flurry_rush.*`, `guide_images.*` and `window_view.*`. The `CEMU_PS5` branch
+  takes `port/bettervr/module.cmake`: `PlatformPS5.cpp`, `xr/runtime.cpp` and upstream's
+  `utils/embedded_resources_linux.S`. Cemu's PS5 CMake already exports `zstd::zstd` (its own
+  `Cafe` target links it and uses `<zstd.h>`), and BetterVR's link line names it. The Cemu pin has
+  `HostModule::WriteLog`, `FlushLog` and `GetGuestMemoryArea`; 1.0.3's logger calls the first two
+  and its particle replacement asks for the 32 MiB `HOSTMODULE_AREA`. 1.0.3's new `mesh_detail.cpp` used
+  `std::ranges::contains`, which libc++ 18 lacks; the PS5 patch uses `std::ranges::find` as `game.cpp` does.
+- **Particle shader resource:** `Platform::GetParticleShaderResource()` in
+  `port/bettervr/PlatformPS5.cpp` returns the symbols from `embedded_resources_linux.S`, assembled
+  with `BETTERVR_PARTICLE_SHADERS_PATH` pointing at
+  `resources/eft-shaders/particle_shaders.bin`. The blob is in the ELF like the Linux build's; it
+  is not loaded from a path. `tools/package.sh` still copies only the three pack folders (no
+  `resources/eft-shaders` or `resources/shaders`).
+- **Shaders:** all seven `resources/shaders/prebuilt/*.spv` (including the new `world_guide.vert`
+  and `world_guide.frag`, and our opaque-alpha `present_depth.frag` at 4,432 bytes) equal
+  `glslc -O --target-env=vulkan1.0` output from their source files.
+- **Pack `patch_compiled.asm`:** regenerating 1.0.3's pack sources reproduces upstream's checked-in
+  file byte for byte with the POSIX Cemu-Patch-Compiler v1.1.0; regenerating the merged PS5
+  sources includes the effect-diagnostics and Divine Beast star changes, and the three pack
+  validators (`validate_asm_relocs`, `validate_asm_labels`, `validate_patch_compiled`) pass.
+- **Logger:** the new `__PROSPERO__` `CurrentThreadId()` keeps the `std::hash<std::thread::id>`
+  stand-in (the PS5 libc has no `gettid`); `Log::submit` calls `CemuHost::WriteLog` and then
+  `BetterVR_PS5_LogBatch` so the same `[bettervr]` lines still reach the app's `boot.log`.
+  `Log::Flush` calls `CemuHost::FlushLog`.
+- **Desktop-window settings:** the new Display page's `Field Of View` and `Steady Camera` rows are
+  hidden under `__PROSPERO__`; the older `Recording View` row is unchanged. The settings remain in
+  `BetterVR_settings.ini` for compatibility but do nothing on the PS5.

@@ -9,14 +9,14 @@ latches the player's own pose when the event starts and resolves the VR base pos
 third person, so the event camera's moves are ignored and head tracking still applies on top. First person and
 every other event are unchanged. Demo002_0 is no longer part of the 2D-only presentation.
 ---
- src/game/botw/camera/camera.cpp | 28 ++++++++++++++++++++++++++++
+ src/game/botw/camera/camera.cpp | 32 ++++++++++++++++++++++++++++++--
  src/game/botw/camera/camera.h   |  1 +
  src/game/botw/game_state.cpp    | 15 +++++++++++++++
  src/game/botw/game_state.h      |  1 +
- 4 files changed, 45 insertions(+)
+ 4 files changed, 47 insertions(+), 2 deletions(-)
 
 diff --git a/src/game/botw/camera/camera.cpp b/src/game/botw/camera/camera.cpp
-index b436efa..4c6945f 100644
+index 9c9a686..322ad4e 100644
 --- a/src/game/botw/camera/camera.cpp
 +++ b/src/game/botw/camera/camera.cpp
 @@ -20,6 +20,11 @@ static std::atomic<glm::mat4> s_referenceMtx = glm::mat4(1.0f);
@@ -30,8 +30,8 @@ index b436efa..4c6945f 100644
 +static bool s_isHoldingEventCamera = false;
  static glm::fvec3 s_lastGameplayCameraTarget = glm::fvec3();
  static bool s_hasGameplayCameraTarget = false;
- static bool s_isSwimming = false;
-@@ -54,6 +59,11 @@ void Camera::SetReferenceMtx(const glm::mat4& referenceMtx) {
+ static uint32_t s_gameplayActCameraPtr = 0;
+@@ -57,6 +62,11 @@ void Camera::SetReferenceMtx(const glm::mat4& referenceMtx) {
      s_referenceMtx.store(referenceMtx);
  }
  
@@ -43,10 +43,12 @@ index b436efa..4c6945f 100644
  static std::atomic_bool s_appliesFirstPersonTurning = false;
  struct SnapTurnRequest {
      int32_t direction = 0;
-@@ -441,6 +451,24 @@ glm::mat4 Camera::GetFreshReferenceMtx() {
+@@ -462,8 +472,24 @@ glm::mat4 Camera::GetFreshReferenceMtx() {
  }
  
  std::pair<glm::fvec3, glm::fquat> Camera::ResolveGameplayBasePose(const BESeadLookAtCamera& camera) {
+-    // The paused matrix already includes head rotation. Keep the untracked base through the first
+-    // unpaused frame too, when IsInGame() is true but the gameplay camera hasn't updated yet.
 +    // Demo002_0's event camera steps around Link and the item a frame at a time in third person; the view keeps the
 +    // pose it had on the last frame before the event, and the headset moves it from there.
 +    const bool holdEventCamera = Events::IsFirstTimeItemGetActive() && GameState::IsThirdPerson();
@@ -68,6 +70,15 @@ index b436efa..4c6945f 100644
      // the first frames after a screen closes are what a 2-frame world shift would come from: say whether the
      // view took the hook's cached pose or the game's own camera matrix
      static bool s_wasScreenShown = false;
+@@ -475,6 +501,8 @@ std::pair<glm::fvec3, glm::fquat> Camera::ResolveGameplayBasePose(const BESeadLo
+         s_logFramesAfterScreen = 4;
+     s_wasScreenShown = screenShown;
+ 
++    // The paused matrix already includes head rotation. Keep the untracked base through the first
++    // unpaused frame too, when IsInGame() is true but the gameplay camera hasn't updated yet.
+     const bool cached = s_hasGameplayCameraTarget && (GetFramesSinceLastUpdate() <= 4 || presentation.quickMenuOpen || GameState::IsInGame());
+     if (s_logFramesAfterScreen > 0) {
+         --s_logFramesAfterScreen;
 diff --git a/src/game/botw/camera/camera.h b/src/game/botw/camera/camera.h
 index 51ea244..f6ccf43 100644
 --- a/src/game/botw/camera/camera.h
@@ -81,10 +92,10 @@ index 51ea244..f6ccf43 100644
      // a hook should pass the same views to each call so everything comes from one XR frame
      std::pair<glm::fvec3, glm::fquat> BuildMiddlePose(const std::optional<Tracking::HeadViews>& views, const glm::fvec3& gameplayPos, const glm::fquat& gameplayRot);
 diff --git a/src/game/botw/game_state.cpp b/src/game/botw/game_state.cpp
-index 2a479d0..d83d92e 100644
+index 48c47bb..8e632bc 100644
 --- a/src/game/botw/game_state.cpp
 +++ b/src/game/botw/game_state.cpp
-@@ -13,6 +13,9 @@ static std::atomic_bool s_eventActive = false;
+@@ -14,6 +14,9 @@ static std::atomic_bool s_eventActive = false;
  // its frames stay fresh stereo pairs and the runtime's mono switch only fires near the end. Present the 2D
  // layer alone for the whole event, the way a black-bars cutscene is presented.
  static std::atomic_bool s_2DOnlyPresentation = false;
@@ -94,7 +105,7 @@ index 2a479d0..d83d92e 100644
  // the camera picked with the cutscene button, kept across events the game chains together
  static std::atomic<EventMode> s_eventModeOverride = EventMode::NO_EVENT;
  static std::atomic_uint32_t s_cameraToggles = 0;
-@@ -71,6 +74,10 @@ bool Events::IsActive() {
+@@ -73,6 +76,10 @@ bool Events::IsActive() {
      return s_eventActive.load(std::memory_order_relaxed);
  }
  
@@ -105,7 +116,7 @@ index 2a479d0..d83d92e 100644
  static EventMode GetActiveEventMode() {
      const EventMode overrideMode = s_eventModeOverride.load(std::memory_order_relaxed);
      return overrideMode != EventMode::NO_EVENT ? overrideMode : GetSettings().GetCutsceneCameraMode();
-@@ -159,6 +166,7 @@ static void hook_GetEventName(PPCInterpreter_t* hCPU) {
+@@ -161,6 +168,7 @@ static void hook_GetEventName(PPCInterpreter_t* hCPU) {
              if (s_2DOnlyPresentation.exchange(false)) {
                  Log::print<INFO>("2D-only presentation ends for '{}'", s_currentEvent);
              }
@@ -113,7 +124,7 @@ index 2a479d0..d83d92e 100644
              Log::print<INFO>("Event '{}' has now ended", s_currentEvent);
              s_currentEvent.clear();
              s_currentEntryPoint.clear();
-@@ -183,6 +191,13 @@ static void hook_GetEventName(PPCInterpreter_t* hCPU) {
+@@ -185,6 +193,13 @@ static void hook_GetEventName(PPCInterpreter_t* hCPU) {
              Log::print<INFO>("2D-only presentation ends for '{}'", s_currentEvent);
          }
      }
@@ -128,7 +139,7 @@ index 2a479d0..d83d92e 100644
      s_currentEntryPoint = entryPointName;
      Events::Settings settings = defaultFirstPersonSettings;
 diff --git a/src/game/botw/game_state.h b/src/game/botw/game_state.h
-index a510358..6ae6429 100644
+index 5fcd21c..69c6cb2 100644
 --- a/src/game/botw/game_state.h
 +++ b/src/game/botw/game_state.h
 @@ -20,6 +20,7 @@ namespace Events {

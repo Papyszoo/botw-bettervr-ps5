@@ -18,10 +18,10 @@ The game fits the cascaded shadow map to the record camera each frame; a few cen
  create mode 100644 src/game/botw/shadow_stabilizer.h
 
 diff --git a/resources/BreathOfTheWild_BetterVR/patch_RND_StereoReplay.asm b/resources/BreathOfTheWild_BetterVR/patch_RND_StereoReplay.asm
-index 836fd1e..bbb30f5 100644
+index 76de776..3142962 100644
 --- a/resources/BreathOfTheWild_BetterVR/patch_RND_StereoReplay.asm
 +++ b/resources/BreathOfTheWild_BetterVR/patch_RND_StereoReplay.asm
-@@ -336,6 +336,10 @@ stw r0, 0x24(r1)
+@@ -338,6 +338,10 @@ stw r0, 0x24(r1)
  stw r3, 0x0C(r1)
  stw r4, 0x10(r1)
  stw r5, 0x14(r1)
@@ -32,7 +32,7 @@ index 836fd1e..bbb30f5 100644
  bl hook_captureDepthShadowProj           ; (r3=shaderCtx, r4=cascade, r5=src)
  lwz r3, 0x0C(r1)
  lwz r4, 0x10(r1)
-@@ -364,6 +368,9 @@ stw r6, 0x18(r1)
+@@ -366,6 +370,9 @@ stw r6, 0x18(r1)
  stw r7, 0x1C(r1)
  stw r8, 0x20(r1)
  mr r4, r6                                ; hook args: r3=UB, r4=src
@@ -43,7 +43,7 @@ index 836fd1e..bbb30f5 100644
  lwz r3, 0x0C(r1)
  lwz r4, 0x10(r1)
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index 643f4b1..ade9ae2 100644
+index 13c18e2..c949a38 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
 @@ -58,6 +58,8 @@ add_library(BetterVR STATIC
@@ -54,9 +54,9 @@ index 643f4b1..ade9ae2 100644
 +    game/botw/shadow_stabilizer.cpp
      game/botw/camera/camera.h
      game/botw/camera/camera.cpp
-     game/botw/camera/stereo_view.h
+     game/botw/camera/particle_shaders.h
 diff --git a/src/cemu/cemu_host.h b/src/cemu/cemu_host.h
-index c129cc5..386122e 100644
+index 0806880..2372d9c 100644
 --- a/src/cemu/cemu_host.h
 +++ b/src/cemu/cemu_host.h
 @@ -19,6 +19,9 @@ public:
@@ -70,10 +70,10 @@ index c129cc5..386122e 100644
      static void OpenGraphicPacksWindow();
      static std::filesystem::path GetUserDataPath();
 diff --git a/src/cemu/host_module.cpp b/src/cemu/host_module.cpp
-index 2a6787c..79c039a 100644
+index 26e97ff..9f1e3c9 100644
 --- a/src/cemu/host_module.cpp
 +++ b/src/cemu/host_module.cpp
-@@ -58,6 +58,29 @@ std::string CemuHost::GetGraphicsPreset(std::string_view category) {
+@@ -59,6 +59,29 @@ std::string CemuHost::GetGraphicsPreset(std::string_view category) {
      return HostModule::GetGraphicPackPreset(s_graphicsPack, category);
  }
  
@@ -104,18 +104,18 @@ index 2a6787c..79c039a 100644
      if (!HostModule::SetGraphicPackPreset(s_graphicsPack, category, preset)) {
          Log::print<WARNING>("Graphics pack has no preset {} in {}", preset, category);
 diff --git a/src/game/botw/game.cpp b/src/game/botw/game.cpp
-index 7a82e1a..562e33d 100644
+index 8900687..18dcefb 100644
 --- a/src/game/botw/game.cpp
 +++ b/src/game/botw/game.cpp
-@@ -12,6 +12,7 @@
- #include "game/botw/player/player.h"
+@@ -16,6 +16,7 @@
  #include "game/botw/player/roomscale.h"
  #include "game/botw/player/skeleton.h"
+ #include "game/botw/player/flurry_rush.h"
 +#include "game/botw/shadow_stabilizer.h"
  #include "game/botw/player/weapon.h"
  
  static constexpr std::array kTitles = {
-@@ -53,6 +54,7 @@ void Game::RegisterHooks() {
+@@ -60,6 +61,7 @@ void Game::RegisterHooks() {
      Roomscale::RegisterHooks();
      Controls::RegisterHooks();
      Interface::RegisterHooks();

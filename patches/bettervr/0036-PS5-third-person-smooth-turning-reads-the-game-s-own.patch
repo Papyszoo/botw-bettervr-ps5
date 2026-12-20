@@ -22,10 +22,10 @@ first-person application and both third-person stick-yaw sites.
  4 files changed, 103 insertions(+), 2 deletions(-)
 
 diff --git a/resources/BreathOfTheWild_BetterVR/patch_CTRL_CameraControls.asm b/resources/BreathOfTheWild_BetterVR/patch_CTRL_CameraControls.asm
-index 73f0fe4..629df9d 100644
+index 16fab61..00130c7 100644
 --- a/resources/BreathOfTheWild_BetterVR/patch_CTRL_CameraControls.asm
 +++ b/resources/BreathOfTheWild_BetterVR/patch_CTRL_CameraControls.asm
-@@ -194,7 +194,7 @@ stw r0, 0x24(r1)
+@@ -223,7 +223,7 @@ stw r0, 0x24(r1)
  lfs f1, 0x1B4(r1) ; the delta, 0x20 higher up than in the game's own frame
  bl import.coreinit.hook_AddGameCameraStickYaw
  
@@ -35,10 +35,10 @@ index 73f0fe4..629df9d 100644
  
  lwz r0, 0x24(r1)
 diff --git a/src/game/botw/camera/camera.cpp b/src/game/botw/camera/camera.cpp
-index 9eee503..b436efa 100644
+index fe3b747..9c9a686 100644
 --- a/src/game/botw/camera/camera.cpp
 +++ b/src/game/botw/camera/camera.cpp
-@@ -61,6 +61,8 @@ struct SnapTurnRequest {
+@@ -64,6 +64,8 @@ struct SnapTurnRequest {
  };
  static std::atomic<SnapTurnRequest> s_pendingSnapTurn;
  static std::atomic<float> s_smoothTurnStickDeflection = 0.0f;
@@ -47,7 +47,7 @@ index 9eee503..b436efa 100644
  static std::atomic_uint64_t s_snapTurnFadeStartNs = 0;
  static std::atomic_uint64_t s_snapTurnFadeUntilNs = 0;
  
-@@ -82,6 +84,16 @@ void Camera::SetSmoothTurnInput(float stickDeflection) {
+@@ -85,6 +87,16 @@ void Camera::SetSmoothTurnInput(float stickDeflection) {
      s_smoothTurnStickDeflection = stickDeflection;
  }
  
@@ -64,8 +64,8 @@ index 9eee503..b436efa 100644
  float Camera::GetSnapTurnFadeAmount() {
      const uint64_t startNs = s_snapTurnFadeStartNs;
      const uint64_t endNs = s_snapTurnFadeUntilNs;
-@@ -196,6 +208,35 @@ static float ConsumeGameStickYawDelta() {
-     return std::exchange(s_pendingGameStickYawDelta, 0.0f);
+@@ -217,6 +229,35 @@ static float ConsumeRideYawDelta() {
+     return delta;
  }
  
 +// Rate-limited (one line a second): a yaw that arrives with the right stick at rest is the camera turning
@@ -100,7 +100,7 @@ index 9eee503..b436efa 100644
  static bool ApplyYawDeltaToComputedCameraPivot(PPCInterpreter_t* hCPU, float yawDeltaDegrees) {
      if (yawDeltaDegrees == 0.0f || hCPU->gpr[4] == 0 || hCPU->gpr[5] == 0) {
          return false;
-@@ -462,6 +503,7 @@ static void hook_UpdateCameraForGameplay(PPCInterpreter_t* hCPU) {
+@@ -486,6 +527,7 @@ static void hook_UpdateCameraForGameplay(PPCInterpreter_t* hCPU) {
      else if (!s_eventHeadYawDegrees.has_value() && views.has_value()) {
          s_eventHeadYawDegrees = YawDegreesFromRotation(glm::quat_cast(glm::fmat3(views->MiddlePose())));
      }
@@ -108,7 +108,7 @@ index 9eee503..b436efa 100644
      if (ShouldAdoptGameCameraYaw()) {
          const glm::fquat eventFacing = glm::angleAxis(glm::radians(-s_eventHeadYawDegrees.value_or(0.0f)), glm::fvec3(0.0f, 1.0f, 0.0f));
          gameplayRotation = gameplayRotation * eventFacing;
-@@ -470,8 +512,13 @@ static void hook_UpdateCameraForGameplay(PPCInterpreter_t* hCPU) {
+@@ -501,8 +543,13 @@ static void hook_UpdateCameraForGameplay(PPCInterpreter_t* hCPU) {
          s_hasBaseYaw = true;
      }
      else {
@@ -118,12 +118,12 @@ index 9eee503..b436efa 100644
 +            LogYawWithoutStickInput("BetterVR's smooth turn", pendingYawDelta);
 +        }
          // follow the turn the game already applied instead of correcting it away
--        s_baseYawDegrees = NormalizeDegrees(s_baseYawDegrees + gameStickYawDelta - ConsumePendingCameraYawDelta());
-+        s_baseYawDegrees = NormalizeDegrees(s_baseYawDegrees + gameStickYawDelta - pendingYawDelta);
+-        s_baseYawDegrees = NormalizeDegrees(s_baseYawDegrees + gameStickYawDelta + rideYawDelta - ConsumePendingCameraYawDelta());
++        s_baseYawDegrees = NormalizeDegrees(s_baseYawDegrees + gameStickYawDelta + rideYawDelta - pendingYawDelta);
          gameplayRotation = glm::angleAxis(glm::radians(s_baseYawDegrees), glm::fvec3(0.0f, 1.0f, 0.0f));
      }
      s_pendingGameYawCorrection = NormalizeDegrees(gameYawDegrees - s_baseYawDegrees);
-@@ -567,6 +614,9 @@ static void hook_OverrideThirdPersonChaseStickYaw(PPCInterpreter_t* hCPU) {
+@@ -620,6 +667,9 @@ static void hook_OverrideThirdPersonChaseStickYaw(PPCInterpreter_t* hCPU) {
      hCPU->instructionPointer = hCPU->sprNew.LR;
  
      if (!ShouldSnapTurnThirdPersonCamera()) {
@@ -133,7 +133,7 @@ index 9eee503..b436efa 100644
          return;
      }
      hCPU->fpr[12].fp0 = ConsumeThirdPersonSnapTurnDelta();
-@@ -576,6 +626,9 @@ static void hook_OverrideThirdPersonTailStickYaw(PPCInterpreter_t* hCPU) {
+@@ -629,6 +679,9 @@ static void hook_OverrideThirdPersonTailStickYaw(PPCInterpreter_t* hCPU) {
      hCPU->instructionPointer = hCPU->sprNew.LR;
  
      if (!ShouldSnapTurnThirdPersonCamera()) {
@@ -155,10 +155,10 @@ index c434c3d..51ea244 100644
      float GetSnapTurnFadeAmount();
  }
 diff --git a/src/game/botw/input/controls.cpp b/src/game/botw/input/controls.cpp
-index 84c87f1..acb1918 100644
+index 24f78bf..c68da10 100644
 --- a/src/game/botw/input/controls.cpp
 +++ b/src/game/botw/input/controls.cpp
-@@ -186,11 +186,58 @@ static void UpdateSnapTurnStick(float stickX, bool& latched) {
+@@ -199,11 +199,58 @@ static void UpdateSnapTurnStick(float stickX, bool& latched) {
      }
  }
  

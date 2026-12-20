@@ -29,10 +29,10 @@ Subject: [PATCH] PS5: Options held for 700 ms opens the menu, a short press is
  5 files changed, 124 insertions(+), 1 deletion(-)
 
 diff --git a/src/game/botw/input/controls.cpp b/src/game/botw/input/controls.cpp
-index 655d143..dafc1de 100644
+index 30efe89..6e3c5a2 100644
 --- a/src/game/botw/input/controls.cpp
 +++ b/src/game/botw/input/controls.cpp
-@@ -8,6 +8,8 @@
+@@ -9,6 +9,8 @@
  #include "game/botw/player/player.h"
  #include "game/botw/player/skeleton.h"
  #include "game/botw/player/weapon.h"
@@ -41,7 +41,7 @@ index 655d143..dafc1de 100644
  #include "rendering/haptics.h"
  #include "rendering/imgui_menus.h"
  #include "rendering/tracking.h"
-@@ -1027,6 +1029,75 @@ static void ProcessInputPrevention(ControlState& state, std::chrono::steady_cloc
+@@ -1165,6 +1167,75 @@ static void ProcessInputPrevention(ControlState& state, std::chrono::steady_cloc
          state.preventGrabInputs = false;
  }
  
@@ -117,7 +117,7 @@ index 655d143..dafc1de 100644
  static void ProcessModMenuInput(std::atomic_bool& isMenuOpen, OpenXR::InputState& inputs, VPADStatus& vpadInputs, XrActionStateVector2f& leftStickSource, XrActionStateVector2f& rightStickSource)
  {
      if (s_modMenuButton.lastEvent == ButtonState::Event::LongPress) {
-@@ -1267,7 +1338,8 @@ static void TraceControlChanges(const ControlState& state, uint32_t buttonHold)
+@@ -1408,7 +1479,8 @@ static void TraceControlChanges(const ControlState& state, uint32_t buttonHold)
      }
  }
  
@@ -127,7 +127,7 @@ index 655d143..dafc1de 100644
  static void ToggleModMenuOnLongStartPress(uint32_t physicalHold) {
      static auto startBtnLastTime = std::chrono::steady_clock::now();
      static bool startBtnWasDown = false;
-@@ -1288,6 +1360,7 @@ static void ToggleModMenuOnLongStartPress(uint32_t physicalHold) {
+@@ -1429,6 +1501,7 @@ static void ToggleModMenuOnLongStartPress(uint32_t physicalHold) {
          startBtnWasDown = false;
      }
  }
@@ -135,7 +135,7 @@ index 655d143..dafc1de 100644
  
  static float ControllerWalkYaw(const glm::fquat& controllerQuat) {
      static float s_lastYaw = 0.0f;
-@@ -1439,7 +1512,12 @@ static void hook_InjectXRInput(PPCInterpreter_t* hCPU) {
+@@ -1576,7 +1649,12 @@ static void hook_InjectXRInput(PPCInterpreter_t* hCPU) {
      if (physicalSampleCount > 0)
          Guest::Read(vpadStatusOffset, &vpadStatus);
  
@@ -148,7 +148,7 @@ index 655d143..dafc1de 100644
  
      // take the hands and head once so the gestures below all use the same sample
      OpenXR::InputState inputs = Tracking::SampleHands(GameState::IsShowingMenu());
-@@ -1478,6 +1556,12 @@ static void hook_InjectXRInput(PPCInterpreter_t* hCPU) {
+@@ -1615,6 +1693,12 @@ static void hook_InjectXRInput(PPCInterpreter_t* hCPU) {
  
      auto& isMenuOpen = ImGuiMenus::g_isOpen;
      ProcessModMenuInput(isMenuOpen, inputs, vpadStatus, leftStickSource, rightStickSource);
@@ -162,10 +162,10 @@ index 655d143..dafc1de 100644
      HandGestureState leftGesture = {};
      HandGestureState rightGesture = {};
 diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
-index 5ee2951..c659fc3 100644
+index 0870909..34b73d4 100644
 --- a/src/rendering/imgui_menus.cpp
 +++ b/src/rendering/imgui_menus.cpp
-@@ -1573,6 +1573,11 @@ static bool FooterItem(const std::string& label, bool clickable) {
+@@ -1590,6 +1590,11 @@ static bool FooterItem(const std::string& label, bool clickable) {
  }
  
  static void DrawTutorialPromptAndControllerVerification(bool isMenuOpen) {
@@ -177,7 +177,7 @@ index 5ee2951..c659fc3 100644
      auto& settings = GetSettings();
  
      float alphaForNotify = settings.tutorialPromptShown ? 0.9f : 0.98f;
-@@ -1608,6 +1613,7 @@ static void DrawTutorialPromptAndControllerVerification(bool isMenuOpen) {
+@@ -1625,6 +1630,7 @@ static void DrawTutorialPromptAndControllerVerification(bool isMenuOpen) {
          }
      }
      ImGui::End();
@@ -215,10 +215,10 @@ index 6be3256..e51530f 100644
          m_seatedHeightCalibrationRequested.store(false, std::memory_order_relaxed);
          if (m_stageFloorOffset != 0.0f) {
 diff --git a/src/rendering/vulkan_imgui.cpp b/src/rendering/vulkan_imgui.cpp
-index 999e947..a227d25 100644
+index afe0104..287dcdd 100644
 --- a/src/rendering/vulkan_imgui.cpp
 +++ b/src/rendering/vulkan_imgui.cpp
-@@ -20,6 +20,11 @@
+@@ -21,6 +21,11 @@
  
  using namespace BetterVRImGui;
  
@@ -230,7 +230,7 @@ index 999e947..a227d25 100644
  // Cemu sets its own ImGui context before drawing its overlays, so ours has to be set every time
  class ScopedImGuiContext {
  public:
-@@ -616,6 +621,19 @@ void RND_Renderer::ImGuiOverlay::ProcessInputs(OpenXR::InputState& inputs, const
+@@ -633,6 +638,19 @@ void RND_Renderer::ImGuiOverlay::ProcessInputs(OpenXR::InputState& inputs, const
          pageRight = inputs.inMenu.rightTrigger.currentState && inputs.inMenu.rightTrigger.changedSinceLastSync;
      }
  
@@ -251,7 +251,7 @@ index 999e947..a227d25 100644
      backDown |= (hold & VPAD_BUTTON_B) != 0;
      confirmDown |= (hold & VPAD_BUTTON_A) != 0;
 diff --git a/src/utils/mod_settings.h b/src/utils/mod_settings.h
-index f73586a..ceaa06a 100644
+index 809b590..23c493f 100644
 --- a/src/utils/mod_settings.h
 +++ b/src/utils/mod_settings.h
 @@ -565,7 +565,11 @@ struct ModSettings {

@@ -10,10 +10,10 @@ Subject: [PATCH] PS5: the unused 3D background copies and the present pass's
  2 files changed, 8 insertions(+), 1 deletion(-)
 
 diff --git a/src/cemu/capture.cpp b/src/cemu/capture.cpp
-index dcb783e..7f7dffa 100644
+index bd0c9f3..97d6399 100644
 --- a/src/cemu/capture.cpp
 +++ b/src/cemu/capture.cpp
-@@ -151,7 +151,11 @@ void Capture::On3DColor(const FrameState& state, VkCommandBuffer commandBuffer,
+@@ -155,7 +155,11 @@ void Capture::On3DColor(const FrameState& state, VkCommandBuffer commandBuffer,
          return;
      }
  
@@ -26,10 +26,10 @@ index dcb783e..7f7dffa 100644
      // clear the image to be transparent to allow for the HUD to be rendered on top of it which results in a transparent HUD layer
      Release(commandBuffer, surface, ClearValue(false));
 diff --git a/src/rendering/vk_backend.cpp b/src/rendering/vk_backend.cpp
-index 649c9f6..90a08fc 100644
+index 0ff4c38..02cbac9 100644
 --- a/src/rendering/vk_backend.cpp
 +++ b/src/rendering/vk_backend.cpp
-@@ -583,10 +583,13 @@ void RND_VkBackend::PresentPipeline<depth>::RecreatePipeline() {
+@@ -596,10 +596,13 @@ void RND_VkBackend::PresentPipeline<depth>::RecreatePipeline() {
          .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT
      };
  

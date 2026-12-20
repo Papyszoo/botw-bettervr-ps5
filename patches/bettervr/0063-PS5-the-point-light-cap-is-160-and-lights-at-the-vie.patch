@@ -1,0 +1,126 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Sun, 20 Dec 2026 02:32:01 +0100
+Subject: [PATCH] PS5: the point-light cap is 160 and lights at the view plane
+ are left out of the mismatch diagnostic; built, untested on console
+
+The pack's point-light arrays hold 160 blocks (updateLightUniforms.cpp, 5,120 bytes); the capture, the per-eye rewrite and the destroyed-block scan use that one number, so a frame keeps up to 160 lights instead of 48. mismatchMax leaves out lights within 0.05 of the view plane (the image is unchanged). The [effects] line gains lightCap and pointLightsOverCap per eye.
+---
+ .../src/updateLightUniforms.cpp               | 26 ++++++++++++++-----
+ src/game/botw/camera/stereo_view.cpp          | 14 +++++++++-
+ 2 files changed, 32 insertions(+), 8 deletions(-)
+
+diff --git a/resources/BreathOfTheWild_BetterVR/src/updateLightUniforms.cpp b/resources/BreathOfTheWild_BetterVR/src/updateLightUniforms.cpp
+index 717b089..55617c8 100644
+--- a/resources/BreathOfTheWild_BetterVR/src/updateLightUniforms.cpp
++++ b/resources/BreathOfTheWild_BetterVR/src/updateLightUniforms.cpp
+@@ -48,8 +48,8 @@ extern "C" ATTR_KEEP void hook_recalcLightUniforms(float eyeOffset) {
+ 
+ // point lights (PointLightMgr::updateUBO, 0x38B63E0), rows 5 and 6 get rebuilt per eye from the world position
+ 
+-// usually ~10 per frame
+-#define MAX_LIGHT_BLOCKS 48
++// usually ~10 per frame, up to ~140 in Zora's Domain. The arrays hold every light a frame offered, up to MAX_LIGHT_BLOCKS
++#define MAX_LIGHT_BLOCKS 160
+ 
+ struct LightBlockEntry {
+     uint32 blockPtr;  // agl::UniformBlock (light+0x50), *(blockPtr+4) is the buffer the display list binds
+@@ -65,6 +65,10 @@ struct LightBlockEntry {
+ extern "C" { LightBlockEntry s_lightBlocks[MAX_LIGHT_BLOCKS]; }
+ static volatile uint32 s_lightBlockCount = 0;
+ 
++static uint32 lightCap() {
++    return MAX_LIGHT_BLOCKS;
++}
++
+ // malice volumes (GrudgeRenderer, 0x038AEED8)
+ struct ProxyMVPEntry {
+     uint32 blockToken;
+@@ -194,7 +198,7 @@ extern "C" ATTR_KEEP void hook_capturePointLightUBO(uint32 uniformBlock, uint32
+     uint16 descOffset = readU16((void*)descTableBase, 4);
+ 
+     uint32 idx = atomicFetchAddLight(&s_lightBlockCount, 1);
+-    if (idx >= MAX_LIGHT_BLOCKS) return;
++    if (idx >= lightCap()) return;
+ 
+     LightBlockEntry* e = &s_lightBlocks[idx];
+     e->blockPtr = uniformBlock;
+@@ -493,6 +497,9 @@ struct LightRewriteStats {
+     float  capsuleMismatch;
+ };
+ 
++// lights closer than this to the view plane (view-space z, metres) do not count in mismatchMax
++#define MISMATCH_MIN_Z 0.05f
++
+ static void recalcPointLights(float eyeOffset, LightRewriteStats* stats) {
+     // these also fix the projection, so they have to run even at zero IPD
+     RecalcGrudgeUniforms(eyeOffset);
+@@ -500,11 +507,12 @@ static void recalcPointLights(float eyeOffset, LightRewriteStats* stats) {
+     uint32 count = s_lightBlockCount;
+     uint32 capsuleSeen = s_capsuleBlockCount;
+     stats->pointSeen = count;
+-    stats->pointCaptured = (count > MAX_LIGHT_BLOCKS) ? MAX_LIGHT_BLOCKS : count;
++    const uint32 cap = lightCap();
++    stats->pointCaptured = (count > cap) ? cap : count;
+     stats->capsuleSeen = capsuleSeen;
+     stats->capsuleCaptured = (capsuleSeen > MAX_CAPSULE_BLOCKS) ? MAX_CAPSULE_BLOCKS : capsuleSeen;
+     if (count == 0 && s_capsuleBlockCount == 0) return;
+-    if (count > MAX_LIGHT_BLOCKS) count = MAX_LIGHT_BLOCKS;
++    if (count > cap) count = cap;
+ 
+     float monoView[12];
+     if (!getRecordCameraView(monoView)) return;
+@@ -537,7 +545,10 @@ static void recalcPointLights(float eyeOffset, LightRewriteStats* stats) {
+             if (dNeg < 0.0f) dNeg = -dNeg;
+             float sy = (dPos <= dNeg) ? 1.0f : -1.0f;
+             float mismatch = (dPos <= dNeg) ? dPos : dNeg;
+-            if (mismatch > stats->pointMismatch) stats->pointMismatch = mismatch;
++            // a light at view z near 0 sits at the tangent's pole (y / z blows up): it is written as before but is left
++            // out of the largest-distance diagnostic
++            float absZ = (m[2] < 0.0f) ? -m[2] : m[2];
++            if (absZ > MISMATCH_MIN_Z && mismatch > stats->pointMismatch) stats->pointMismatch = mismatch;
+             float row6[3];
+             row6[0] = e->mono60 + (v[0] / v[2] - m[0] / m[2]);
+             row6[1] = e->mono64 + sy * (v[1] / v[2] - rayMy);
+@@ -635,7 +646,8 @@ extern "C" ATTR_KEEP void hook_uniformBlockDestroyed(uint32 uniformBlock) {
+     if (capturedXLow == uniformBlock) capturedXLow = 0;
+ 
+     uint32 lc = s_lightBlockCount;
+-    if (lc > MAX_LIGHT_BLOCKS) lc = MAX_LIGHT_BLOCKS;
++    const uint32 cap = lightCap();
++    if (lc > cap) lc = cap;
+     for (uint32 i = 0; i < lc; i++) {
+         if (s_lightBlocks[i].blockPtr == uniformBlock) s_lightBlocks[i].blockPtr = 0;
+     }
+diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
+index 9660eae..6fe4186 100644
+--- a/src/game/botw/camera/stereo_view.cpp
++++ b/src/game/botw/camera/stereo_view.cpp
+@@ -764,6 +764,18 @@ static void hook_FixCameraSaveFilesAndInventory(PPCInterpreter_t* hCPU) {
+ static std::atomic<uint64_t> s_effectsLastSummaryNs{ 0 };
+ static constexpr uint64_t kEffectsSummaryIntervalNs = 5'000'000'000;
+ 
++// the point lights over the cap in the window, per eye, appended to the [effects] line: the blocks the game offered
++// minus the ones the pack kept, which keep the values the game staged at record time
++static std::string FormatLightsOverCap(const EffectSnapshot (&snapshots)[kEffectKinds][2]) {
++    const auto over = [&](uint32_t eye) {
++        const EffectSnapshot& lights = snapshots[kEffectPointLight][eye];
++        return lights.seen > lights.captured ? lights.seen - lights.captured : 0u;
++    };
++    char text[96];
++    std::snprintf(text, sizeof(text), " lightCap 160 pointLightsOverCap L %u R %u", over(0), over(1));
++    return text;
++}
++
+ // the [effects] line, at most one per five seconds, in the open world as well as in a Beast. Called on the left eye's
+ // point-light note, once per frame; the exchange on the time stamp lets one thread print it.
+ static void LogEffectsSummary() {
+@@ -788,7 +800,7 @@ static void LogEffectsSummary() {
+     if (snapshots[kEffectParticle][0].calls + snapshots[kEffectParticle][1].calls + snapshots[kEffectPointLight][0].calls + snapshots[kEffectPointLight][1].calls == 0) {
+         return;
+     }
+-    Log::print<INFO>("{}", FormatEffectsLine(snapshots, headYawPeak));
++    Log::print<INFO>("{}{}", FormatEffectsLine(snapshots, headYawPeak), FormatLightsOverCap(snapshots));
+ }
+ 
+ // the pack's per-eye recalc hooks (updateParticles.cpp, updateUniforms.cpp, updateLightUniforms.cpp) call this once per

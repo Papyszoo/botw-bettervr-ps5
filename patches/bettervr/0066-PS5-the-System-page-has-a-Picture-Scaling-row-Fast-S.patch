@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: ps5cemu <ps5cemu@localhost>
-Date: Tue, 8 Dec 2026 17:34:23 +0100
+Date: Sun, 20 Dec 2026 02:33:46 +0100
 Subject: [PATCH] PS5: the System page has a Picture Scaling row (Fast, Sharp)
  over bettervr.json's fastCompose; Fast keeps the scaled blit up to 1.5x;
  built, untested on console
@@ -11,7 +11,7 @@ Fast is the default (fastCompose 1) and Sharp writes 0; the row is live and save
  1 file changed, 22 insertions(+)
 
 diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
-index 7e31efd..ffa4ee7 100644
+index 91df6de..3b840aa 100644
 --- a/src/rendering/imgui_menus.cpp
 +++ b/src/rendering/imgui_menus.cpp
 @@ -26,6 +26,11 @@ extern "C" void BetterVR_PS5_SetSenseTriggers(int on);
@@ -26,7 +26,7 @@ index 7e31efd..ffa4ee7 100644
  // the runtime's: whether one Sense controller is connected, 0 the left and 1 the right. A hand's buttons are
  // read only while it is there, so the footer names each hand's buttons only then.
  extern "C" bool BetterVR_PS5_SenseHandConnected(int hand);
-@@ -1398,6 +1403,22 @@ static void DrawVRResolutionSetting() {
+@@ -1400,6 +1405,22 @@ static void DrawVRResolutionSetting() {
          Log::print<WARNING>("VR resolution: no preset for {} in {}", kVRResolutionLabels[selected], kResolutionMultiplierCategory);
      });
  }
@@ -49,7 +49,7 @@ index 7e31efd..ffa4ee7 100644
  // the categories the Vibration page lists, in its order
  struct HapticCategoryRow {
      HapticCategory category;
-@@ -1637,6 +1658,7 @@ void RND_Renderer::ImGuiOverlay::DrawSystemPage(bool* changed) {
+@@ -1599,6 +1620,7 @@ void RND_Renderer::ImGuiOverlay::DrawSystemPage(bool* changed) {
          // There is no Cemu window on the PS5 to open Graphic packs in, so the row offers the preset
          // that changes the eye size instead. The other packs stay in Cemu's own list.
          DrawVRResolutionSetting();

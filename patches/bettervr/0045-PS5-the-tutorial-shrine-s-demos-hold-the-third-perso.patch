@@ -19,10 +19,10 @@ during them, so a console report can tell whether the haze there was a fade at a
  3 files changed, 33 insertions(+), 5 deletions(-)
 
 diff --git a/src/game/botw/camera/camera.cpp b/src/game/botw/camera/camera.cpp
-index 0cfc33e..b62903c 100644
+index 6a2fc4a..02cca17 100644
 --- a/src/game/botw/camera/camera.cpp
 +++ b/src/game/botw/camera/camera.cpp
-@@ -453,8 +453,9 @@ glm::mat4 Camera::GetFreshReferenceMtx() {
+@@ -474,8 +474,9 @@ glm::mat4 Camera::GetFreshReferenceMtx() {
  }
  
  std::pair<glm::fvec3, glm::fquat> Camera::ResolveGameplayBasePose(const BESeadLookAtCamera& camera) {
@@ -35,10 +35,10 @@ index 0cfc33e..b62903c 100644
      if (holdEventCamera != s_isHoldingEventCamera) {
          s_isHoldingEventCamera = holdEventCamera;
 diff --git a/src/game/botw/game_state.cpp b/src/game/botw/game_state.cpp
-index edeeaf3..f45a554 100644
+index d8994e8..8ed7967 100644
 --- a/src/game/botw/game_state.cpp
 +++ b/src/game/botw/game_state.cpp
-@@ -13,13 +13,17 @@ static std::atomic_bool s_eventActive = false;
+@@ -14,13 +14,17 @@ static std::atomic_bool s_eventActive = false;
  // its frames stay fresh stereo pairs and the runtime's mono switch only fires near the end. Present the 2D
  // layer alone for the whole event, the way a black-bars cutscene is presented.
  static std::atomic_bool s_2DOnlyPresentation = false;
@@ -58,7 +58,7 @@ index edeeaf3..f45a554 100644
  static std::string s_currentEvent;
  // the camera picked with the cutscene button, kept across events the game chains together
  static std::atomic<EventMode> s_eventModeOverride = EventMode::NO_EVENT;
-@@ -87,6 +91,10 @@ bool Events::IsRespawnDemoActive() {
+@@ -89,6 +93,10 @@ bool Events::IsRespawnDemoActive() {
      return s_respawnDemo.load(std::memory_order_relaxed);
  }
  
@@ -69,7 +69,7 @@ index edeeaf3..f45a554 100644
  static EventMode GetActiveEventMode() {
      const EventMode overrideMode = s_eventModeOverride.load(std::memory_order_relaxed);
      return overrideMode != EventMode::NO_EVENT ? overrideMode : GetSettings().GetCutsceneCameraMode();
-@@ -168,9 +176,16 @@ static bool IsRespawnDemo(std::string_view eventName) {
+@@ -170,9 +178,16 @@ static bool IsRespawnDemo(std::string_view eventName) {
      return eventName == "Demo048_0" || eventName == "Demo048_1";
  }
  
@@ -87,7 +87,7 @@ index edeeaf3..f45a554 100644
  }
  
  // todo: Fix sped-up cutscenes. You can go in-game into a save file that didn't have DLC yet, and it'll give you a sped up Demo200_0.
-@@ -188,6 +203,7 @@ static void hook_GetEventName(PPCInterpreter_t* hCPU) {
+@@ -190,6 +205,7 @@ static void hook_GetEventName(PPCInterpreter_t* hCPU) {
              }
              s_eventCameraHold = false;
              s_respawnDemo = false;
@@ -95,7 +95,7 @@ index edeeaf3..f45a554 100644
              Log::print<INFO>("Event '{}' has now ended", s_currentEvent);
              s_currentEvent.clear();
              s_currentEntryPoint.clear();
-@@ -221,6 +237,7 @@ static void hook_GetEventName(PPCInterpreter_t* hCPU) {
+@@ -223,6 +239,7 @@ static void hook_GetEventName(PPCInterpreter_t* hCPU) {
      }
      s_eventCameraHold = eventCameraHold;
      s_respawnDemo = IsRespawnDemo(eventName);
@@ -103,7 +103,7 @@ index edeeaf3..f45a554 100644
      s_currentEvent = eventName;
      s_currentEntryPoint = entryPointName;
      Events::Settings settings = defaultFirstPersonSettings;
-@@ -345,6 +362,15 @@ static void PublishPresentation() {
+@@ -461,6 +478,15 @@ static void PublishPresentation() {
      }
      s_suppressFadeQuadLogged = suppressFadeQuad;
      presentation.suppressFadeQuad = suppressFadeQuad;
@@ -116,11 +116,11 @@ index edeeaf3..f45a554 100644
 +        Log::print<INFO>("Fade panel kept for '{}' (the 2D layer also holds the tutorial's text and card, so it stays)", s_currentEvent);
 +    }
 +    s_keepTutorialQuadLogged = keepTutorialQuad;
-     presentation.loadingScreenVisible = Screens::IsLoadingVisible();
-     presentation.loadingBackdropVisible = Screens::IsLoadingVisible() || Screens::IsVisible(ScreenId::FadeStatus_00);
-     presentation.aimingItemHeld = Weapons::IsAimingItemHeld();
+     presentation.moviePlaying = IsMoviePlaying();
+     // LoadingWeapon_00 is just a spinner, also shown when equipping items while paused.
+     presentation.loadingBackdropVisible = Screens::IsVisible(ScreenId::FadeStatus_00);
 diff --git a/src/game/botw/game_state.h b/src/game/botw/game_state.h
-index 9ff6ff8..ea7f404 100644
+index b363825..063a3d1 100644
 --- a/src/game/botw/game_state.h
 +++ b/src/game/botw/game_state.h
 @@ -22,6 +22,7 @@ namespace Events {

@@ -1,0 +1,137 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Sun, 20 Dec 2026 02:33:29 +0100
+Subject: [PATCH] PS5: the answered Reprojection (Debug) rows are removed and
+ their values are fixed at their defaults; built, untested on console
+
+---
+ src/rendering/imgui_menus.cpp | 43 -----------------------------------
+ src/utils/mod_settings.cpp    |  7 ------
+ src/utils/mod_settings.h      | 20 ----------------
+ 3 files changed, 70 deletions(-)
+
+diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
+index d1d2d4d..91df6de 100644
+--- a/src/rendering/imgui_menus.cpp
++++ b/src/rendering/imgui_menus.cpp
+@@ -1578,35 +1578,6 @@ void RND_Renderer::ImGuiOverlay::DrawDisplayPage(bool* changed) {
+     }
+ }
+ 
+-// a two-choice debug row: the chosen one filled in, and the same per-control reset the sliders have
+-static void DrawDebugChoice(const char* id, BoolSetting& setting, const char* onLabel, const char* offLabel, bool* changed) {
+-    ImGui::PushID(id);
+-    const float spacing = 3.0f;
+-    const float width = std::max(40.0f, ImGui::GetContentRegionAvail().x - ResetButtonReserve());
+-    const float buttonWidth = (width - spacing) * 0.5f;
+-    const char* labels[2] = { onLabel, offLabel };
+-    const int selected = setting.load() ? 0 : 1;
+-    for (int i = 0; i < 2; i++) {
+-        if (i > 0) {
+-            ImGui::SameLine(0.0f, spacing);
+-        }
+-        const bool isSelected = i == selected;
+-        ImGui::PushStyleColor(ImGuiCol_Button, isSelected ? kAccentColor : kControlColor);
+-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, isSelected ? kAccentHoveredColor : kControlHoveredColor);
+-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, kAccentHoveredColor);
+-        if (ImGui::Button(labels[i], ImVec2(buttonWidth, 0.0f)) && !isSelected) {
+-            setting = i == 0;
+-            *changed = true;
+-        }
+-        ImGui::PopStyleColor(3);
+-    }
+-    if (DrawResetButton(setting.load() != setting.defaultValue)) {
+-        setting.Reset();
+-        *changed = true;
+-    }
+-    ImGui::PopID();
+-}
+-
+ void RND_Renderer::ImGuiOverlay::DrawSystemPage(bool* changed) {
+     auto& settings = GetSettings();
+ 
+@@ -1715,21 +1686,7 @@ void RND_Renderer::ImGuiOverlay::DrawSystemPage(bool* changed) {
+             EndCard();
+         }
+ #if defined(__PROSPERO__)
+-        // what the headset's compositor is told about the pose each frame was rendered from (runtime.cpp's submit),
+-        // live: the defaults are what every earlier build did
+         if (BeginCard("##ReprojectionDebug", "Reprojection (Debug)", false)) {
+-            DrawSetting(nullptr, "Reprojection", "Off tells the headset each frame was rendered from the pose it is shown at, so it is not re-aimed to your head.", [&]() {
+-                DrawDebugChoice("ReprojectionOn", settings.reprojectionOn, "On", "Off", changed);
+-            });
+-            DrawSetting(nullptr, "Position", "Off corrects head turns only, not head movement. Has no effect while Reprojection is Off.", [&]() {
+-                DrawDebugChoice("ReprojectionPosition", settings.reprojectionPosition, "On", "Off", changed);
+-            });
+-            DrawSetting(nullptr, "Reset All", [&]() {
+-                if (WideButton("Reset All Reprojection Values")) {
+-                    settings.ResetReprojectionDebug();
+-                    *changed = true;
+-                }
+-            });
+             EndCard();
+         }
+ #endif
+diff --git a/src/utils/mod_settings.cpp b/src/utils/mod_settings.cpp
+index 7ad6519..fb0c583 100644
+--- a/src/utils/mod_settings.cpp
++++ b/src/utils/mod_settings.cpp
+@@ -12,13 +12,6 @@ bool ModSettings::IsDebuggingToolsEnabled() const {
+     return VRManager::instance().XR->GetRenderer() != nullptr && VRManager::instance().Debugger && GetSettings().enableDebuggerTools;
+ }
+ 
+-#if defined(__PROSPERO__)
+-void ModSettings::ResetReprojectionDebug() {
+-    reprojectionOn.Reset();
+-    reprojectionPosition.Reset();
+-}
+-#endif
+-
+ ModSettings& GetSettings() {
+     return g_settings;
+ }
+diff --git a/src/utils/mod_settings.h b/src/utils/mod_settings.h
+index 364c87e..fcea498 100644
+--- a/src/utils/mod_settings.h
++++ b/src/utils/mod_settings.h
+@@ -7,12 +7,6 @@
+ 
+ class ModSettingBase;
+ 
+-#if defined(__PROSPERO__)
+-// port/bettervr/xr/runtime.cpp: the Reprojection (Debug) rows' values, stored where the frame is submitted
+-extern "C" void BetterVR_PS5_SetReprojection(bool on);
+-extern "C" void BetterVR_PS5_SetReprojectionPosition(bool on);
+-#endif
+-
+ inline std::vector<ModSettingBase*>& SettingRegistry() {
+     static std::vector<ModSettingBase*> registry;
+     return registry;
+@@ -701,17 +695,6 @@ struct ModSettings {
+     BoolSetting eyeMagnesis{ "EyeMagnesis", false };
+     BoolSetting eyeRunePick{ "EyeRunePick", false };
+ 
+-#if defined(__PROSPERO__)
+-    // Reprojection debug (port/bettervr/xr/runtime.cpp; the System page's Advanced section): what the headset's
+-    // compositor is told about the pose each frame was rendered from, live. The runtime keeps each value in an atomic
+-    // it reads where the frame is submitted, so a row takes effect on the next frame with no lock. Both default to
+-    // today's behaviour; an old settings file without the keys keeps them.
+-    // on: the pose the frame was rendered from; off: the pose the frame is shown at, so nothing is re-aimed
+-    BoolSetting reprojectionOn{ "ReprojectionOn", true, &BetterVR_PS5_SetReprojection };
+-    // on: the whole render pose; off: its rotation only, with the shown pose's position
+-    BoolSetting reprojectionPosition{ "ReprojectionPosition", true, &BetterVR_PS5_SetReprojectionPosition };
+-#endif
+-
+     // Vibration (the Vibration page, rendering/imgui_menus.cpp): one on/off, strength and set of devices per
+     // situation, and the headset motor's own cap. The defaults are what v0.5.0 did: BetterVR's rumbles and the
+     // game's own pattern on the Sense controllers at full strength, nothing on the headset or the pad. Damage taken
+@@ -803,9 +786,6 @@ struct ModSettings {
+     }
+ 
+     bool IsDebuggingToolsEnabled() const;
+-#if defined(__PROSPERO__)
+-    void ResetReprojectionDebug();
+-#endif
+     bool ShouldShowRoomPhysics() const { return IsDebuggingToolsEnabled() && debugShowRoomscalePhysics; }
+     bool ShouldShowEntityBoxesIn3DView() const { return IsDebuggingToolsEnabled() && debugShowEntityBoxesIn3DView; }
+     bool ShouldShowRaycastLines() const { return IsDebuggingToolsEnabled() && debugShowRaycastLines; }

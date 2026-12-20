@@ -213,7 +213,7 @@ static Result Frame(Runtime& runtime, Renderer& renderer, bool on, bool skipSlot
 }
 
 static void CheckShippedCode() {
-    const std::string patch = FileText("patches/bettervr/0070-PS5-a-frame-the-pump-misses-is-submitted-on-the-n.patch");
+    const std::string patch = FileText("patches/bettervr/0059-PS5-a-frame-the-pump-misses-is-submitted-on-the-head.patch");
     const std::string runtime = FileText("port/bettervr/xr/runtime.cpp");
     Check(Contains(patch, "m_pumpedFrameState.predictedDisplayTime <= shownNs + periodNs / 2"),
         "the shipped StartFrame drops a state at or behind the last shown frame");

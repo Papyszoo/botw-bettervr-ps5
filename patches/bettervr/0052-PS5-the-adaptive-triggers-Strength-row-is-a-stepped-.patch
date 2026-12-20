@@ -13,10 +13,10 @@ other rows use.
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
-index fa299ff..f447be7 100644
+index b61ef8c..4ef50c6 100644
 --- a/src/rendering/imgui_menus.cpp
 +++ b/src/rendering/imgui_menus.cpp
-@@ -1602,7 +1602,7 @@ void RND_Renderer::ImGuiOverlay::DrawSystemPage(bool* changed) {
+@@ -1619,7 +1619,7 @@ void RND_Renderer::ImGuiOverlay::DrawSystemPage(bool* changed) {
              });
          if (settings.adaptiveTriggers) {
              DrawSetting(ICON_MS_SPORTS, "Strength", [&]() {

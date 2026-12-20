@@ -9,10 +9,10 @@ Subject: [PATCH] PS5: the in-game menu's pages scroll to their last row and
  1 file changed, 14 insertions(+), 2 deletions(-)
 
 diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
-index 6cecb1f..0465ab0 100644
+index abc3702..4166bd0 100644
 --- a/src/rendering/imgui_menus.cpp
 +++ b/src/rendering/imgui_menus.cpp
-@@ -53,6 +53,19 @@ static void DrawNavScrollStop(const char* id) {
+@@ -54,6 +54,19 @@ static void DrawNavScrollStop(const char* id) {
      ImGui::PopStyleColor();
  }
  
@@ -32,7 +32,7 @@ index 6cecb1f..0465ab0 100644
  static void DrawPageHeader(const char* icon, const char* title) {
      DrawNavScrollStop("##PageTop");
      ImGui::Spacing();
-@@ -1598,7 +1611,6 @@ void RND_Renderer::ImGuiOverlay::DrawSystemPage(bool* changed) {
+@@ -1615,7 +1628,6 @@ void RND_Renderer::ImGuiOverlay::DrawSystemPage(bool* changed) {
      ImGui::Dummy(ImVec2(0.0f, 10.0f));
      DrawBetterVRProfiler(true);
  #endif
@@ -40,7 +40,7 @@ index 6cecb1f..0465ab0 100644
  }
  
  static void DrawLogToggle(const char* label, BoolSetting& setting, bool* changed) {
-@@ -1751,7 +1763,6 @@ void RND_Renderer::ImGuiOverlay::DrawCreditsPage() {
+@@ -1768,7 +1780,6 @@ void RND_Renderer::ImGuiOverlay::DrawCreditsPage() {
      ImGui::Text("");
  
      ImGui::Dummy(ImVec2(0.0f, 10.0f));
@@ -48,7 +48,7 @@ index 6cecb1f..0465ab0 100644
  }
  
  static const char* GetControllerModMenuPrompt() {
-@@ -2103,6 +2114,7 @@ bool RND_Renderer::ImGuiOverlay::DrawHelpMenu() {
+@@ -2120,6 +2131,7 @@ bool RND_Renderer::ImGuiOverlay::DrawHelpMenu() {
                  case ImGuiMenus::DEBUG_PAGE: DrawDebugPage(&changed); break;
                  default: break;
              }

@@ -1,4 +1,4 @@
-From 5d8003be64e70f59a836f895e8b45a4161e93620 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Patryk Kowalczyk <papyszoo@gmail.com>
 Date: Thu, 3 Dec 2026 21:28:21 +0100
 Subject: [PATCH] PS5: the menus name the Sense controllers' buttons and draw
@@ -31,7 +31,7 @@ index c846521..272019e 100644
  
  [Default]
 diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
-index 501715f..46cbc8e 100644
+index 4ef50c6..bd53847 100644
 --- a/src/rendering/imgui_menus.cpp
 +++ b/src/rendering/imgui_menus.cpp
 @@ -45,6 +45,13 @@ static constexpr ImVec4 kControlHoveredColor = ImVec4(0.34f, 0.41f, 0.48f, 1.0f)
@@ -60,7 +60,7 @@ index 501715f..46cbc8e 100644
          return;
      }
  
-@@ -1246,7 +1257,7 @@ void RND_Renderer::ImGuiOverlay::DrawControlsPage(bool* changed) {
+@@ -1251,7 +1262,7 @@ void RND_Renderer::ImGuiOverlay::DrawControlsPage(bool* changed) {
                          *changed = true;
                      }
                  });
@@ -69,7 +69,7 @@ index 501715f..46cbc8e 100644
                      DrawToggle(settings.eyeMagnesis, changed);
                  });
                  DrawSetting(ICON_MS_EYE_TRACKING, "Eye Rune Pick (Magnesis & Stasis)", "Magnesis and Stasis take the target you look at instead of the one in the middle of the view. Cryonis places its pillar from the camera's ray, so the eyes cannot move it. Off by default.", [&]() {
-@@ -1260,11 +1271,15 @@ void RND_Renderer::ImGuiOverlay::DrawControlsPage(bool* changed) {
+@@ -1265,11 +1276,15 @@ void RND_Renderer::ImGuiOverlay::DrawControlsPage(bool* changed) {
          DrawPageNote("In third person the Steam Frame controllers work like a Wii U GamePad. A, B, X and Y follow the GamePad's button positions, not the letters.");
      }
      else {
@@ -86,7 +86,7 @@ index 501715f..46cbc8e 100644
              DrawSetting(nullptr, "Stick Deadzone", [&]() {
                  DrawPercentSlider(settings.stickDeadzone, 0.0f, 50.0f, 5.0f, changed);
              });
-@@ -1855,7 +1870,80 @@ static void DrawSteamFrameControlsPage() {
+@@ -1777,7 +1792,80 @@ static void DrawSteamFrameControlsPage() {
      DrawNavScrollStop("##FrameControlsBottom");
  }
  
@@ -167,7 +167,7 @@ index 501715f..46cbc8e 100644
      DrawNavScrollStop("##PageTop");
  
      if (helpImageIndex >= m_helpImages.size()) {
-@@ -1881,6 +1969,7 @@ void RND_Renderer::ImGuiOverlay::DrawGuidePage(size_t helpImageIndex) {
+@@ -1803,6 +1891,7 @@ void RND_Renderer::ImGuiOverlay::DrawGuidePage(size_t helpImageIndex) {
          ImGui::Image((ImTextureID)image.m_imageDS, imageSize);
      }
      ImGui::EndChild();
@@ -175,7 +175,7 @@ index 501715f..46cbc8e 100644
  }
  
  void RND_Renderer::ImGuiOverlay::DrawCreditsPage() {
-@@ -1910,7 +1999,7 @@ static const char* GetControllerModMenuPrompt() {
+@@ -1832,7 +1921,7 @@ static const char* GetControllerModMenuPrompt() {
  #if defined(__PROSPERO__)
      // the PS5's own inputs (patches/bettervr 0020, the runtime's recenter): the left Square is the mod menu's, and the
      // DualSense opens it with a touchpad click and Options tap; no card draws this on the PS5
@@ -184,7 +184,7 @@ index 501715f..46cbc8e 100644
  #else
      auto& caps = VRManager::instance().XR->m_capabilities;
      switch (caps.activeControllerType) {
-@@ -1938,6 +2027,11 @@ struct MenuNavGlyphs {
+@@ -1860,6 +1949,11 @@ struct MenuNavGlyphs {
  };
  
  static MenuNavGlyphs GetControllerMenuNavGlyphs() {
@@ -196,7 +196,7 @@ index 501715f..46cbc8e 100644
      auto& caps = VRManager::instance().XR->m_capabilities;
      switch (caps.activeControllerType) {
          case ControllerType::OculusTouch:
-@@ -1950,6 +2044,7 @@ static MenuNavGlyphs GetControllerMenuNavGlyphs() {
+@@ -1872,6 +1966,7 @@ static MenuNavGlyphs GetControllerMenuNavGlyphs() {
          default:
              return { ICON_KI_STICK_LEFT_TOP, ICON_KI_BUTTON_A, ICON_KI_BUTTON_B, ICON_KI_BUTTON_L, ICON_KI_BUTTON_R };
      }
@@ -204,7 +204,7 @@ index 501715f..46cbc8e 100644
  }
  
  static constexpr ImVec2 kFooterItemPadding = ImVec2(10.0f, 4.0f);
-@@ -2136,10 +2231,18 @@ static bool DrawCutsceneCameraPrompt(bool isMenuOpen) {
+@@ -2058,10 +2153,18 @@ static bool DrawCutsceneCameraPrompt(bool isMenuOpen) {
          drew = true;
          if (minimal) {
              ImGui::SetWindowFontScale(0.8f);
@@ -223,6 +223,3 @@ index 501715f..46cbc8e 100644
          }
      }
      ImGui::End();
--- 
-2.50.1 (Apple Git-155)
-

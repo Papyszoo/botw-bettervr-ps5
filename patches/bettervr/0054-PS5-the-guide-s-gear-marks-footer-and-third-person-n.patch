@@ -12,7 +12,7 @@ No player-visible string is added to the launcher, so no port/lang file changes.
  1 file changed, 20 insertions(+), 17 deletions(-)
 
 diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
-index 46cbc8e..6a1274d 100644
+index bd53847..75763c2 100644
 --- a/src/rendering/imgui_menus.cpp
 +++ b/src/rendering/imgui_menus.cpp
 @@ -26,6 +26,10 @@ extern "C" void BetterVR_PS5_SetSenseTriggers(int on);
@@ -35,7 +35,7 @@ index 46cbc8e..6a1274d 100644
  #else
          DrawPageNote("Set up your controller in Cemu's toolbar under Options > Input Settings.");
  #endif
-@@ -1272,7 +1276,7 @@ void RND_Renderer::ImGuiOverlay::DrawControlsPage(bool* changed) {
+@@ -1277,7 +1281,7 @@ void RND_Renderer::ImGuiOverlay::DrawControlsPage(bool* changed) {
      }
      else {
  #if defined(__PROSPERO__)
@@ -44,7 +44,7 @@ index 46cbc8e..6a1274d 100644
  #else
          DrawPageNote("Third person is played with a regular controller, which you set up in Cemu's toolbar under Options > Input Settings.");
  #endif
-@@ -1903,10 +1907,10 @@ static void DrawSenseGuidePage(size_t helpImageIndex) {
+@@ -1825,10 +1829,10 @@ static void DrawSenseGuidePage(size_t helpImageIndex) {
                  EndCard();
              }
              if (BeginCard("##SenseGear", "Gear on your body")) {
@@ -59,7 +59,7 @@ index 46cbc8e..6a1274d 100644
                  EndCard();
              }
              break;
-@@ -1922,8 +1926,8 @@ static void DrawSenseGuidePage(size_t helpImageIndex) {
+@@ -1844,8 +1848,8 @@ static void DrawSenseGuidePage(size_t helpImageIndex) {
              break;
          case 3:
              DrawPageHeader(ICON_MS_MENU_BOOK, "Whistle & Magnesis");
@@ -70,7 +70,7 @@ index 46cbc8e..6a1274d 100644
                  EndCard();
              }
              if (BeginCard("##SenseMagnesis", "Magnesis")) {
-@@ -1996,11 +2000,6 @@ void RND_Renderer::ImGuiOverlay::DrawCreditsPage() {
+@@ -1918,11 +1922,6 @@ void RND_Renderer::ImGuiOverlay::DrawCreditsPage() {
  }
  
  static const char* GetControllerModMenuPrompt() {
@@ -82,7 +82,7 @@ index 46cbc8e..6a1274d 100644
      auto& caps = VRManager::instance().XR->m_capabilities;
      switch (caps.activeControllerType) {
          case ControllerType::OculusTouch:
-@@ -2015,7 +2014,6 @@ static const char* GetControllerModMenuPrompt() {
+@@ -1937,7 +1936,6 @@ static const char* GetControllerModMenuPrompt() {
          default:
              return "Hold the " ICON_KI_BUTTON_START " button on your gamepad from Cemu's input settings for 1 second to open the mod menu.";
      }
@@ -90,7 +90,7 @@ index 46cbc8e..6a1274d 100644
  }
  
  struct MenuNavGlyphs {
-@@ -2028,9 +2026,14 @@ struct MenuNavGlyphs {
+@@ -1950,9 +1948,14 @@ struct MenuNavGlyphs {
  
  static MenuNavGlyphs GetControllerMenuNavGlyphs() {
  #if defined(__PROSPERO__)

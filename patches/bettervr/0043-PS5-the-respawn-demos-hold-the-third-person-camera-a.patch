@@ -15,7 +15,7 @@ Subject: [PATCH] PS5: the respawn demos hold the third-person camera and their
  6 files changed, 62 insertions(+), 23 deletions(-)
 
 diff --git a/src/game/botw/camera/camera.cpp b/src/game/botw/camera/camera.cpp
-index 08f35cb..0cfc33e 100644
+index 1709dc9..6a2fc4a 100644
 --- a/src/game/botw/camera/camera.cpp
 +++ b/src/game/botw/camera/camera.cpp
 @@ -24,6 +24,7 @@ static glm::fquat s_wsCameraRotation = glm::identity<glm::fquat>();
@@ -26,7 +26,7 @@ index 08f35cb..0cfc33e 100644
  static bool s_isHoldingEventCamera = false;
  static glm::fvec3 s_lastGameplayCameraTarget = glm::fvec3();
  static bool s_hasGameplayCameraTarget = false;
-@@ -59,7 +60,8 @@ void Camera::SetReferenceMtx(const glm::mat4& referenceMtx) {
+@@ -62,7 +63,8 @@ void Camera::SetReferenceMtx(const glm::mat4& referenceMtx) {
      s_referenceMtx.store(referenceMtx);
  }
  
@@ -36,7 +36,7 @@ index 08f35cb..0cfc33e 100644
      s_heldEventCameraPosition = s_wsCameraPosition;
      s_heldEventCameraRotation = s_wsCameraRotation;
  }
-@@ -451,18 +453,18 @@ glm::mat4 Camera::GetFreshReferenceMtx() {
+@@ -472,18 +474,18 @@ glm::mat4 Camera::GetFreshReferenceMtx() {
  }
  
  std::pair<glm::fvec3, glm::fquat> Camera::ResolveGameplayBasePose(const BESeadLookAtCamera& camera) {
@@ -76,10 +76,10 @@ index f6ccf43..2bdc183 100644
      // a hook should pass the same views to each call so everything comes from one XR frame
      std::pair<glm::fvec3, glm::fquat> BuildMiddlePose(const std::optional<Tracking::HeadViews>& views, const glm::fvec3& gameplayPos, const glm::fquat& gameplayRot);
 diff --git a/src/game/botw/game_state.cpp b/src/game/botw/game_state.cpp
-index a1c39bf..edeeaf3 100644
+index 6c47c01..d8994e8 100644
 --- a/src/game/botw/game_state.cpp
 +++ b/src/game/botw/game_state.cpp
-@@ -13,9 +13,14 @@ static std::atomic_bool s_eventActive = false;
+@@ -14,9 +14,14 @@ static std::atomic_bool s_eventActive = false;
  // its frames stay fresh stereo pairs and the runtime's mono switch only fires near the end. Present the 2D
  // layer alone for the whole event, the way a black-bars cutscene is presented.
  static std::atomic_bool s_2DOnlyPresentation = false;
@@ -97,7 +97,7 @@ index a1c39bf..edeeaf3 100644
  // the camera picked with the cutscene button, kept across events the game chains together
  static std::atomic<EventMode> s_eventModeOverride = EventMode::NO_EVENT;
  static std::atomic_uint32_t s_cameraToggles = 0;
-@@ -74,8 +79,12 @@ bool Events::IsActive() {
+@@ -76,8 +81,12 @@ bool Events::IsActive() {
      return s_eventActive.load(std::memory_order_relaxed);
  }
  
@@ -112,7 +112,7 @@ index a1c39bf..edeeaf3 100644
  }
  
  static EventMode GetActiveEventMode() {
-@@ -152,11 +161,22 @@ static void LoadEventSettingsTable(uint32_t tableAddress) {
+@@ -154,11 +163,22 @@ static void LoadEventSettingsTable(uint32_t tableAddress) {
  
  static void PublishPresentation();
  
@@ -136,7 +136,7 @@ index a1c39bf..edeeaf3 100644
      static std::string s_currentEntryPoint;
      static std::chrono::steady_clock::time_point s_lastEventEnd = {};
  
-@@ -166,7 +186,8 @@ static void hook_GetEventName(PPCInterpreter_t* hCPU) {
+@@ -168,7 +188,8 @@ static void hook_GetEventName(PPCInterpreter_t* hCPU) {
              if (s_2DOnlyPresentation.exchange(false)) {
                  Log::print<INFO>("2D-only presentation ends for '{}'", s_currentEvent);
              }
@@ -146,7 +146,7 @@ index a1c39bf..edeeaf3 100644
              Log::print<INFO>("Event '{}' has now ended", s_currentEvent);
              s_currentEvent.clear();
              s_currentEntryPoint.clear();
-@@ -191,13 +212,15 @@ static void hook_GetEventName(PPCInterpreter_t* hCPU) {
+@@ -193,13 +214,15 @@ static void hook_GetEventName(PPCInterpreter_t* hCPU) {
              Log::print<INFO>("2D-only presentation ends for '{}'", s_currentEvent);
          }
      }
@@ -168,7 +168,7 @@ index a1c39bf..edeeaf3 100644
      s_currentEvent = eventName;
      s_currentEntryPoint = entryPointName;
      Events::Settings settings = defaultFirstPersonSettings;
-@@ -315,6 +338,13 @@ static void PublishPresentation() {
+@@ -431,6 +454,13 @@ static void PublishPresentation() {
      presentation.fadeVisible = Screens::IsAnyFadeVisible();
      presentation.flatCamera = GameState::UseFlatCameraPresentation();
      presentation.blackBars = GameState::UseBlackBarsDuringEvents();
@@ -179,11 +179,11 @@ index a1c39bf..edeeaf3 100644
 +    }
 +    s_suppressFadeQuadLogged = suppressFadeQuad;
 +    presentation.suppressFadeQuad = suppressFadeQuad;
-     presentation.loadingScreenVisible = Screens::IsLoadingVisible();
-     presentation.loadingBackdropVisible = Screens::IsLoadingVisible() || Screens::IsVisible(ScreenId::FadeStatus_00);
-     presentation.aimingItemHeld = Weapons::IsAimingItemHeld();
+     presentation.moviePlaying = IsMoviePlaying();
+     // LoadingWeapon_00 is just a spinner, also shown when equipping items while paused.
+     presentation.loadingBackdropVisible = Screens::IsVisible(ScreenId::FadeStatus_00);
 diff --git a/src/game/botw/game_state.h b/src/game/botw/game_state.h
-index dd78c54..9ff6ff8 100644
+index 1131fd8..b363825 100644
 --- a/src/game/botw/game_state.h
 +++ b/src/game/botw/game_state.h
 @@ -20,7 +20,8 @@ namespace Events {
@@ -197,22 +197,22 @@ index dd78c54..9ff6ff8 100644
      std::optional<Settings> GetFirstPersonSettings();
      bool UsesAnimatedHands();
 diff --git a/src/game/game.h b/src/game/game.h
-index 386a2ed..8ea4fd4 100644
+index 7de5557..2428da6 100644
 --- a/src/game/game.h
 +++ b/src/game/game.h
-@@ -27,6 +27,7 @@ namespace Game {
-         bool fadeVisible;
+@@ -29,6 +29,7 @@ namespace Game {
          bool flatCamera;
          bool blackBars;
+         bool moviePlaying;
 +        bool suppressFadeQuad;
          bool loadingScreenVisible;
          // the loading screens with a full-view white backdrop, FadeStatus_00 is the one shown while a save loads
          bool loadingBackdropVisible;
 diff --git a/src/rendering/renderer.cpp b/src/rendering/renderer.cpp
-index 65cfedb..b80da86 100644
+index cb2ee93..1f88bea 100644
 --- a/src/rendering/renderer.cpp
 +++ b/src/rendering/renderer.cpp
-@@ -385,6 +385,11 @@ void RND_Renderer::EndFrame() {
+@@ -387,6 +387,11 @@ void RND_Renderer::EndFrame() {
  
          if (shouldRender2D) {
              layer2DQuads = m_layer2D->FinishRendering(hudFrameIdx);

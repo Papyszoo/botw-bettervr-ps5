@@ -1,0 +1,244 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Sun, 20 Dec 2026 02:32:49 +0100
+Subject: [PATCH] PS5: a glow probe line logs the left eye's worst point light
+ for the Vah Ruta floor glow; built, untested on console
+
+The left eye's point-light recalc reports its worst light (hook_NoteGlowProbe) and the spot lights the 0.01 drift gate dropped; the host prints one [glow] probe line a second, naming the fixed Off value.
+---
+ .../src/updateLightUniforms.cpp               |  45 ++++++-
+ src/game/botw/camera/stereo_view.cpp          | 110 ++++++++++++++++++
+ 2 files changed, 153 insertions(+), 2 deletions(-)
+
+diff --git a/resources/BreathOfTheWild_BetterVR/src/updateLightUniforms.cpp b/resources/BreathOfTheWild_BetterVR/src/updateLightUniforms.cpp
+index 55617c8..a93df82 100644
+--- a/resources/BreathOfTheWild_BetterVR/src/updateLightUniforms.cpp
++++ b/resources/BreathOfTheWild_BetterVR/src/updateLightUniforms.cpp
+@@ -64,6 +64,10 @@ struct LightBlockEntry {
+ 
+ extern "C" { LightBlockEntry s_lightBlocks[MAX_LIGHT_BLOCKS]; }
+ static volatile uint32 s_lightBlockCount = 0;
++// the glow probe line (host, stereo_view.cpp): the point light with the largest mismatch in the left eye's call, how many
++// lights the call kept and the game offered, the frame's dropped spot lights, and the smallest |view z| of any light
++extern "C" void _IMPORT_COREINIT_hook_NoteGlowProbe(uint32 index, uint32 captured, uint32 seen, uint32 spotSkipped, float m2, float v2,
++    float mismatch, float rayX, float mono60, float mono64, float minAbsM2);
+ 
+ static uint32 lightCap() {
+     return MAX_LIGHT_BLOCKS;
+@@ -129,6 +133,8 @@ struct SpotLightEntry {
+ 
+ extern "C" { SpotLightEntry s_spotLightBlocks[MAX_SPOT_LIGHT_BLOCKS]; }
+ static volatile uint32 s_spotLightBlockCount = 0;
++// spot lights the drift gate in hook_captureSpotLightUBO dropped this frame (the glow probe line reports it)
++static volatile uint32 s_spotDriftSkipped = 0;
+ 
+ // setData_ stores little endian, and a shift swap would compile into lwbrx which Cemu's assembler doesn't support
+ static inline float readF32LE(uint32 va) {
+@@ -252,7 +258,10 @@ extern "C" ATTR_KEEP void hook_captureSpotLightUBO(uint32 uniformBlock, uint32 b
+         float d = check[i] - viewPos[i];
+         drift += d < 0.0f ? -d : d;
+     }
+-    if (drift > 0.01f) return;
++    if (drift > 0.01f) {
++        atomicFetchAddLight(&s_spotDriftSkipped, 1);
++        return;
++    }
+ 
+     uint32 idx = atomicFetchAddLight(&s_spotLightBlockCount, 1);
+     if (idx >= MAX_SPOT_LIGHT_BLOCKS) return;
+@@ -491,6 +500,16 @@ struct LightRewriteStats {
+     uint32 pointCaptured;
+     uint32 pointRewritten;
+     float  pointMismatch;
++    // the light that set pointMismatch, for the host's glow probe line: its index (0xFFFFFFFF for none), its view z from the
++    // record camera and from the eye, the staged centre it started from and the record camera's own x ray, and the smallest
++    // |view z| of any light
++    uint32 worstIndex;
++    float  worstM2;
++    float  worstV2;
++    float  worstRayX;
++    float  worstMono60;
++    float  worstMono64;
++    float  minAbsM2;
+     uint32 capsuleSeen;
+     uint32 capsuleCaptured;
+     uint32 capsuleRewritten;
+@@ -548,7 +567,16 @@ static void recalcPointLights(float eyeOffset, LightRewriteStats* stats) {
+             // a light at view z near 0 sits at the tangent's pole (y / z blows up): it is written as before but is left
+             // out of the largest-distance diagnostic
+             float absZ = (m[2] < 0.0f) ? -m[2] : m[2];
+-            if (absZ > MISMATCH_MIN_Z && mismatch > stats->pointMismatch) stats->pointMismatch = mismatch;
++            if (absZ < stats->minAbsM2) stats->minAbsM2 = absZ;
++            if (absZ > MISMATCH_MIN_Z && mismatch > stats->pointMismatch) {
++                stats->pointMismatch = mismatch;
++                stats->worstIndex = i;
++                stats->worstM2 = m[2];
++                stats->worstV2 = v[2];
++                stats->worstRayX = m[0] / m[2];
++                stats->worstMono60 = e->mono60;
++                stats->worstMono64 = e->mono64;
++            }
+             float row6[3];
+             row6[0] = e->mono60 + (v[0] / v[2] - m[0] / m[2]);
+             row6[1] = e->mono64 + sy * (v[1] / v[2] - rayMy);
+@@ -606,12 +634,24 @@ extern "C" ATTR_KEEP void hook_recalcPointLightUniforms(float eyeOffset) {
+     stats.pointCaptured = 0;
+     stats.pointRewritten = 0;
+     stats.pointMismatch = 0.0f;
++    stats.worstIndex = 0xFFFFFFFF;
++    stats.worstM2 = 0.0f;
++    stats.worstV2 = 0.0f;
++    stats.worstRayX = 0.0f;
++    stats.worstMono60 = 0.0f;
++    stats.worstMono64 = 0.0f;
++    stats.minAbsM2 = 1.0e30f;
+     stats.capsuleSeen = 0;
+     stats.capsuleCaptured = 0;
+     stats.capsuleRewritten = 0;
+     stats.capsuleMismatch = 0.0f;
+     recalcPointLights(eyeOffset, &stats);
+     noteEffectFrame(EFFECT_POINT_LIGHT, eyeOffset, stats.pointSeen, stats.pointCaptured, stats.pointRewritten, 0.0f, stats.pointMismatch);
++    // once a frame, from the left eye: the worst light and the frame's dropped spot lights, for the host's glow probe line
++    if (eyeOffset < 0.0f && stats.pointSeen != 0) {
++        _IMPORT_COREINIT_hook_NoteGlowProbe(stats.worstIndex, stats.pointCaptured, stats.pointSeen, s_spotDriftSkipped,
++            stats.worstM2, stats.worstV2, stats.pointMismatch, stats.worstRayX, stats.worstMono60, stats.worstMono64, stats.minAbsM2);
++    }
+     if (stats.capsuleSeen != 0) {
+         noteEffectFrame(EFFECT_CAPSULE_LIGHT, eyeOffset, stats.capsuleSeen, stats.capsuleCaptured, stats.capsuleRewritten, 0.0f, stats.capsuleMismatch);
+     }
+@@ -621,6 +661,7 @@ extern "C" ATTR_KEEP void hook_resetPointLightUBOs(void) {
+     s_lightBlockCount = 0;
+     s_capsuleBlockCount = 0;
+     s_spotLightBlockCount = 0;
++    s_spotDriftSkipped = 0;
+ 
+     // restore the original values so the next frame doesn't start with an eye's values
+     uint32 bindCount = s_stampBindCount;
+diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
+index 6fe4186..f983f98 100644
+--- a/src/game/botw/camera/stereo_view.cpp
++++ b/src/game/botw/camera/stereo_view.cpp
+@@ -761,6 +761,115 @@ static void hook_FixCameraSaveFilesAndInventory(PPCInterpreter_t* hCPU) {
+     }
+ }
+ 
++// BEGIN glow probe (tools/tests/test-bettervr-effect-diag.sh compiles this block from the patch)
++// The glow probe line, once a second: of the point lights the pack rewrote in the left eye's call, the one with the
++// largest mismatch (the distance between the staged light centre and the one the record camera gives), and the smallest
++// |view z| of any light and the spot lights the pack's 0.01 drift gate dropped, over the second. One caller thread (the
++// left eye's call, once a frame), a lock anyway for the drain.
++struct GlowProbeSample {
++    uint32_t index = 0xFFFFFFFF;  // the light's index among the call's kept lights, 0xFFFFFFFF when no light qualified
++    uint32_t captured = 0;        // the lights the call kept (the set the index is in)
++    uint32_t seen = 0;            // the lights the game offered
++    uint32_t spotSkipped = 0;     // spot lights the drift gate dropped this frame
++    float m2 = 0.0f;              // the light's view z from the record camera
++    float v2 = 0.0f;              // and from the eye
++    float mismatch = 0.0f;
++    float rayX = 0.0f;            // the record camera's x ray (view x over view z), to compare with the staged mono60
++    float mono60 = 0.0f;
++    float mono64 = 0.0f;
++    float minAbsM2 = 1.0e30f;     // the smallest |view z| of any light in the call
++};
++
++class GlowProbeWindow {
++public:
++    void Add(const GlowProbeSample& sample) {
++        std::scoped_lock lock(m_mutex);
++        m_frames++;
++        m_spotSkipped += sample.spotSkipped;
++        if (sample.minAbsM2 < m_minAbsM2) {
++            m_minAbsM2 = sample.minAbsM2;
++        }
++        if (sample.index != 0xFFFFFFFF && (!m_hasWorst || sample.mismatch > m_worst.mismatch)) {
++            m_worst = sample;
++            m_hasWorst = true;
++        }
++    }
++
++    // the line for the window so far, and a fresh window; empty when no frame was added
++    std::string Take(const char* glowTestName) {
++        std::scoped_lock lock(m_mutex);
++        if (m_frames == 0) {
++            return std::string();
++        }
++        char text[320];
++        const float least = m_minAbsM2 < 1.0e29f ? m_minAbsM2 : 0.0f;
++        if (m_hasWorst) {
++            std::snprintf(text, sizeof(text),
++                "[glow] probe: %s, %u frames, worst light %u of %u (seen %u) m2 %.4f v2 %.4f mismatch %.4f mono60 %.4f mono64 %.4f rayX %.4f, min |m2| %.4f, spot drift skipped %u",
++                glowTestName, m_frames, m_worst.index, m_worst.captured, m_worst.seen, m_worst.m2, m_worst.v2, m_worst.mismatch,
++                m_worst.mono60, m_worst.mono64, m_worst.rayX, least, m_spotSkipped);
++        } else {
++            std::snprintf(text, sizeof(text), "[glow] probe: %s, %u frames, worst light none, min |m2| %.4f, spot drift skipped %u",
++                glowTestName, m_frames, least, m_spotSkipped);
++        }
++        m_frames = 0;
++        m_spotSkipped = 0;
++        m_minAbsM2 = 1.0e30f;
++        m_hasWorst = false;
++        m_worst = GlowProbeSample();
++        return text;
++    }
++
++private:
++    std::mutex m_mutex;
++    uint32_t m_frames = 0;
++    uint32_t m_spotSkipped = 0;
++    float m_minAbsM2 = 1.0e30f;
++    bool m_hasWorst = false;
++    GlowProbeSample m_worst;
++};
++// END glow probe
++
++static GlowProbeWindow s_glowProbe;
++static std::atomic<uint64_t> s_glowProbeLastNs{ 0 };
++static constexpr uint64_t kGlowProbeIntervalNs = 1'000'000'000;
++
++// the pack's point-light recalc (updateLightUniforms.cpp, hook_recalcPointLightUniforms) reports the left eye's worst light once
++// a frame: r3 its index (0xFFFFFFFF for none), r4 the lights kept, r5 offered, r6 the spot lights the drift gate dropped, f1 to
++// f7 its view z from the record camera and from the eye, the mismatch, the record camera's x ray, the staged centre x and y and
++// the smallest |view z| of any light. Nothing is answered; the line is printed at most once a second.
++static void hook_NoteGlowProbe(PPCInterpreter_t* hCPU) {
++    hCPU->instructionPointer = hCPU->sprNew.LR;
++
++    GlowProbeSample sample;
++    sample.index = hCPU->gpr[3];
++    sample.captured = hCPU->gpr[4];
++    sample.seen = hCPU->gpr[5];
++    sample.spotSkipped = hCPU->gpr[6];
++    sample.m2 = (float)hCPU->fpr[1].fp0;
++    sample.v2 = (float)hCPU->fpr[2].fp0;
++    sample.mismatch = (float)hCPU->fpr[3].fp0;
++    sample.rayX = (float)hCPU->fpr[4].fp0;
++    sample.mono60 = (float)hCPU->fpr[5].fp0;
++    sample.mono64 = (float)hCPU->fpr[6].fp0;
++    sample.minAbsM2 = (float)hCPU->fpr[7].fp0;
++    s_glowProbe.Add(sample);
++
++    const uint64_t now = GetTimeStamp();
++    uint64_t last = s_glowProbeLastNs.load(std::memory_order_relaxed);
++    if (last == 0) {
++        s_glowProbeLastNs.compare_exchange_strong(last, now, std::memory_order_relaxed);
++        return;
++    }
++    if (now - last < kGlowProbeIntervalNs || !s_glowProbeLastNs.compare_exchange_strong(last, now, std::memory_order_relaxed)) {
++        return;
++    }
++    const std::string line = s_glowProbe.Take("Off");
++    if (!line.empty()) {
++        Log::print<INFO>("{}", line);
++    }
++}
++
+ static std::atomic<uint64_t> s_effectsLastSummaryNs{ 0 };
+ static constexpr uint64_t kEffectsSummaryIntervalNs = 5'000'000'000;
+ 
+@@ -830,6 +939,7 @@ void StereoView::RegisterHooks() {
+     CemuHost::RegisterHook("hook_GetBackgroundProjection", &hook_GetBackgroundProjection);
+     CemuHost::RegisterHook("hook_CheckIfCameraCanSeePos", &hook_CheckIfCameraCanSeePos);
+     CemuHost::RegisterHook("hook_ModifyPixelUniformBlockData", &hook_ModifyPixelUniformBlockData);
++    CemuHost::RegisterHook("hook_NoteGlowProbe", &hook_NoteGlowProbe);
+     CemuHost::RegisterHook("hook_NoteEffectFrame", &hook_NoteEffectFrame);
+     CemuHost::RegisterHook("hook_FixCameraSaveFilesAndInventory", &hook_FixCameraSaveFilesAndInventory);
+ }

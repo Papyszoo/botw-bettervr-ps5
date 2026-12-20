@@ -12,10 +12,10 @@ The 110 ms fade that darkens the 3-D view after a snap turn had no switch. The C
  3 files changed, 10 insertions(+)
 
 diff --git a/src/game/botw/camera/camera.cpp b/src/game/botw/camera/camera.cpp
-index 7252b26..6a28aa3 100644
+index d51f26f..6b4e8d0 100644
 --- a/src/game/botw/camera/camera.cpp
 +++ b/src/game/botw/camera/camera.cpp
-@@ -126,6 +126,10 @@ void Camera::SetTurnStickInput(float stickX) {
+@@ -125,6 +125,10 @@ void Camera::SetTurnStickInput(float stickX) {
  }
  
  float Camera::GetSnapTurnFadeAmount() {
@@ -27,24 +27,24 @@ index 7252b26..6a28aa3 100644
      const uint64_t endNs = s_snapTurnFadeUntilNs;
      const uint64_t nowNs = GetTimeStamp();
 diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
-index eccdb8b..fc90bdd 100644
+index 00b0375..28b2cdd 100644
 --- a/src/rendering/imgui_menus.cpp
 +++ b/src/rendering/imgui_menus.cpp
-@@ -1187,6 +1187,9 @@ void RND_Renderer::ImGuiOverlay::DrawComfortPage(bool* changed) {
-                 DrawSetting(nullptr, "Turning", [&]() {
+@@ -1176,6 +1176,9 @@ void RND_Renderer::ImGuiOverlay::DrawComfortPage(bool* changed) {
+                 DrawSetting(IsSnapTurning(settings.turnMode) ? ICON_MS_ROTATE_RIGHT : ICON_MS_360, "Turning", [&]() {
                      DrawEnumCombo(settings.turnMode, turnChoices, changed);
                  });
 +                DrawSetting(nullptr, "Snap Turn Fade", "Darkens the view for a moment after a snap turn.", [&]() {
 +                    DrawToggle(settings.snapTurnFade, changed);
 +                });
-                 DrawSetting(nullptr, "Prevent Ragdolling", [&]() {
+                 DrawSetting(ICON_MS_SHIELD, "Prevent Ragdolling", [&]() {
                      DrawToggle(settings.preventFirstPersonRagdoll, changed);
                  });
 diff --git a/src/utils/mod_settings.h b/src/utils/mod_settings.h
-index 1df534f..7ba475f 100644
+index 292bdfa..fcea498 100644
 --- a/src/utils/mod_settings.h
 +++ b/src/utils/mod_settings.h
-@@ -672,6 +672,8 @@ struct ModSettings {
+@@ -676,6 +676,8 @@ struct ModSettings {
      FloatSetting stickDeadzone{ "StickDeadzone", kDefaultStickDeadzone, 0.0f, 1.0f };
      EnumSetting<WalkingDirection> walkingDirection{ "WalkingDirection", WalkingDirection::CAMERA };
      EnumSetting<TurnMode> turnMode{ "TurnMode", TurnMode::SMOOTH_NORMAL };
@@ -52,8 +52,8 @@ index 1df534f..7ba475f 100644
 +    BoolSetting snapTurnFade{ "SnapTurnFade", true };
      EnumSetting<SwingSensitivity> swingSensitivity{ "SwingSensitivity", SwingSensitivity::SWING_NORMAL };
      BoolSetting oneHitPerSwing{ "OneHitPerSwing", true };
-     FloatSetting rumbleStrength{ "RumbleStrength", 1.0f, 0.0f, 1.0f };
-@@ -786,6 +788,7 @@ struct ModSettings {
+     UIntSetting parryWindowExtensionMs{ "ParryWindowExtensionMs", 75, 0, 100 };
+@@ -765,6 +767,7 @@ struct ModSettings {
      AngularVelocityFixerMode AngularVelocityFixer_GetMode() const { return buggyAngularVelocity; }
      SwingSensitivity GetSwingSensitivity() const { return swingSensitivity; }
      WalkingDirection GetWalkingDirection() const { return walkingDirection; }

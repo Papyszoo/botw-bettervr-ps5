@@ -160,15 +160,6 @@ jobs:
       - name: BetterVR adaptive triggers
         run: bash tools/tests/test-bettervr-triggers.sh
 
-      - name: BetterVR backdrop shadow matching
-        run: |
-          clang++-18 -std=c++20 -Wall -Wextra -Werror \
-            tools/tests/test-bettervr-shadow-match.cpp -o test-bettervr-shadow-match
-          ./test-bettervr-shadow-match
-
-      - name: BetterVR backdrop relation tracker
-        run: bash tools/tests/test-bettervr-relation.sh
-
       - name: BetterVR Divine Beast star camera
         run: bash tools/tests/test-bettervr-star-camera.sh
 

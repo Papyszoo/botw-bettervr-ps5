@@ -19,7 +19,7 @@ Subject: [PATCH] PS5: Eye Magnesis picks and steers Magnesis by the gaze with
  10 files changed, 354 insertions(+), 9 deletions(-)
 
 diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
-index 59ab0b3..ff781cc 100644
+index 007fbb9..7a0c746 100644
 --- a/src/game/botw/camera/stereo_view.cpp
 +++ b/src/game/botw/camera/stereo_view.cpp
 @@ -4,6 +4,7 @@
@@ -30,7 +30,7 @@ index 59ab0b3..ff781cc 100644
  #include "instance.h"
  #include "utils/debug_draw.h"
  #include "utils/render_utils.h"
-@@ -321,7 +322,8 @@ static void hook_ModifyPixelUniformBlockData(PPCInterpreter_t* hCPU) {
+@@ -473,7 +474,8 @@ static void hook_ModifyPixelUniformBlockData(PPCInterpreter_t* hCPU) {
          return;
      }
  
@@ -40,7 +40,7 @@ index 59ab0b3..ff781cc 100644
      if (!currFovOpt.has_value()) {
          return;
      }
-@@ -334,6 +336,22 @@ static void hook_ModifyPixelUniformBlockData(PPCInterpreter_t* hCPU) {
+@@ -486,6 +488,22 @@ static void hook_ModifyPixelUniformBlockData(PPCInterpreter_t* hCPU) {
      ubData.x = 0.5f - newProjection.offsetX.getLE();
      ubData.y = 0.5f + newProjection.offsetY.getLE();
  
@@ -64,10 +64,10 @@ index 59ab0b3..ff781cc 100644
  }
  
 diff --git a/src/game/botw/game_state.cpp b/src/game/botw/game_state.cpp
-index d83d92e..a1c39bf 100644
+index 8e632bc..6c47c01 100644
 --- a/src/game/botw/game_state.cpp
 +++ b/src/game/botw/game_state.cpp
-@@ -276,6 +276,16 @@ bool GameState::IsCameraFinderModeActive() {
+@@ -323,6 +323,16 @@ bool GameState::IsCameraFinderModeActive() {
      return runeMgr != 0 && (Guest::Get<uint32_t>(runeMgr + RuneMgrFlagsOffset).getLE() & RuneActiveMask) != 0 && Guest::Get<uint32_t>(runeMgr + RuneMgrSelectedRuneOffset).getLE() == CameraRune;
  }
  
@@ -85,10 +85,10 @@ index d83d92e..a1c39bf 100644
      return IsScopeModeActive() || IsCameraFinderModeActive();
  }
 diff --git a/src/game/botw/game_state.h b/src/game/botw/game_state.h
-index 6ae6429..dd78c54 100644
+index 69c6cb2..1131fd8 100644
 --- a/src/game/botw/game_state.h
 +++ b/src/game/botw/game_state.h
-@@ -37,6 +37,8 @@ namespace GameState {
+@@ -38,6 +38,8 @@ namespace GameState {
  
      bool IsScopeModeActive();
      bool IsCameraFinderModeActive();
@@ -98,10 +98,10 @@ index 6ae6429..dd78c54 100644
      bool UseFlatCameraPresentation();
      bool UseMonoFrameBufferTemporarilyDuringMenusOrPictures();
 diff --git a/src/game/botw/input/controls.cpp b/src/game/botw/input/controls.cpp
-index 27f0df6..0161c6e 100644
+index 47bbe07..65ffd51 100644
 --- a/src/game/botw/input/controls.cpp
 +++ b/src/game/botw/input/controls.cpp
-@@ -9,6 +9,7 @@
+@@ -10,6 +10,7 @@
  #include "game/botw/player/skeleton.h"
  #include "game/botw/player/weapon.h"
  #include "game/botw/player/bow.h"
@@ -109,7 +109,7 @@ index 27f0df6..0161c6e 100644
  #include "instance.h"
  #include "rendering/renderer.h"
  #include "rendering/haptics.h"
-@@ -1403,6 +1404,17 @@ static void RemapRightStickToCameraZoom(uint32_t& buttonHold, XrActionStateVecto
+@@ -1544,6 +1545,17 @@ static void RemapRightStickToCameraZoom(uint32_t& buttonHold, XrActionStateVecto
      rightStickSource.currentState = { 0.0f, 0.0f };
  }
  
@@ -127,7 +127,7 @@ index 27f0df6..0161c6e 100644
  static void ReadHandObservations(ControlState& state) {
      const Weapons::HandObservations hands = Weapons::ReadHandObservations();
      state.leftHandEquipType = hands.equipTypes[OpenXR::EyeSide::LEFT];
-@@ -1637,6 +1649,7 @@ static void ProcessGameplayInput(uint32_t& buttonHold, OpenXR::InputState& input
+@@ -1774,6 +1786,7 @@ static void ProcessGameplayInput(uint32_t& buttonHold, OpenXR::InputState& input
      ProcessRightTriggerBindings(buttonHold, inputs, state, rightGesture);
  
      RemapRightStickToCameraZoom(buttonHold, rightStickSource);
@@ -528,10 +528,10 @@ index 334a0ed..895ed4f 100644
 +    void SetPushPullStick(float stickY);
  }
 diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
-index 8c078ac..f7299cb 100644
+index e08c508..8f41405 100644
 --- a/src/rendering/imgui_menus.cpp
 +++ b/src/rendering/imgui_menus.cpp
-@@ -1213,6 +1213,12 @@ void RND_Renderer::ImGuiOverlay::DrawControlsPage(bool* changed) {
+@@ -1219,6 +1219,12 @@ void RND_Renderer::ImGuiOverlay::DrawControlsPage(bool* changed) {
                          return fmt::format("{:.0f}%", value * 100.0f);
                      }, changed);
                  });
@@ -545,10 +545,10 @@ index 8c078ac..f7299cb 100644
              EndCard();
          }
 diff --git a/src/utils/mod_settings.h b/src/utils/mod_settings.h
-index bd6d203..61a02ca 100644
+index 371fe8b..ae3c323 100644
 --- a/src/utils/mod_settings.h
 +++ b/src/utils/mod_settings.h
-@@ -651,7 +651,7 @@ struct ModSettings {
+@@ -656,7 +656,7 @@ struct ModSettings {
      // toward the gaze (XR eye gaze), from off to the whole angle; an old saved "true" is 25 %
      EyeAimAssistSetting eyeAimAssist;
      // Eye Magnesis (game/botw/player/magnesis.cpp): Magnesis picks and steers by the gaze, the right stick's

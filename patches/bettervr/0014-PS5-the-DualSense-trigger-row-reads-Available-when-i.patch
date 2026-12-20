@@ -13,10 +13,10 @@ console.
  1 file changed, 6 insertions(+), 6 deletions(-)
 
 diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
-index 9c48157..6cecb1f 100644
+index e0266c3..abc3702 100644
 --- a/src/rendering/imgui_menus.cpp
 +++ b/src/rendering/imgui_menus.cpp
-@@ -1520,16 +1520,16 @@ void RND_Renderer::ImGuiOverlay::DrawSystemPage(bool* changed) {
+@@ -1537,16 +1537,16 @@ void RND_Renderer::ImGuiOverlay::DrawSystemPage(bool* changed) {
      if (BeginCard("##AdaptiveTriggers", "Adaptive Triggers")) {
          const bool padTriggers = BetterVR_PS5_PadTriggersAvailable() != 0;
          DrawSetting(ICON_MS_STADIA_CONTROLLER, "Adaptive Triggers",

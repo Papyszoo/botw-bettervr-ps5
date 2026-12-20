@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Sun, 20 Dec 2026 02:52:32 +0100
+Subject: [PATCH] PS5: Cemu's window's recording Field Of View and Steady
+ Camera rows are hidden, because they do nothing on the PS5; built, untested
+ on console
+
+---
+ src/rendering/imgui_menus.cpp | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
+index 30d02ef..49647e5 100644
+--- a/src/rendering/imgui_menus.cpp
++++ b/src/rendering/imgui_menus.cpp
+@@ -1584,6 +1584,8 @@ void RND_Renderer::ImGuiOverlay::DrawDisplayPage(bool* changed) {
+ 
+     if (BeginCard("##Window", "Cemu's Window")) {
+         DrawRecordingModeSetting();
++#if !defined(__PROSPERO__)
++        // Cemu's desktop window does not exist on the PS5, so these two settings do nothing there
+         if (const float widestFov = WindowView::GetWidestFov(); Game::GetPresentation().recordingOutputMode != 0 && widestFov > 50.0f) {
+             DrawSetting(ICON_MS_ZOOM_OUT_MAP, "Field Of View", "Narrower stretches people less.", [&]() {
+                 DrawFloatSlider(settings.windowFov, 50.0f, widestFov, 0.0f, [&](float fov) { return fmt::format("{:.0f}\xC2\xB0", std::min(fov, widestFov)); }, changed);
+@@ -1595,6 +1597,7 @@ void RND_Renderer::ImGuiOverlay::DrawDisplayPage(bool* changed) {
+         DrawSetting(ICON_MS_CENTER_FOCUS_STRONG, "Steady Camera", "Smooths out head shake, zooms in a little.", [&]() {
+             DrawToggle(settings.steadyWindow, changed);
+         });
++#endif
+         EndCard();
+     }
+ }

@@ -1,0 +1,629 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Sun, 20 Dec 2026 02:31:28 +0100
+Subject: [PATCH] PS5: five-second diagnostic lines count what the pack rewrote
+ per eye; built, untested on console
+
+---
+ .../BreathOfTheWild_BetterVR/src/shared.h     |  15 ++
+ .../src/updateLightUniforms.cpp               |  44 ++-
+ .../src/updateParticles.cpp                   |  32 ++-
+ .../src/updateUniforms.cpp                    |   6 +
+ src/game/botw/camera/stereo_view.cpp          | 251 ++++++++++++++++++
+ src/rendering/renderer.h                      |  15 +-
+ src/rendering/tracking.cpp                    |  11 +-
+ src/rendering/tracking.h                      |   6 +
+ 8 files changed, 372 insertions(+), 8 deletions(-)
+
+diff --git a/resources/BreathOfTheWild_BetterVR/src/shared.h b/resources/BreathOfTheWild_BetterVR/src/shared.h
+index dfbef9e..1d112c4 100644
+--- a/resources/BreathOfTheWild_BetterVR/src/shared.h
++++ b/resources/BreathOfTheWild_BetterVR/src/shared.h
+@@ -194,6 +194,21 @@ static inline void gpuWriteWordBE(uint32 dstVA, uint32 value) {
+     gpuWriteWordsBE(dstVA, &value, 1);
+ }
+ 
++// what a per-eye recalc rewrote this frame, for the host's five-second lines (stereo_view.cpp, hook_NoteEffectFrame).
++// The host adds the numbers to atomic counters and returns: nothing is read back and nothing changes in the picture.
++// seen is the blocks the game offered, captured the ones the pack kept, rewritten the ones written for this eye; low
++// and high are the smallest and largest value of the kind's measure over the rewritten blocks (0 and 0 for none).
++#define EFFECT_PARTICLE 0
++#define EFFECT_CLOUD 1
++#define EFFECT_POINT_LIGHT 2
++#define EFFECT_CAPSULE_LIGHT 3
++
++extern "C" void _IMPORT_COREINIT_hook_NoteEffectFrame(uint32 kind, uint32 eye, uint32 seen, uint32 captured, uint32 rewritten, float low, float high);
++
++static inline void noteEffectFrame(uint32 kind, float eyeOffset, uint32 seen, uint32 captured, uint32 rewritten, float low, float high) {
++    _IMPORT_COREINIT_hook_NoteEffectFrame(kind, (eyeOffset < 0.0f) ? 0 : 1, seen, captured, rewritten, low, high);
++}
++
+ static inline void resolveSlot(uint32 uniformBlock, uint32 slot, uint32* outDstVA, uint32* outWordsPerRow) {
+     uint32 ptrA = readU32((void*)uniformBlock, 0);
+     uint32 descTableBase = readU32((void*)ptrA, 0);
+diff --git a/resources/BreathOfTheWild_BetterVR/src/updateLightUniforms.cpp b/resources/BreathOfTheWild_BetterVR/src/updateLightUniforms.cpp
+index 2117879..717b089 100644
+--- a/resources/BreathOfTheWild_BetterVR/src/updateLightUniforms.cpp
++++ b/resources/BreathOfTheWild_BetterVR/src/updateLightUniforms.cpp
+@@ -479,11 +479,30 @@ static void RecalcGrudgeUniforms(float eyeOffset) {
+     }
+ }
+ 
+-extern "C" ATTR_KEEP void hook_recalcPointLightUniforms(float eyeOffset) {
++// what one eye's rewrite did, for the host's five-second line: the blocks offered, kept and rewritten, and the largest
++// distance between the game's staged light centre and the one the current camera gives (the smaller of the two
++// y-sign candidates below, so a staged centre made from another camera shows as a number)
++struct LightRewriteStats {
++    uint32 pointSeen;
++    uint32 pointCaptured;
++    uint32 pointRewritten;
++    float  pointMismatch;
++    uint32 capsuleSeen;
++    uint32 capsuleCaptured;
++    uint32 capsuleRewritten;
++    float  capsuleMismatch;
++};
++
++static void recalcPointLights(float eyeOffset, LightRewriteStats* stats) {
+     // these also fix the projection, so they have to run even at zero IPD
+     RecalcGrudgeUniforms(eyeOffset);
+     RecalcSpotLightUniforms(eyeOffset);
+     uint32 count = s_lightBlockCount;
++    uint32 capsuleSeen = s_capsuleBlockCount;
++    stats->pointSeen = count;
++    stats->pointCaptured = (count > MAX_LIGHT_BLOCKS) ? MAX_LIGHT_BLOCKS : count;
++    stats->capsuleSeen = capsuleSeen;
++    stats->capsuleCaptured = (capsuleSeen > MAX_CAPSULE_BLOCKS) ? MAX_CAPSULE_BLOCKS : capsuleSeen;
+     if (count == 0 && s_capsuleBlockCount == 0) return;
+     if (count > MAX_LIGHT_BLOCKS) count = MAX_LIGHT_BLOCKS;
+ 
+@@ -507,6 +526,7 @@ extern "C" ATTR_KEEP void hook_recalcPointLightUniforms(float eyeOffset) {
+ 
+         // row 5: view-space position
+         gpuWriteWordsLE(dst + 0x50, v, 3);
++        stats->pointRewritten++;
+ 
+         // row 6, applied as a difference on top of the original values
+         if (v[2] != 0.0f && m[2] != 0.0f) {
+@@ -516,6 +536,8 @@ extern "C" ATTR_KEEP void hook_recalcPointLightUniforms(float eyeOffset) {
+             if (dPos < 0.0f) dPos = -dPos;
+             if (dNeg < 0.0f) dNeg = -dNeg;
+             float sy = (dPos <= dNeg) ? 1.0f : -1.0f;
++            float mismatch = (dPos <= dNeg) ? dPos : dNeg;
++            if (mismatch > stats->pointMismatch) stats->pointMismatch = mismatch;
+             float row6[3];
+             row6[0] = e->mono60 + (v[0] / v[2] - m[0] / m[2]);
+             row6[1] = e->mono64 + sy * (v[1] / v[2] - rayMy);
+@@ -546,6 +568,7 @@ extern "C" ATTR_KEEP void hook_recalcPointLightUniforms(float eyeOffset) {
+ 
+         // +0x00, view space light position
+         gpuWriteWordsLE(liveBuf + 0x00, v1, 3);
++        stats->capsuleRewritten++;
+ 
+         // +0x40, same as row 6
+         if (v1[2] != 0.0f && m1[2] != 0.0f) {
+@@ -555,6 +578,8 @@ extern "C" ATTR_KEEP void hook_recalcPointLightUniforms(float eyeOffset) {
+             if (dPos < 0.0f) dPos = -dPos;
+             if (dNeg < 0.0f) dNeg = -dNeg;
+             float sy = (dPos <= dNeg) ? 1.0f : -1.0f;
++            float mismatch = (dPos <= dNeg) ? dPos : dNeg;
++            if (mismatch > stats->capsuleMismatch) stats->capsuleMismatch = mismatch;
+             float center[3];
+             center[0] = e->c1x + (v1[0] / v1[2] - m1[0] / m1[2]);
+             center[1] = e->c1y + sy * (v1[1] / v1[2] - rayMy);
+@@ -564,6 +589,23 @@ extern "C" ATTR_KEEP void hook_recalcPointLightUniforms(float eyeOffset) {
+     }
+ }
+ 
++extern "C" ATTR_KEEP void hook_recalcPointLightUniforms(float eyeOffset) {
++    LightRewriteStats stats;
++    stats.pointSeen = 0;
++    stats.pointCaptured = 0;
++    stats.pointRewritten = 0;
++    stats.pointMismatch = 0.0f;
++    stats.capsuleSeen = 0;
++    stats.capsuleCaptured = 0;
++    stats.capsuleRewritten = 0;
++    stats.capsuleMismatch = 0.0f;
++    recalcPointLights(eyeOffset, &stats);
++    noteEffectFrame(EFFECT_POINT_LIGHT, eyeOffset, stats.pointSeen, stats.pointCaptured, stats.pointRewritten, 0.0f, stats.pointMismatch);
++    if (stats.capsuleSeen != 0) {
++        noteEffectFrame(EFFECT_CAPSULE_LIGHT, eyeOffset, stats.capsuleSeen, stats.capsuleCaptured, stats.capsuleRewritten, 0.0f, stats.capsuleMismatch);
++    }
++}
++
+ extern "C" ATTR_KEEP void hook_resetPointLightUBOs(void) {
+     s_lightBlockCount = 0;
+     s_capsuleBlockCount = 0;
+diff --git a/resources/BreathOfTheWild_BetterVR/src/updateParticles.cpp b/resources/BreathOfTheWild_BetterVR/src/updateParticles.cpp
+index 9597d5c..446de51 100644
+--- a/resources/BreathOfTheWild_BetterVR/src/updateParticles.cpp
++++ b/resources/BreathOfTheWild_BetterVR/src/updateParticles.cpp
+@@ -9,10 +9,13 @@
+ struct ParticleBufEntry {
+     uint32 va;
+     float  proj[16];
++    float  viewTranslationSq;  // the recorded view's translation (+0x0C/+0x1C/+0x2C) squared, for the host's Beast line
+ };
+ 
+ static ParticleBufEntry s_bufs[MAX_PARTICLE_BUFS];
+ static volatile uint32  s_bufCount = 0;
++// blocks the capture looked at and left (not a 320-byte block), so the host line can say how many it was offered
++static volatile uint32  s_bufRejected = 0;
+ 
+ // drawList records on multiple cores
+ static inline uint32 atomicFetchAdd(volatile uint32* p, uint32 v) {
+@@ -126,11 +129,17 @@ extern "C" ATTR_KEEP void hook_captureParticleBuf(uint32 handle) {
+     if (handle == 0) return;
+     uint32 va   = *(uint32*)(handle + 0);
+     uint32 size = *(uint32*)(handle + 4);
+-    if (va == 0 || size != PARTICLE_BLOCK_SIZE) return;
++    if (va == 0 || size != PARTICLE_BLOCK_SIZE) {
++        atomicFetchAdd(&s_bufRejected, 1);
++        return;
++    }
+ 
+     // shadow map passes use ortho or light space projections, only the main camera's is (0, 0, -1, 0)
+     const float* projW = (const float*)(va + 0x70);
+-    if (projW[0] != 0.0f || projW[1] != 0.0f || projW[2] != -1.0f || projW[3] != 0.0f) return;
++    if (projW[0] != 0.0f || projW[1] != 0.0f || projW[2] != -1.0f || projW[3] != 0.0f) {
++        atomicFetchAdd(&s_bufRejected, 1);
++        return;
++    }
+ 
+     uint32 idx = atomicFetchAdd(&s_bufCount, 1);
+     if (idx >= MAX_PARTICLE_BUFS) return;
+@@ -139,10 +148,15 @@ extern "C" ATTR_KEEP void hook_captureParticleBuf(uint32 handle) {
+     e->va = va;
+     for (uint32 k = 0; k < 16; k++)
+         e->proj[k] = *(float*)(va + 0x40 + k * 4);
++    float tx = *(float*)(va + 0x0C);
++    float ty = *(float*)(va + 0x1C);
++    float tz = *(float*)(va + 0x2C);
++    e->viewTranslationSq = tx * tx + ty * ty + tz * tz;
+ }
+ 
+ extern "C" ATTR_KEEP void hook_resetParticleBufs(void) {
+     s_bufCount = 0;
++    s_bufRejected = 0;
+     s_starCount = 0;
+ }
+ 
+@@ -163,16 +177,27 @@ static bool getEyeCamera(float eyeOffset, const float** outView, const float** o
+ // the buffer is little endian by now
+ extern "C" ATTR_KEEP void hook_recalcParticleUniforms(float eyeOffset) {
+     uint32 count = s_bufCount;
++    uint32 seen = count + s_bufRejected;
+     if (count > MAX_PARTICLE_BUFS) count = MAX_PARTICLE_BUFS;
+ 
+     const float* eyeView = nullptr;
+     const float* eyeProj = nullptr;
+-    if (!getEyeCamera(eyeOffset, &eyeView, &eyeProj)) return;
++    if (!getEyeCamera(eyeOffset, &eyeView, &eyeProj)) {
++        noteEffectFrame(EFFECT_PARTICLE, eyeOffset, seen, count, 0, 0.0f, 0.0f);
++        return;
++    }
+ 
++    uint32 rewritten = 0;
++    float lowSq = 0.0f;
++    float highSq = 0.0f;
+     for (uint32 i = 0; i < count; i++) {
+         ParticleBufEntry* e = &s_bufs[i];
+         if (e->va == 0) continue;
+ 
++        if (rewritten == 0 || e->viewTranslationSq < lowSq) lowSq = e->viewTranslationSq;
++        if (rewritten == 0 || e->viewTranslationSq > highSq) highSq = e->viewTranslationSq;
++        rewritten++;
++
+         float proj[16];
+         for (uint32 k = 0; k < 8; k++)  proj[k] = eyeProj[k];  // per-eye FOV + frustum offset
+         for (uint32 k = 8; k < 16; k++) proj[k] = e->proj[k];  // block's own depth rows
+@@ -184,6 +209,7 @@ extern "C" ATTR_KEEP void hook_recalcParticleUniforms(float eyeOffset) {
+         gpuWriteWordsLE(e->va + 0x40, proj, 8);
+         gpuWriteWordsLE(e->va + 0x80, vp, 16);
+     }
++    noteEffectFrame(EFFECT_PARTICLE, eyeOffset, seen, count, rewritten, lowSq, highSq);
+ 
+     uint32 starCount = s_starCount;
+     if (starCount > MAX_STAR_BLOCKS) starCount = MAX_STAR_BLOCKS;
+diff --git a/resources/BreathOfTheWild_BetterVR/src/updateUniforms.cpp b/resources/BreathOfTheWild_BetterVR/src/updateUniforms.cpp
+index c84a3e3..c304659 100644
+--- a/resources/BreathOfTheWild_BetterVR/src/updateUniforms.cpp
++++ b/resources/BreathOfTheWild_BetterVR/src/updateUniforms.cpp
+@@ -209,9 +209,11 @@ extern "C" ATTR_KEEP void hook_recalcCloudUniforms(float eyeOffset) {
+     float corr[16];
+     mtx44Mul(eyeView44, invMono44, corr);
+ 
++    uint32 rewritten = 0;
+     for (uint32 L = 0; L < s_cloudLayerCount; L++) {
+         CloudLayerCapture* c = &s_cloudLayers[L];
+         if (c->valid == 0 || c->uniformBlock == 0) continue;
++        rewritten++;
+ 
+         float viewM[16];
+         mtx44Mul(corr, c->viewM, viewM);
+@@ -230,6 +232,10 @@ extern "C" ATTR_KEEP void hook_recalcCloudUniforms(float eyeOffset) {
+         writeUniformSlot(c->uniformBlock, 1, viewM, 4);
+         writeUniformSlot(c->uniformBlock, 2, proj, 4);
+     }
++
++    // the mono view's translation, squared: the host takes the root, and only in a Divine Beast
++    float monoTranslationSq = s_cloudMonoView[3] * s_cloudMonoView[3] + s_cloudMonoView[7] * s_cloudMonoView[7] + s_cloudMonoView[11] * s_cloudMonoView[11];
++    noteEffectFrame(EFFECT_CLOUD, eyeOffset, s_cloudLayerCount, rewritten, rewritten, monoTranslationSq, monoTranslationSq);
+ }
+ 
+ // ViewFrustumCullingArray entries are 0x31C apart, [0] is the main camera and [3..6] the shadow cascades
+diff --git a/src/game/botw/camera/stereo_view.cpp b/src/game/botw/camera/stereo_view.cpp
+index e80ed17..9660eae 100644
+--- a/src/game/botw/camera/stereo_view.cpp
++++ b/src/game/botw/camera/stereo_view.cpp
+@@ -19,6 +19,7 @@ static std::optional<glm::mat4> s_gameCameraWorld;
+ 
+ static std::array<std::atomic<float>, 3> s_eyeCentre = {};
+ static std::atomic_bool s_hasEyeCentre = false;
++static std::atomic<uint64_t> s_scenePoseSerial{ 0 };
+ 
+ std::optional<glm::mat4> StereoView::GetGameCameraWorld() {
+     std::scoped_lock lock(s_gameCameraMutex);
+@@ -248,6 +249,200 @@ static void PublishBackgroundEyeViews(const std::optional<std::array<glm::mat4,
+     Guest::Set(sharedAddress + offsetof(VRSharedMemoryRoot, backgroundViewsValid), 1u);
+ }
+ 
++// how far a camera looks up and how far round it looks, degrees, from its world rotation: enough to compare the
++// game's background camera with the head in one line without printing a matrix (yaw is 0 looking down -Z)
++static void CameraPitchYawDegrees(const glm::mat4& cameraWorld, float& pitchDegrees, float& yawDegrees) {
++    const glm::fvec3 forward = -glm::vec3(cameraWorld[2]);
++    const glm::fvec3 flat(forward.x, 0.0f, forward.z);
++    const float flatLength = glm::length(flat);
++    if (flatLength <= 1.0e-6f) {
++        pitchDegrees = forward.y >= 0.0f ? 90.0f : -90.0f;
++        yawDegrees = 0.0f;
++        return;
++    }
++    pitchDegrees = glm::degrees(atan2f(forward.y, flatLength));
++    yawDegrees = glm::degrees(atan2f(forward.x, -forward.z));
++}
++
++// the shortest way from one wrapped angle to another, degrees: a head yaw that crosses +-180 changes the followed
++// angle by the few degrees the head turned, not by a whole turn
++static float ShortestAngleDegrees(float fromDegrees, float toDegrees) {
++    float delta = toDegrees - fromDegrees;
++    while (delta > 180.0f) delta -= 360.0f;
++    while (delta < -180.0f) delta += 360.0f;
++    return delta;
++}
++
++// BEGIN effect diagnostics (tools/tests/test-bettervr-effect-diag.sh compiles this block from the patch)
++// What the pack's per-eye recalc hooks (particles, clouds, point lights, capsule lights) report once per eye and frame
++// through hook_NoteEffectFrame: the blocks the game offered (seen), the ones the pack kept (captured) and the ones it
++// rewrote for the eye, how many of those were rewritten with a view from before the current XR latch (oldView), and the
++// smallest and largest of the kind's measure over them. The windows are atomics the five-second lines drain with
++// exchange: no lock, allocation or readback per frame, and the open world costs the hook's few relaxed adds.
++enum : uint32_t {
++    kEffectParticle = 0,
++    kEffectCloud = 1,
++    kEffectPointLight = 2,
++    kEffectCapsuleLight = 3,
++    kEffectKinds = 4,
++};
++
++static constexpr float kEffectEmptyLow = 1.0e30f;
++static constexpr float kEffectEmptyHigh = -1.0e30f;
++
++static void AtomicLower(std::atomic<float>& target, float value) {
++    float current = target.load(std::memory_order_relaxed);
++    while (value < current && !target.compare_exchange_weak(current, value, std::memory_order_relaxed)) {
++    }
++}
++
++static void AtomicRaise(std::atomic<float>& target, float value) {
++    float current = target.load(std::memory_order_relaxed);
++    while (value > current && !target.compare_exchange_weak(current, value, std::memory_order_relaxed)) {
++    }
++}
++
++// one window's drained numbers; low and high read 0 when no block was rewritten
++struct EffectSnapshot {
++    uint32_t calls = 0;
++    uint32_t seen = 0;
++    uint32_t captured = 0;
++    uint32_t rewritten = 0;
++    uint32_t oldView = 0;
++    float low = 0.0f;
++    float high = 0.0f;
++};
++
++struct EffectWindow {
++    std::atomic<uint32_t> calls{ 0 };
++    std::atomic<uint32_t> seen{ 0 };
++    std::atomic<uint32_t> captured{ 0 };
++    std::atomic<uint32_t> rewritten{ 0 };
++    std::atomic<uint32_t> oldView{ 0 };
++    std::atomic<float> low{ kEffectEmptyLow };
++    std::atomic<float> high{ kEffectEmptyHigh };
++
++    void Add(uint32_t seenBlocks, uint32_t capturedBlocks, uint32_t rewrittenBlocks, bool viewIsOld, float lowValue, float highValue) {
++        calls.fetch_add(1, std::memory_order_relaxed);
++        seen.fetch_add(seenBlocks, std::memory_order_relaxed);
++        captured.fetch_add(capturedBlocks, std::memory_order_relaxed);
++        rewritten.fetch_add(rewrittenBlocks, std::memory_order_relaxed);
++        if (rewrittenBlocks == 0) {
++            return;
++        }
++        if (viewIsOld) {
++            oldView.fetch_add(rewrittenBlocks, std::memory_order_relaxed);
++        }
++        AtomicLower(low, lowValue);
++        AtomicRaise(high, highValue);
++    }
++
++    EffectSnapshot Drain() {
++        EffectSnapshot out;
++        out.calls = calls.exchange(0, std::memory_order_relaxed);
++        out.seen = seen.exchange(0, std::memory_order_relaxed);
++        out.captured = captured.exchange(0, std::memory_order_relaxed);
++        out.rewritten = rewritten.exchange(0, std::memory_order_relaxed);
++        out.oldView = oldView.exchange(0, std::memory_order_relaxed);
++        const float lowValue = low.exchange(kEffectEmptyLow, std::memory_order_relaxed);
++        const float highValue = high.exchange(kEffectEmptyHigh, std::memory_order_relaxed);
++        if (highValue >= lowValue) {
++            out.low = lowValue;
++            out.high = highValue;
++        }
++        return out;
++    }
++};
++
++// the [effects] line's window, per kind and eye (0 left, 1 right)
++static EffectWindow s_effectWindows[kEffectKinds][2];
++// the fastest head yaw the latches saw in the window, degrees per second
++static std::atomic<float> s_headYawPeak{ 0.0f };
++
++// the head's yaw speed between two XR latches, from the yaw and the predicted display time each carries. Latches less
++// than a few milliseconds apart (a late frame shown on the time of the last one) say nothing about speed and are
++// folded into the next one; a gap of a quarter second or more (a pause, a loading screen) restarts the measure.
++// Only hook_GetRenderCamera, one thread at a time, calls it.
++struct HeadYawSpeedTracker {
++    static constexpr float kMinSeconds = 0.004f;
++    static constexpr float kMaxSeconds = 0.25f;
++
++    bool hasPrevious = false;
++    float previousYaw = 0.0f;
++    uint64_t previousSerial = 0;
++    int64_t previousTimeNs = 0;
++
++    // the speed since the previous latch, degrees per second; 0 when there is nothing to compare
++    float Update(float yawDegrees, uint64_t serial, int64_t displayTimeNs) {
++        if (hasPrevious && serial == previousSerial) {
++            return 0.0f;
++        }
++        float speed = 0.0f;
++        if (hasPrevious) {
++            const float seconds = (float)(displayTimeNs - previousTimeNs) * 1.0e-9f;
++            if (seconds < kMinSeconds && seconds > 0.0f) {
++                return 0.0f;
++            }
++            if (seconds >= kMinSeconds && seconds <= kMaxSeconds) {
++                speed = std::fabs(ShortestAngleDegrees(previousYaw, yawDegrees)) / seconds;
++            }
++        }
++        hasPrevious = true;
++        previousYaw = yawDegrees;
++        previousSerial = serial;
++        previousTimeNs = displayTimeNs;
++        return speed;
++    }
++};
++
++static HeadYawSpeedTracker s_headYawSpeed;
++
++static void NoteEffectFrame(uint32_t kind, uint32_t eye, uint32_t seen, uint32_t captured, uint32_t rewritten, float low, float high,
++    bool viewIsOld) {
++    if (kind >= kEffectKinds || eye > 1) {
++        return;
++    }
++    if (kind != kEffectCloud) {
++        s_effectWindows[kind][eye].Add(seen, captured, rewritten, viewIsOld, low, high);
++    }
++}
++
++static void AppendEffectEye(std::string& out, const char* eye, const EffectSnapshot& snapshot, bool withMismatch) {
++    char text[192];
++    std::snprintf(text, sizeof(text), " %s calls %u seen %u captured %u rewritten %u oldView %u", eye, snapshot.calls, snapshot.seen,
++        snapshot.captured, snapshot.rewritten, snapshot.oldView);
++    out += text;
++    if (withMismatch) {
++        std::snprintf(text, sizeof(text), " mismatchMax %.4f", snapshot.high);
++        out += text;
++    }
++}
++
++// the [effects] line: per kind and eye the window's calls (frames the eye was rewritten), blocks seen, captured and
++// rewritten, the rewritten ones whose view was older than the current XR latch, and for the lights the largest
++// distance between the game's staged light centre and the one the current camera gives; then the head's peak yaw speed
++static std::string FormatEffectsLine(const EffectSnapshot (&snapshots)[kEffectKinds][2], float headYawPeak) {
++    char text[96];
++    std::snprintf(text, sizeof(text), "[effects] summary: headYawPeak %.1f deg/s", headYawPeak);
++    std::string out = text;
++    static constexpr struct {
++        uint32_t kind;
++        const char* name;
++        bool withMismatch;
++    } kShown[] = {
++        { kEffectParticle, " particles", false },
++        { kEffectPointLight, " pointLights", true },
++        { kEffectCapsuleLight, " capsuleLights", true },
++    };
++    for (const auto& shown : kShown) {
++        out += shown.name;
++        AppendEffectEye(out, "L", snapshots[shown.kind][0], shown.withMismatch);
++        AppendEffectEye(out, "R", snapshots[shown.kind][1], shown.withMismatch);
++    }
++    return out;
++}
++// END effect diagnostics
++
+ static void hook_GetRenderCamera(PPCInterpreter_t* hCPU) {
+     hCPU->instructionPointer = hCPU->sprNew.LR;
+     uint32_t cameraIn = hCPU->gpr[3];
+@@ -283,6 +478,13 @@ static void hook_GetRenderCamera(PPCInterpreter_t* hCPU) {
+ 
+     // culling and both eyes have to use the same head pose
+     const std::optional<Tracking::HeadViews> views = Tracking::Views();
++    if (views.has_value()) {
++        s_scenePoseSerial.store(views->frameSerial, std::memory_order_relaxed);
++        float headPitch = 0.0f;
++        float headYaw = 0.0f;
++        CameraPitchYawDegrees(views->MiddlePose(), headPitch, headYaw);
++        AtomicRaise(s_headYawPeak, s_headYawSpeed.Update(headYaw, views->frameSerial, (int64_t)views->predictedDisplayTime));
++    }
+ 
+     // Gameplay camera is set to the middle pose between the eyes
+     auto [newPos, newRot] = Camera::BuildMiddlePose(views, gameplayPos, gameplayRot);
+@@ -559,6 +761,54 @@ static void hook_FixCameraSaveFilesAndInventory(PPCInterpreter_t* hCPU) {
+     }
+ }
+ 
++static std::atomic<uint64_t> s_effectsLastSummaryNs{ 0 };
++static constexpr uint64_t kEffectsSummaryIntervalNs = 5'000'000'000;
++
++// the [effects] line, at most one per five seconds, in the open world as well as in a Beast. Called on the left eye's
++// point-light note, once per frame; the exchange on the time stamp lets one thread print it.
++static void LogEffectsSummary() {
++    const uint64_t now = GetTimeStamp();
++    uint64_t last = s_effectsLastSummaryNs.load(std::memory_order_relaxed);
++    if (last == 0) {
++        s_effectsLastSummaryNs.compare_exchange_strong(last, now, std::memory_order_relaxed);
++        return;
++    }
++    if (now - last < kEffectsSummaryIntervalNs
++        || !s_effectsLastSummaryNs.compare_exchange_strong(last, now, std::memory_order_relaxed)) {
++        return;
++    }
++    EffectSnapshot snapshots[kEffectKinds][2];
++    for (uint32_t kind = 0; kind < kEffectKinds; kind++) {
++        for (uint32_t eye = 0; eye < 2; eye++) {
++            snapshots[kind][eye] = s_effectWindows[kind][eye].Drain();
++        }
++    }
++    const float headYawPeak = s_headYawPeak.exchange(0.0f, std::memory_order_relaxed);
++    // a window with no recalc at all (a menu, a loading screen) has nothing to say
++    if (snapshots[kEffectParticle][0].calls + snapshots[kEffectParticle][1].calls + snapshots[kEffectPointLight][0].calls + snapshots[kEffectPointLight][1].calls == 0) {
++        return;
++    }
++    Log::print<INFO>("{}", FormatEffectsLine(snapshots, headYawPeak));
++}
++
++// the pack's per-eye recalc hooks (updateParticles.cpp, updateUniforms.cpp, updateLightUniforms.cpp) call this once per
++// eye and frame with what they rewrote: r3 the kind, r4 the eye (0 left), r5 to r7 the blocks seen, kept and rewritten,
++// f1 and f2 the smallest and largest of the kind's measure over the rewritten ones. Nothing is answered and nothing
++// is written back: the hook only adds to the windows above.
++static void hook_NoteEffectFrame(PPCInterpreter_t* hCPU) {
++    hCPU->instructionPointer = hCPU->sprNew.LR;
++
++    const uint32_t kind = hCPU->gpr[3];
++    const uint32_t eye = hCPU->gpr[4];
++    const uint32_t rewritten = hCPU->gpr[7];
++    // a view built from a latch before the newest one: a StartFrame landed after the eye views were made
++    const bool viewIsOld = rewritten != 0 && s_scenePoseSerial.load(std::memory_order_relaxed) < Tracking::LatchSerial();
++    NoteEffectFrame(kind, eye, hCPU->gpr[5], hCPU->gpr[6], rewritten, (float)hCPU->fpr[1].fp0, (float)hCPU->fpr[2].fp0, viewIsOld);
++    if (kind == kEffectPointLight && eye == 0) {
++        LogEffectsSummary();
++    }
++}
++
+ void StereoView::RegisterHooks() {
+     CemuHost::RegisterHook("hook_RegisterVRSharedMemory", &hook_RegisterVRSharedMemory);
+     CemuHost::RegisterHook("hook_CaptureBackgroundCamera", &hook_CaptureBackgroundCamera);
+@@ -568,5 +818,6 @@ void StereoView::RegisterHooks() {
+     CemuHost::RegisterHook("hook_GetBackgroundProjection", &hook_GetBackgroundProjection);
+     CemuHost::RegisterHook("hook_CheckIfCameraCanSeePos", &hook_CheckIfCameraCanSeePos);
+     CemuHost::RegisterHook("hook_ModifyPixelUniformBlockData", &hook_ModifyPixelUniformBlockData);
++    CemuHost::RegisterHook("hook_NoteEffectFrame", &hook_NoteEffectFrame);
+     CemuHost::RegisterHook("hook_FixCameraSaveFilesAndInventory", &hook_FixCameraSaveFilesAndInventory);
+ }
+diff --git a/src/rendering/renderer.h b/src/rendering/renderer.h
+index 1d60c64..7b19fcd 100644
+--- a/src/rendering/renderer.h
++++ b/src/rendering/renderer.h
+@@ -132,14 +132,22 @@ public:
+     bool EnsureFrameInputLatched(bool inMenu);
+     std::optional<XrTime> ComputeInputSampleTime() const;
+ 
+-    // hooks call this from the game's threads and the Vulkan thread, so it returns a copy
+-    std::optional<std::array<XrView, 2>> GetPoses(long frameIdx = -1) const {
++    // hooks call this from the game's threads and the Vulkan thread, so it returns a copy. The serial and predicted
++    // display time are the latch the copy came from, filled under the same lock; callers that do not need them pass
++    // null.
++    std::optional<std::array<XrView, 2>> GetPoses(long frameIdx = -1, uint64_t* frameSerial = nullptr, XrTime* predictedDisplayTime = nullptr) const {
+         std::scoped_lock lock(m_frameLatchMutex);
+         if (frameIdx != -1 && m_renderFrames[frameIdx].views.has_value()) return m_renderFrames[frameIdx].views;
+         LatchFrameViewsLocked();
++        if (frameSerial != nullptr) *frameSerial = m_frameSerial;
++        if (predictedDisplayTime != nullptr) *predictedDisplayTime = m_frameState.predictedDisplayTime;
+         return m_currViews;
+     }
+ 
++    // the serial of the latest XR latch, read without the latch lock and without latching: a view built from a smaller
++    // serial is one StartFrame behind
++    uint64_t FrameSerial() const { return m_frameSerial.load(std::memory_order_relaxed); }
++
+     // located together with this XR frame's views
+     std::optional<glm::fvec3> GetEyeGaze() const {
+         std::scoped_lock lock(m_frameLatchMutex);
+@@ -419,7 +427,8 @@ protected:
+     std::chrono::steady_clock::time_point m_lastShownSeenAt = {};
+     // guards the frame state, views and input sample that a frame latches on first use
+     mutable std::mutex m_frameLatchMutex;
+-    uint64_t m_frameSerial = 0;
++    // atomic so the effect diagnostics can read the current latch without taking m_frameLatchMutex; every write is under it
++    std::atomic<uint64_t> m_frameSerial{ 0 };
+     mutable std::optional<std::array<XrView, 2>> m_currViews;
+     std::optional<glm::fvec3> m_currEyeGaze;
+     std::array<RenderFrame, 2> m_renderFrames;
+diff --git a/src/rendering/tracking.cpp b/src/rendering/tracking.cpp
+index 819e7f9..c6880d2 100644
+--- a/src/rendering/tracking.cpp
++++ b/src/rendering/tracking.cpp
+@@ -29,7 +29,16 @@ std::optional<Tracking::HeadViews> Tracking::Views() {
+     if (renderer == nullptr) {
+         return std::nullopt;
+     }
+-    return renderer->GetPoses().transform([](const std::array<XrView, 2>& views) { return HeadViews{ views }; });
++    uint64_t frameSerial = 0;
++    XrTime predictedDisplayTime = 0;
++    return renderer->GetPoses(-1, &frameSerial, &predictedDisplayTime).transform([frameSerial, predictedDisplayTime](const std::array<XrView, 2>& views) {
++        return HeadViews{ views, frameSerial, predictedDisplayTime };
++    });
++}
++
++uint64_t Tracking::LatchSerial() {
++    const RND_Renderer* renderer = GetRenderer();
++    return renderer != nullptr ? renderer->FrameSerial() : 0;
+ }
+ 
+ std::optional<glm::fmat4> Tracking::HeadPose() {
+diff --git a/src/rendering/tracking.h b/src/rendering/tracking.h
+index e26ab38..6544f3b 100644
+--- a/src/rendering/tracking.h
++++ b/src/rendering/tracking.h
+@@ -6,6 +6,10 @@
+ namespace Tracking {
+     struct HeadViews {
+         std::array<XrView, 2> eyes;
++        // the XR latch these views came from: the Cemu frame's serial and its predicted display time. The diagnostics
++        // compare it with the latest latch to see whether a view was built one frame behind
++        uint64_t frameSerial = 0;
++        XrTime predictedDisplayTime = 0;
+ 
+         const XrPosef& EyePose(OpenXR::EyeSide side) const { return eyes[side].pose; }
+         const XrFovf& Fov(OpenXR::EyeSide side) const { return eyes[side].fov; }
+@@ -18,6 +22,8 @@ namespace Tracking {
+ 
+     // take the views once per hook, two calls can end up in different XR frames
+     std::optional<HeadViews> Views();
++    // the serial of the latest XR latch (HeadViews::frameSerial of a Views() taken now), without taking the latch lock
++    uint64_t LatchSerial();
+     std::optional<glm::fmat4> HeadPose();
+     // the direction the eyes look in, in the same space as the views, while the headset tracks them
+     std::optional<glm::fvec3> EyeGaze();

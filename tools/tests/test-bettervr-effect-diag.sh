@@ -28,7 +28,7 @@ for line in \
 done
 "${CXX:-c++}" -std=c++20 -Wall -Wextra -Werror -pthread -I"$work" "$root/tools/tests/test-bettervr-effect-diag.cpp" -o "$work/test-effect-diag"
 "$work/test-effect-diag"
-# the glow probe's block (patch 0081) and the calls that feed it
+# the glow probe's block (patch 0064) and the calls that feed it
 glow_patch=$(grep -l '^+// BEGIN glow probe' "$root"/patches/bettervr/*.patch | tail -n 1)
 [[ -n $glow_patch ]] || { echo "no patch carries the glow probe block" >&2; exit 1; }
 sed -n '/^+\/\/ BEGIN glow probe/,/^+\/\/ END glow probe/p' "$glow_patch" | sed 's/^+//' >"$work/glow_probe.inc"

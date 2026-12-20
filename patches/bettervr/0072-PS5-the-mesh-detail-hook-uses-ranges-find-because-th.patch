@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Sun, 20 Dec 2026 03:00:08 +0100
+Subject: [PATCH] PS5: the mesh-detail hook uses ranges::find, because the
+ PS5's libc++ 18 has no ranges::contains; built, untested on console
+
+---
+ src/game/botw/camera/mesh_detail.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/game/botw/camera/mesh_detail.cpp b/src/game/botw/camera/mesh_detail.cpp
+index f7f4757..bb53a7c 100644
+--- a/src/game/botw/camera/mesh_detail.cpp
++++ b/src/game/botw/camera/mesh_detail.cpp
+@@ -8,7 +8,7 @@ static constexpr std::array<uint32_t, 4> CALLERS_WITH_SPHERE = { 0x039ED038, 0x0
+ 
+ static std::optional<float> GetHeadDistance(PPCInterpreter_t* hCPU) {
+     const uint32_t caller = hCPU->sprNew.LR - 4;
+-    if (!std::ranges::contains(CALLERS_WITH_SPHERE, caller)) {
++    if (std::ranges::find(CALLERS_WITH_SPHERE, caller) == CALLERS_WITH_SPHERE.end()) { // ranges::contains is libc++ 19's
+         return std::nullopt;
+     }
+ 

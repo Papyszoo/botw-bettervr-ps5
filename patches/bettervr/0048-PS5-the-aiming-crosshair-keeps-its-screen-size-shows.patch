@@ -36,10 +36,10 @@ its own focus, as 0046 did for the Vibration page.
  6 files changed, 116 insertions(+), 18 deletions(-)
 
 diff --git a/src/game/botw/player/bow.cpp b/src/game/botw/player/bow.cpp
-index 8df50c1..b030921 100644
+index 972f6db..78ebc5e 100644
 --- a/src/game/botw/player/bow.cpp
 +++ b/src/game/botw/player/bow.cpp
-@@ -1370,14 +1370,35 @@ static uint32_t ScaleColorAlpha(uint32_t color, float scale) {
+@@ -1391,14 +1391,35 @@ static uint32_t ScaleColorAlpha(uint32_t color, float scale) {
      return (color & 0x00FFFFFF) | ((uint32_t)a << 24);
  }
  
@@ -78,7 +78,7 @@ index 8df50c1..b030921 100644
  
      if (!dotOnly && cache.pointCount >= 2) {
          std::array<uint32_t, kPresetDefaultMaxFrames + 2> colors = {};
-@@ -1400,7 +1421,13 @@ static void DrawAimingArc(const AimingArcCache& cache) {
+@@ -1421,7 +1442,13 @@ static void DrawAimingArc(const AimingArcCache& cache) {
      }
  
      if (cache.hasTargetPos) {
@@ -93,7 +93,7 @@ index 8df50c1..b030921 100644
      }
  }
  
-@@ -1430,7 +1457,9 @@ void Bow::QueueAimingArcPreview(long frameIdx) {
+@@ -1451,7 +1478,9 @@ void Bow::QueueAimingArcPreview(long frameIdx) {
          AimingArcCache cache = {};
          if (BuildPreviewTrajectory(launchState, cache.points, cache.pointCount, cache.firstFallIndex)) {
              cache.valid = true;
@@ -105,10 +105,10 @@ index 8df50c1..b030921 100644
              s_aimingArcCache = cache;
              Log::print<ARROW_SHOT_CAPTURE>("[BowViz] Rendering {} arc points (origin={}, direction={}, firstFall={}, draw={:.3f}, atRange={:.1f})", cache.pointCount, launchState.launchOrigin, launchState.launchDirection, cache.firstFallIndex, launchState.drawAmount, launchState.atRange);
 diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
-index 42da771..fa299ff 100644
+index 6710ab8..b61ef8c 100644
 --- a/src/rendering/imgui_menus.cpp
 +++ b/src/rendering/imgui_menus.cpp
-@@ -399,7 +399,7 @@ static void DrawPercentIntSlider(UIntSetting& setting, bool* changed) {
+@@ -400,7 +400,7 @@ static void DrawPercentIntSlider(UIntSetting& setting, bool* changed) {
  }
  
  static void DrawBowArcSlider(FloatSetting& setting, bool* changed) {
@@ -117,17 +117,17 @@ index 42da771..fa299ff 100644
      ImGui::PushID(setting.name);
      ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ResetButtonReserve());
      const float value = setting;
-@@ -1148,7 +1148,7 @@ void RND_Renderer::ImGuiOverlay::DrawComfortPage(bool* changed) {
-         DrawSummaryRow(IsSnapTurning(settings.turnMode) ? ICON_MS_ROTATE_RIGHT : ICON_MS_360, DescribeTurnMode(settings.turnMode));
-         DrawSummaryRow(settings.preventFirstPersonRagdoll ? ICON_MS_SHIELD : ICON_MS_FALLING, settings.preventFirstPersonRagdoll ? "Link never falls over" : "Link can fall over");
-         DrawSummaryRow(settings.useBlackBarsForCutscenes ? ICON_MS_TV : ICON_MS_MOVIE, DescribeCutscenes(settings));
+@@ -1138,7 +1138,7 @@ void RND_Renderer::ImGuiOverlay::DrawComfortPage(bool* changed) {
+         std::array<char, 32> parryText = {};
+         fmt::format_to_n(parryText.data(), parryText.size() - 1, "{} ms more time to parry", extraMs);
+         DrawSummaryRow(ICON_MS_SHIELD_PARRY, extraMs ? parryText.data() : "Original shield parry timing");
 -        DrawSummaryRow(ICON_MS_BOW_ARC, settings.IsBowArcDotOnly() ? "Show only the aiming dot" : settings.bowArcOpacity > 0.0f ? "Show arrow arc while aiming" : "No arrow arc or aiming dot");
 +        DrawSummaryRow(ICON_MS_BOW_ARC, settings.IsBowArcDotOnly() ? "Show only the aiming crosshair" : settings.bowArcOpacity > 0.0f ? "Show arrow arc while aiming" : "No arrow arc or aiming crosshair");
          if (firstPerson) {
              DrawSummaryRow(ICON_MS_SWORDS, settings.oneHitPerSwing ? "Each swing hits once" : "A swing can hit again, for less damage");
          }
-@@ -1186,6 +1186,22 @@ void RND_Renderer::ImGuiOverlay::DrawComfortPage(bool* changed) {
-             DrawSetting(nullptr, "Bow Aiming Arc", [&]() {
+@@ -1189,6 +1189,22 @@ void RND_Renderer::ImGuiOverlay::DrawComfortPage(bool* changed) {
+             DrawSetting(ICON_MS_BOW_ARC, "Bow Aiming Arc", [&]() {
                  DrawBowArcSlider(settings.bowArcOpacity, changed);
              });
 +            static constexpr EnumChoice<AimingDotColor> aimingDotColorChoices[] = {
@@ -146,14 +146,14 @@ index 42da771..fa299ff 100644
 +            DrawSetting(nullptr, "Aiming Crosshair Opacity", [&]() {
 +                DrawPercentSlider(settings.aimingDotOpacity, 0.0f, 100.0f, 5.0f, changed);
 +            });
-             EndCard();
-         }
-     }
+             DrawSetting(ICON_MS_ARROW_COUNT, "Arrow Counter Opacity", "Set to 0% to hide the number next to your bow hand.", [&]() {
+                 DrawPercentSlider(settings.arrowCounterOpacity, 0.0f, 100.0f, 10.0f, changed);
+             });
 diff --git a/src/rendering/vk_backend.cpp b/src/rendering/vk_backend.cpp
-index 90a08fc..faaa09d 100644
+index 02cbac9..7f0dd42 100644
 --- a/src/rendering/vk_backend.cpp
 +++ b/src/rendering/vk_backend.cpp
-@@ -910,7 +910,8 @@ void RND_VkBackend::DebugDrawPipeline::UploadRenderData(const DebugDrawRenderDat
+@@ -923,7 +923,8 @@ void RND_VkBackend::DebugDrawPipeline::UploadRenderData(const DebugDrawRenderDat
      const uint32_t lineVertexCount = (uint32_t)renderData.lineVertices.size();
      const uint32_t xrayTriangleVertexCount = (uint32_t)renderData.xrayTriangleVertices.size();
      const uint32_t xrayLineVertexCount = (uint32_t)renderData.xrayLineVertices.size();
@@ -163,7 +163,7 @@ index 90a08fc..faaa09d 100644
  
      const uint32_t frameContextIndex = m_backend->GetFrameContextIndex();
      m_uploadedVertexCounts[frameContextIndex] = 0;
-@@ -933,6 +934,9 @@ void RND_VkBackend::DebugDrawPipeline::UploadRenderData(const DebugDrawRenderDat
+@@ -946,6 +947,9 @@ void RND_VkBackend::DebugDrawPipeline::UploadRenderData(const DebugDrawRenderDat
      if (xrayLineVertexCount > 0) {
          memcpy(dstVertices + triangleVertexCount + lineVertexCount + xrayTriangleVertexCount, renderData.xrayLineVertices.data(), xrayLineVertexCount * sizeof(DebugDrawVertex));
      }
@@ -173,7 +173,7 @@ index 90a08fc..faaa09d 100644
  
      m_uploadedVertexCounts[frameContextIndex] = totalVertexCount;
  }
-@@ -966,7 +970,8 @@ void RND_VkBackend::DebugDrawPipeline::Render(OpenXR::EyeSide side, VkCommandBuf
+@@ -979,7 +983,8 @@ void RND_VkBackend::DebugDrawPipeline::Render(OpenXR::EyeSide side, VkCommandBuf
      const uint32_t lineVertexCount = (uint32_t)renderData.lineVertices.size();
      const uint32_t xrayTriangleVertexCount = (uint32_t)renderData.xrayTriangleVertices.size();
      const uint32_t xrayLineVertexCount = (uint32_t)renderData.xrayLineVertices.size();
@@ -183,7 +183,7 @@ index 90a08fc..faaa09d 100644
  
      const uint32_t frameContextIndex = m_backend->GetFrameContextIndex();
      if (m_uploadedVertexCounts[frameContextIndex] < totalVertexCount) {
-@@ -1019,7 +1024,7 @@ void RND_VkBackend::DebugDrawPipeline::Render(OpenXR::EyeSide side, VkCommandBuf
+@@ -1032,7 +1037,7 @@ void RND_VkBackend::DebugDrawPipeline::Render(OpenXR::EyeSide side, VkCommandBuf
      RenderVertices(commandBuffer, m_trianglePipeline, 0, triangleVertexCount);
      RenderVertices(commandBuffer, m_linePipeline, triangleVertexCount, lineVertexCount);
  
@@ -192,7 +192,7 @@ index 90a08fc..faaa09d 100644
          const uint32_t xrayTriangleOffset = triangleVertexCount + lineVertexCount;
          const uint32_t xrayLineOffset = xrayTriangleOffset + xrayTriangleVertexCount;
  
-@@ -1028,6 +1033,15 @@ void RND_VkBackend::DebugDrawPipeline::Render(OpenXR::EyeSide side, VkCommandBuf
+@@ -1041,6 +1046,15 @@ void RND_VkBackend::DebugDrawPipeline::Render(OpenXR::EyeSide side, VkCommandBuf
  
          RenderVertices(commandBuffer, m_xrayTrianglePipeline, xrayTriangleOffset, xrayTriangleVertexCount);
          RenderVertices(commandBuffer, m_xrayLinePipeline, xrayLineOffset, xrayLineVertexCount);
@@ -312,7 +312,7 @@ index 5efbb6f..58b2306 100644
          glm::vec3 a = {};
          glm::vec3 b = {};
 diff --git a/src/utils/mod_settings.h b/src/utils/mod_settings.h
-index 8c77bdb..2046f50 100644
+index 6eada3d..292bdfa 100644
 --- a/src/utils/mod_settings.h
 +++ b/src/utils/mod_settings.h
 @@ -567,6 +567,27 @@ struct EnumTable<SwingSensitivity> {
@@ -352,6 +352,6 @@ index 8c77bdb..2046f50 100644
 +    FloatSetting aimingDotSize{ "AimingDotSize", 1.0f, 0.1f, 4.0f };
 +    EnumSetting<AimingDotColor> aimingDotColor{ "AimingDotColor", AimingDotColor::YELLOW };
 +    FloatSetting aimingDotOpacity{ "AimingDotOpacity", 0.1f, 0.0f, 1.0f };
- 
-     BoolSetting enableDebuggerTools{ "EnableDebugOverlay", false };
-     BoolSetting showDebugConsole{ "ShowDebugConsole", false, &Log::SetConsoleVisible };
+     FloatSetting arrowCounterOpacity{ "ArrowCounterOpacity", 1.0f, 0.0f, 1.0f };
+     // degrees across, past the widest the image allows means as wide as it goes
+     FloatSetting windowFov{ "WindowFov", 180.0f, 30.0f, 180.0f };

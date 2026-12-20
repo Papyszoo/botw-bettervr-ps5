@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Mon, 7 Dec 2026 13:19:14 +0100
+Subject: [PATCH] PS5: the Divine Beast's stars are drawn at infinity; built,
+ untested on console
+
+---
+ .../BreathOfTheWild_BetterVR/src/updateParticles.cpp  | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/resources/BreathOfTheWild_BetterVR/src/updateParticles.cpp b/resources/BreathOfTheWild_BetterVR/src/updateParticles.cpp
+index da92be5..9597d5c 100644
+--- a/resources/BreathOfTheWild_BetterVR/src/updateParticles.cpp
++++ b/resources/BreathOfTheWild_BetterVR/src/updateParticles.cpp
+@@ -36,6 +36,7 @@ struct StarBlockEntry {
+     float  m[16];
+     float  v[12];          // inverse(P) * M, rows 0-2
+     float  recordRot[9];   // the recorded view's rotation
++    uint32 background;     // drawn by a Divine Beast's background pass (view 22)
+ };
+ 
+ extern "C" { extern uint32 sModelRenderContextPtr; }
+@@ -69,6 +70,7 @@ extern "C" ATTR_KEEP void hook_captureStarCamera(uint32 buf, uint32 src) {
+     if (idx >= MAX_STAR_BLOCKS) return;
+     StarBlockEntry* entry = &s_stars[idx];
+     entry->va = buf;
++    entry->background = isBackgroundViewActive() ? 1u : 0u;
+     for (uint32 k = 0; k < 16; k++) entry->m[k] = m[k];
+     for (uint32 k = 0; k < 12; k++) entry->v[k] = v[k];
+     for (uint32 r = 0; r < 3; r++) {
+@@ -93,6 +95,15 @@ static void recalcStarCamera(const StarBlockEntry* entry, const float* eyeView,
+         }
+     }
+ 
++    // the Beast's background pass draws the stars from a camera thousands of units from the centre the game put the
++    // dome on, so the dome's far side lies past the far plane and the sky has a round hole. The stars are directions:
++    // drawn without the translation they are at infinity, as in the open world, where the dome is camera-centred.
++    if (entry->background != 0) {
++        vn[3] = 0.0f;
++        vn[7] = 0.0f;
++        vn[11] = 0.0f;
++    }
++
+     float len3 = m[12] * m[12] + m[13] * m[13] + m[14] * m[14];
+     float depthScale = -(m[8] * m[12] + m[9] * m[13] + m[10] * m[14]) / len3;
+ 

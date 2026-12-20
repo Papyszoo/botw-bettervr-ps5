@@ -1,4 +1,4 @@
-From 1a527543a618b3f738453cf803ef093cbd38a581 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: ps5cemu <ps5cemu@localhost>
 Date: Mon, 7 Dec 2026 11:28:57 +0100
 Subject: [PATCH] PS5: a frame the pump misses is submitted on the headset
@@ -36,7 +36,7 @@ says which way the key is. No new per-frame log.
  2 files changed, 120 insertions(+), 8 deletions(-)
 
 diff --git a/src/rendering/renderer.cpp b/src/rendering/renderer.cpp
-index b80da86..a093236 100644
+index 1f88bea..2e5cf9e 100644
 --- a/src/rendering/renderer.cpp
 +++ b/src/rendering/renderer.cpp
 @@ -11,6 +11,58 @@ static constexpr XrTime DefaultDisplayPeriodNs = 11'111'111;
@@ -182,7 +182,7 @@ index b80da86..a093236 100644
  
      if (m_lastPredictedDisplayTime != 0 && m_frameState.predictedDisplayTime > m_lastPredictedDisplayTime) {
          const XrTime deltaNs = m_frameState.predictedDisplayTime - m_lastPredictedDisplayTime;
-@@ -443,6 +529,12 @@ void RND_Renderer::EndFrame() {
+@@ -451,6 +537,12 @@ void RND_Renderer::EndFrame() {
      if (XR_FAILED(xrResult)) {
          Log::print<ERROR>("xrEndFrame #{} FAILED with result {}", s_endFrameCount, (int)xrResult);
      }
@@ -195,7 +195,7 @@ index b80da86..a093236 100644
  
      VRManager::instance().Backend->EndFrame();
      m_xrFrameActive = false;
-@@ -469,6 +561,18 @@ bool RND_Renderer::LatchFrameViewsLocked() const {
+@@ -477,6 +569,18 @@ bool RND_Renderer::LatchFrameViewsLocked() const {
      self->m_frameViewsPending = false;
      self->m_frameViewLatchFailed = false;
  
@@ -215,10 +215,10 @@ index b80da86..a093236 100644
          self->m_frameViewLatchFailed = true;
          return false;
 diff --git a/src/rendering/renderer.h b/src/rendering/renderer.h
-index 59a6bc6..7234365 100644
+index c07f5c9..1d60c64 100644
 --- a/src/rendering/renderer.h
 +++ b/src/rendering/renderer.h
-@@ -395,6 +395,14 @@ protected:
+@@ -409,6 +409,14 @@ protected:
      bool m_framePumpStopRequested = false;
      bool m_xrFrameActive = false;
      uint64_t m_skippedXrFrameCount = 0;
@@ -233,6 +233,3 @@ index 59a6bc6..7234365 100644
      // guards the frame state, views and input sample that a frame latches on first use
      mutable std::mutex m_frameLatchMutex;
      uint64_t m_frameSerial = 0;
--- 
-2.50.1 (Apple Git-155)
-

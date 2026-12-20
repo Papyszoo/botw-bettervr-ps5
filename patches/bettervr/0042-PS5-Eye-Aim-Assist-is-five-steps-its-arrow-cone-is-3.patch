@@ -17,10 +17,10 @@ The hand path's push and pull offset is clamped against the hand's own distance 
  7 files changed, 144 insertions(+), 40 deletions(-)
 
 diff --git a/src/game/botw/input/controls.cpp b/src/game/botw/input/controls.cpp
-index 0161c6e..40bc96f 100644
+index 65ffd51..6604e4e 100644
 --- a/src/game/botw/input/controls.cpp
 +++ b/src/game/botw/input/controls.cpp
-@@ -1404,10 +1404,10 @@ static void RemapRightStickToCameraZoom(uint32_t& buttonHold, XrActionStateVecto
+@@ -1545,10 +1545,10 @@ static void RemapRightStickToCameraZoom(uint32_t& buttonHold, XrActionStateVecto
      rightStickSource.currentState = { 0.0f, 0.0f };
  }
  
@@ -35,7 +35,7 @@ index 0161c6e..40bc96f 100644
      }
  
 diff --git a/src/game/botw/player/bow.cpp b/src/game/botw/player/bow.cpp
-index 54a3ca2..8df50c1 100644
+index af5f05e..972f6db 100644
 --- a/src/game/botw/player/bow.cpp
 +++ b/src/game/botw/player/bow.cpp
 @@ -50,6 +50,7 @@ struct BowVisualizationState {
@@ -46,7 +46,7 @@ index 54a3ca2..8df50c1 100644
      float eyeAimRawDegrees = 0.0f;
      float eyeAimAppliedDegrees = 0.0f;
      float eyeAimStrength = 0.0f;
-@@ -1125,10 +1126,11 @@ static const char* GetBowParamActionKindName(BowParamActionKind actionKind) {
+@@ -1146,10 +1147,11 @@ static const char* GetBowParamActionKindName(BowParamActionKind actionKind) {
      }
  }
  
@@ -62,7 +62,7 @@ index 54a3ca2..8df50c1 100644
  static bool ApplyEyeAimBowAssist(BowVisualizationState& state) {
      constexpr float gazeDistance = kLaunchTargetDistance;
  
-@@ -1151,8 +1153,14 @@ static bool ApplyEyeAimBowAssist(BowVisualizationState& state) {
+@@ -1172,8 +1174,14 @@ static bool ApplyEyeAimBowAssist(BowVisualizationState& state) {
  
      const glm::vec3 aim = glm::normalize(state.launchDirection);
      const float angle = std::acos(glm::clamp(glm::dot(aim, wanted), -1.0f, 1.0f));
@@ -79,7 +79,7 @@ index 54a3ca2..8df50c1 100644
          return false;
  
      float targetDistance = kLaunchTargetDistance;
-@@ -1164,7 +1172,7 @@ static bool ApplyEyeAimBowAssist(BowVisualizationState& state) {
+@@ -1185,7 +1193,7 @@ static bool ApplyEyeAimBowAssist(BowVisualizationState& state) {
  
      const float bend = angle * strength;
      const glm::vec3 axis = glm::cross(aim, wanted);
@@ -88,7 +88,7 @@ index 54a3ca2..8df50c1 100644
          (glm::dot(axis, axis) > 1.0e-8f ? glm::angleAxis(bend, glm::normalize(axis)) * aim : aim);
  
      state.launchDirection = assisted;
-@@ -1503,6 +1511,10 @@ static void hook_OverrideArrowShotTransform(PPCInterpreter_t* hCPU) {
+@@ -1524,6 +1532,10 @@ static void hook_OverrideArrowShotTransform(PPCInterpreter_t* hCPU) {
                  Log::print<INFO>("[BowShot] eye aim assist: arrow, {:.1f} degrees to gaze, {:.0f}% strength, {:.1f} applied",
                      launchState.eyeAimRawDegrees, launchState.eyeAimStrength * 100.0f, launchState.eyeAimAppliedDegrees);
              }
@@ -279,10 +279,10 @@ index 895ed4f..ef5d488 100644
      void SetPushPullStick(float stickY);
  }
 diff --git a/src/rendering/imgui_menus.cpp b/src/rendering/imgui_menus.cpp
-index f7299cb..6232198 100644
+index 8f41405..db4bcb3 100644
 --- a/src/rendering/imgui_menus.cpp
 +++ b/src/rendering/imgui_menus.cpp
-@@ -420,7 +420,24 @@ static void DrawFloatSlider(FloatSetting& setting, float minValue, float maxValu
+@@ -421,7 +421,24 @@ static void DrawFloatSlider(FloatSetting& setting, float minValue, float maxValu
      ImGui::PushID(setting.name);
      ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ResetButtonReserve());
      float value = setting;
@@ -308,7 +308,7 @@ index f7299cb..6232198 100644
      if (moved) {
          setting = std::clamp(value, minValue, maxValue);
          *changed = true;
-@@ -1204,14 +1221,13 @@ void RND_Renderer::ImGuiOverlay::DrawControlsPage(bool* changed) {
+@@ -1210,14 +1227,13 @@ void RND_Renderer::ImGuiOverlay::DrawControlsPage(bool* changed) {
                  DrawEnumSegments(settings.swingSensitivity, swingChoices, changed);
              });
              if (VRManager::instance().XR->m_capabilities.supportsEyeGaze && BetterVR_PS5_EyeGazeAvailable() != 0) {
@@ -331,11 +331,11 @@ index f7299cb..6232198 100644
                  DrawSetting(ICON_MS_EYE_TRACKING, "Eye Magnesis", "With Magnesis out, the grab takes the metal object you look at. A held object goes where you look, and the right stick's up and down push and pull it; the grip and wrist still turn it. Without an eye-tracked gaze, Magnesis is the hand's as before. Off by default.", [&]() {
                      DrawToggle(settings.eyeMagnesis, changed);
 diff --git a/src/utils/mod_settings.cpp b/src/utils/mod_settings.cpp
-index 87fd34d..07d0b23 100644
+index 607beec..fb0c583 100644
 --- a/src/utils/mod_settings.cpp
 +++ b/src/utils/mod_settings.cpp
-@@ -113,6 +113,18 @@ static void Settings_ReadLine(ImGuiContext*, ImGuiSettingsHandler*, void* entry,
-             return;
+@@ -129,6 +129,18 @@ static ModSettingBase* Settings_ReadOption(ModSettings& settings, const char* li
+             return nullptr;
          }
      }
 +    // the eye throw assist was an on/off switch before it became the Eye Aim Assist row's five strengths; its
@@ -345,16 +345,16 @@ index 87fd34d..07d0b23 100644
 +        valueView.remove_prefix(std::min(valueView.find_first_not_of(" \t"), valueView.size()));
 +        valueView.remove_suffix(std::min(valueView.size() - valueView.find_last_not_of(" \t") - 1, valueView.size()));
 +        if (IEquals(valueView, "true")) {
-+            s->eyeAimAssist = 0.25f;
++            settings.eyeAimAssist = 0.25f;
 +            Log::print<INFO>("The retired EyeGazeThrowAssist=true is Eye Aim Assist 25 %");
 +        }
-+        return;
++        return nullptr;
 +    }
-     auto options = s->GetOptions();
+     auto options = settings.GetOptions();
      for (ModSettingBase* option : options) {
          if (IEquals(option->name, nameView)) {
 diff --git a/src/utils/mod_settings.h b/src/utils/mod_settings.h
-index 61a02ca..8c77bdb 100644
+index ae3c323..6eada3d 100644
 --- a/src/utils/mod_settings.h
 +++ b/src/utils/mod_settings.h
 @@ -1,5 +1,6 @@

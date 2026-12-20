@@ -23,10 +23,10 @@ ahead too.
  2 files changed, 75 insertions(+), 13 deletions(-)
 
 diff --git a/src/rendering/renderer.cpp b/src/rendering/renderer.cpp
-index 84f2675..65cfedb 100644
+index ee1f5f7..cb2ee93 100644
 --- a/src/rendering/renderer.cpp
 +++ b/src/rendering/renderer.cpp
-@@ -304,6 +304,9 @@ void RND_Renderer::EndFrame() {
+@@ -306,6 +306,9 @@ void RND_Renderer::EndFrame() {
              m_lastPresented3D = true;
          }
          if (presented2DBefore) {
@@ -36,7 +36,7 @@ index 84f2675..65cfedb 100644
              for (auto& layer : m_lastLayer2DQuads) {
                  compositionLayers.emplace_back(reinterpret_cast<XrCompositionLayerBaseHeader*>(&layer));
              }
-@@ -900,12 +903,30 @@ void RND_Renderer::Layer2D::RecordRender(RND_VkBackend::CommandContext<false>* c
+@@ -936,12 +939,30 @@ void RND_Renderer::Layer2D::RecordRender(RND_VkBackend::CommandContext<false>* c
  }
  
  static glm::fvec3 GetHorizontalGazeDirection(const glm::quat& headOrientation) {
@@ -70,7 +70,7 @@ index 84f2675..65cfedb 100644
  }
  
  static std::mutex s_hudQuadMutex;
-@@ -916,16 +937,11 @@ std::optional<RND_Renderer::HudQuad> RND_Renderer::GetHudQuad() {
+@@ -952,16 +973,11 @@ std::optional<RND_Renderer::HudQuad> RND_Renderer::GetHudQuad() {
      return s_hudQuad;
  }
  
@@ -92,7 +92,7 @@ index 84f2675..65cfedb 100644
      glm::vec3 headPosition = (ToGLM(leftPose.position) + ToGLM(rightPose.position)) * 0.5f;
      glm::quat headOrientation = glm::slerp(ToGLM(leftPose.orientation), ToGLM(rightPose.orientation), 0.5f);
  
-@@ -975,6 +991,47 @@ std::vector<XrCompositionLayerQuad> RND_Renderer::Layer2D::FinishRendering(long
+@@ -1012,6 +1028,47 @@ std::vector<XrCompositionLayerQuad> RND_Renderer::Layer2D::FinishRendering(long
          layerPose.orientation = { 0.0f, 0.0f, 0.0f, 1.0f };
      }
  
@@ -141,10 +141,10 @@ index 84f2675..65cfedb 100644
  
  
 diff --git a/src/rendering/renderer.h b/src/rendering/renderer.h
-index d2928bf..ba570bb 100644
+index 8f2c09e..c07f5c9 100644
 --- a/src/rendering/renderer.h
 +++ b/src/rendering/renderer.h
-@@ -249,10 +249,14 @@ public:
+@@ -252,10 +252,14 @@ public:
          void StartRendering() const;
          void RecordRender(RND_VkBackend::CommandContext<false>* context, long frameIdx);
          std::vector<XrCompositionLayerQuad> FinishRendering(long frameIdx);
@@ -159,7 +159,7 @@ index d2928bf..ba570bb 100644
          std::unique_ptr<Swapchain> m_swapchain;
          std::unique_ptr<RND_VkBackend::PresentPipeline<false>> m_presentPipeline;
          std::array<LayerTarget, 2> m_targets;
-@@ -262,6 +266,7 @@ public:
+@@ -265,6 +269,7 @@ public:
          bool m_isGazeLocked = false;
          uint32_t m_gazeUnlockCounter = 0;
          glm::fvec3 m_lockedGazeForward = glm::fvec3(0.0f, 0.0f, -1.0f);

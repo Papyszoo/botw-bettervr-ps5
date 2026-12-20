@@ -51,6 +51,16 @@ std::filesystem::path Platform::GetExecutableDirectory()
 	return std::filesystem::path(BetterVR_PS5_AppDir()) / "assets" / "bettervr";
 }
 
+// The EFT particle shader blob, compiled into the module by module.cmake from upstream's
+// utils/embedded_resources_linux.S, as its Linux build embeds it
+extern "C" const uint8_t bettervr_particle_shaders_begin[];
+extern "C" const uint8_t bettervr_particle_shaders_end[];
+
+std::span<const uint8_t> Platform::GetParticleShaderResource()
+{
+	return { bettervr_particle_shaders_begin, bettervr_particle_shaders_end };
+}
+
 // there is no browser: a link in BetterVR's menus (the update, its pages) is only said
 bool Platform::OpenUrl(const char*)
 {

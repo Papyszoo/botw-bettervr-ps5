@@ -9,10 +9,10 @@ Subject: [PATCH] PS5: the Sheikah Slate download panel presents the 2D layer
  1 file changed, 20 insertions(+)
 
 diff --git a/src/game/botw/game_state.cpp b/src/game/botw/game_state.cpp
-index 81b74ea..2a479d0 100644
+index 8488b6a..48c47bb 100644
 --- a/src/game/botw/game_state.cpp
 +++ b/src/game/botw/game_state.cpp
-@@ -9,6 +9,10 @@
+@@ -10,6 +10,10 @@
  #include "instance.h"
  
  static std::atomic_bool s_eventActive = false;
@@ -23,7 +23,7 @@ index 81b74ea..2a479d0 100644
  // the camera picked with the cutscene button, kept across events the game chains together
  static std::atomic<EventMode> s_eventModeOverride = EventMode::NO_EVENT;
  static std::atomic_uint32_t s_cameraToggles = 0;
-@@ -152,6 +156,9 @@ static void hook_GetEventName(PPCInterpreter_t* hCPU) {
+@@ -154,6 +158,9 @@ static void hook_GetEventName(PPCInterpreter_t* hCPU) {
      const bool isEventActive = hCPU->gpr[3] != 0;
      if (!isEventActive) {
          if (!s_currentEvent.empty()) {
@@ -33,7 +33,7 @@ index 81b74ea..2a479d0 100644
              Log::print<INFO>("Event '{}' has now ended", s_currentEvent);
              s_currentEvent.clear();
              s_currentEntryPoint.clear();
-@@ -167,6 +174,15 @@ static void hook_GetEventName(PPCInterpreter_t* hCPU) {
+@@ -169,6 +176,15 @@ static void hook_GetEventName(PPCInterpreter_t* hCPU) {
      if (s_currentEvent == eventName && s_currentEntryPoint == entryPointName) {
          return;
      }
@@ -49,7 +49,7 @@ index 81b74ea..2a479d0 100644
      s_currentEvent = eventName;
      s_currentEntryPoint = entryPointName;
      Events::Settings settings = defaultFirstPersonSettings;
-@@ -206,6 +222,10 @@ bool GameState::IsThirdPerson() {
+@@ -208,6 +224,10 @@ bool GameState::IsThirdPerson() {
  }
  
  bool GameState::UseBlackBarsDuringEvents() {

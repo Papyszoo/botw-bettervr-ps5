@@ -5,11 +5,11 @@
 // values are the rc4 console session's (rc4-logs/BetterVR_log.txt, the "[bgcam] shadow context" lines): the background
 // camera's view translation, and the projection's near 0.1 / far 25000 (rows -1.0000, -0.2000, from the "[bgcam] entry
 // depth" line). The dome radius (24650) and the focal length (716.5 px of a 1920x1080 frame) are the s1 fit to the
-// measured hole sizes, not logged values. The model asserts: with the translation kept (what the pack wrote before),
-// stars on screen are clipped in the probes where the interior is ahead of the background camera; with it dropped
-// (a Beast) none are, whatever the eye's rotation; in the open world (the host answers 0, the dome camera-centred)
-// the written matrix is the same one the pack wrote before and nothing is clipped. The shell wrapper checks that the
-// patch the build applies has the call and the three zeroed terms this model ports.
+// measured hole sizes, not logged values. The model asserts: with the translation kept (the flag is off, what the pack
+// wrote before), stars on screen are clipped in the probes where the interior is ahead of the background camera; with
+// it dropped (the host's isBackgroundViewActive() was 1 at capture) none are, whatever the eye's rotation; in the open
+// world (the dome camera-centred) the written matrix is the same one the pack wrote before and nothing is clipped. The
+// shell wrapper checks that the patch the build applies carries the flag and the three zeroed terms this model ports.
 
 #include <algorithm>
 #include <cmath>
@@ -19,19 +19,9 @@
 
 typedef unsigned int uint32;
 
-// the host's answer, set by each case; and the translation the pack passed to it (what the [bgcam] summary logs)
+// the host's isBackgroundViewActive() answer, sampled at capture
 static uint32 gHostSaysBeast = 0;
-static float gSeenTranslation[3];
-static uint32 gAsks = 0;
 static float gWritten[16];
-
-static uint32 NoteStarView(float tx, float ty, float tz) {
-    gSeenTranslation[0] = tx;
-    gSeenTranslation[1] = ty;
-    gSeenTranslation[2] = tz;
-    gAsks++;
-    return gHostSaysBeast;
-}
 
 static void gpuWriteWordsLE(uint32, const float* data, uint32 count) {
     for (uint32 i = 0; i < count; i++) gWritten[i] = data[i];
@@ -42,6 +32,7 @@ struct StarBlockEntry {
     float m[16];
     float v[12];
     float recordRot[9];
+    uint32 background;     // drawn by a Divine Beast's background pass (view 22)
 };
 
 // updateParticles.cpp, hook_captureStarCamera after its guards: v = inverse(P) * m
@@ -53,6 +44,7 @@ static void Capture(StarBlockEntry* entry, const float* m, const float* proj, co
         v[2 * 4 + k] = -m[3 * 4 + k];
     }
     entry->va = 1;
+    entry->background = gHostSaysBeast ? 1u : 0u;
     for (uint32 k = 0; k < 16; k++) entry->m[k] = m[k];
     for (uint32 k = 0; k < 12; k++) entry->v[k] = v[k];
     for (uint32 r = 0; r < 3; r++) {
@@ -60,7 +52,7 @@ static void Capture(StarBlockEntry* entry, const float* m, const float* proj, co
     }
 }
 
-// updateParticles.cpp, recalcStarCamera, line for line; the call to the host is the one added statement
+// updateParticles.cpp, recalcStarCamera, line for line; the background flag check is the one added statement
 static void RecalcStarCamera(const StarBlockEntry* entry, const float* eyeView, const float* eyeProj) {
     const float* m = entry->m;
     const float* v = entry->v;
@@ -78,7 +70,7 @@ static void RecalcStarCamera(const StarBlockEntry* entry, const float* eyeView, 
         }
     }
 
-    if (NoteStarView(v[3], v[7], v[11]) != 0) {
+    if (entry->background != 0) {
         vn[3] = 0.0f;
         vn[7] = 0.0f;
         vn[11] = 0.0f;
@@ -243,25 +235,25 @@ int main() {
             std::sqrt(probe.t[0] * probe.t[0] + probe.t[1] * probe.t[1] + probe.t[2] * probe.t[2]));
         StarBlockEntry entry;
         float view[12];
-        StarBlock(probe.t, rv, proj, &entry, view);
-
-        // the game's own matrix is the capture's m, which the old pack left as it was when the eye view is the record's
+        // a capture outside the background pass: the old behaviour, translation kept
         gHostSaysBeast = 0;
-        gAsks = 0;
+        StarBlock(probe.t, rv, proj, &entry, view);
         RecalcStarCamera(&entry, eyeSame, proj);
         const Result before = Measure(gWritten, dirs);
-        float oldWritten[16];
-        std::memcpy(oldWritten, gWritten, sizeof(oldWritten));
-        Check(gAsks == 1 && std::fabs(gSeenTranslation[0] - (float)probe.t[0]) < 0.5f && std::fabs(gSeenTranslation[2] - (float)probe.t[2]) < 0.5f,
-            "the pack passes the star view's translation to the host");
+        Check(entry.background == 0 && std::fabs(entry.v[3] - (float)probe.t[0]) < 0.5f && std::fabs(entry.v[11] - (float)probe.t[2]) < 0.5f,
+            "a non-background capture keeps the star view's translation");
 
+        // the Divine Beast's background pass: the flag is sampled at capture and drops the translation
         gHostSaysBeast = 1;
+        StarBlock(probe.t, rv, proj, &entry, view);
+        Check(entry.background == 1, "a Divine Beast background capture sets the flag");
         RecalcStarCamera(&entry, eyeSame, proj);
         const Result after = Measure(gWritten, dirs);
-        gHostSaysBeast = 1;
         RecalcStarCamera(&entry, eyeTurned, proj);
         const Result afterTurned = Measure(gWritten, dirs);
+
         gHostSaysBeast = 0;
+        StarBlock(probe.t, rv, proj, &entry, view);
         RecalcStarCamera(&entry, eyeTurned, proj);
         const Result beforeTurned = Measure(gWritten, dirs);
 
@@ -288,22 +280,23 @@ int main() {
         const double centre[3] = { 0.0, 0.0, 0.0 };
         StarBlockEntry entry;
         float view[12];
-        StarBlock(centre, rv, proj, &entry, view);
         gHostSaysBeast = 0;
+        StarBlock(centre, rv, proj, &entry, view);
         RecalcStarCamera(&entry, eyeTurned, proj);
         float asNow[16];
         std::memcpy(asNow, gWritten, sizeof(asNow));
         const Result open = Measure(asNow, dirs);
         std::printf("-- open world: %d past far, max depth %.0f\n", open.farPastPlane, open.maxViewDepth);
         Check(open.farPastPlane == 0, "open world: no star past the far plane");
-        // a Beast answer on a camera-centred dome changes nothing either: the translation is already 0
+        // a background capture of a camera-centred dome changes nothing either: the translation is already 0
         gHostSaysBeast = 1;
+        StarBlock(centre, rv, proj, &entry, view);
         RecalcStarCamera(&entry, eyeTurned, proj);
         bool same = true;
         for (int i = 0; i < 16; i++) same = same && std::fabs(gWritten[i] - asNow[i]) <= 1.0e-3f * (1.0f + std::fabs(asNow[i]));
         Check(same, "open world: zeroing a zero translation leaves the matrix as it is");
-        Check(std::fabs(gSeenTranslation[0]) < 1.0e-3f && std::fabs(gSeenTranslation[1]) < 1.0e-3f && std::fabs(gSeenTranslation[2]) < 1.0e-3f,
-            "open world: the translation the pack passes is 0");
+        Check(std::fabs(entry.v[3]) < 1.0e-3f && std::fabs(entry.v[7]) < 1.0e-3f && std::fabs(entry.v[11]) < 1.0e-3f,
+            "open world: the translation the pack captured is 0");
     }
 
     std::printf("%s\n", gFailures == 0 ? "all checks passed" : "FAILED");
