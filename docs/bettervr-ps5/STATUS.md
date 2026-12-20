@@ -177,6 +177,9 @@ pause/inventory/map/scope/black-bar changes), `[pose] a short camera stall kept 
 `The retired EyeGazeThrowAssist=true is Eye Aim Assist 25 %`, and `[bettervr] [HH:MM:SS.mmm]` lines in the boot
 log.
 
+**Result 115 so far (2026-12-20, 13.60):** Divine Beast (Vah Ruta) part tested on console: works well, no
+problem reported. The other parts of the list are not reported yet.
+
 ## 2026-12-11: the Reprojection (Debug) card and its Capture Both Eyes button are removed for release; built, untested on console
 
 The card held one row, Capture, and its **Capture Both Eyes (Debug)** button: a burst of the 60 frames after the press,
