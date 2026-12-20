@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Sun, 20 Dec 2026 03:36:53 +0100
+Subject: [PATCH] PS5: the 2D panel's movie crop declares its presentation
+ again, the merge compile mismatch; syntax-checked every source with clang 18,
+ untested on console
+
+---
+ src/rendering/renderer.cpp | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/src/rendering/renderer.cpp b/src/rendering/renderer.cpp
+index 2e5cf9e..df486ee 100644
+--- a/src/rendering/renderer.cpp
++++ b/src/rendering/renderer.cpp
+@@ -1177,6 +1177,7 @@ std::vector<XrCompositionLayerQuad> RND_Renderer::Layer2D::FinishRendering(long
+     }
+ 
+     const XrPosef layerPose = PanelPose(poses.value());
++    const Game::Presentation game = Game::GetPresentation();
+ 
+     const float aspectRatio = 16.0f / 9.0f;
+ 

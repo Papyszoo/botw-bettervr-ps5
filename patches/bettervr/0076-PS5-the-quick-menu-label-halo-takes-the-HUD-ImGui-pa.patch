@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Sun, 20 Dec 2026 03:36:53 +0100
+Subject: [PATCH] PS5: the quick-menu label halo takes the HUD ImGui path while
+ it is drawn, so the HUD fast path does not skip it; syntax-checked with clang
+ 18, untested on console
+
+---
+ src/rendering/renderer.h       | 2 +-
+ src/rendering/vulkan_imgui.cpp | 2 ++
+ 2 files changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/src/rendering/renderer.h b/src/rendering/renderer.h
+index 7b19fcd..8e310d8 100644
+--- a/src/rendering/renderer.h
++++ b/src/rendering/renderer.h
+@@ -292,7 +292,7 @@ public:
+         static void DrawHUDLayerAsBackground(VkCommandBuffer cb, VkImage srcImage, long frameIdx);
+         void Render(long frameIdx, bool renderBackground, bool isDesktopView);
+         void DrawAndCopyToImage(VkCommandBuffer cb, VkImage destImage, long frameIdx, bool isDesktopView);
+-        // whether Render added anything on top of the HUD image (menu, prompts, overlays)
++        // whether Render drew anything besides the bare HUD image (menu, prompts, overlays, the quick-menu halo)
+         bool DrewOverlay() const { return m_drewOverlay; }
+         // the frame was built but not drawn: finish it without the clear/draw/copy pass
+         void SkipDraw();
+diff --git a/src/rendering/vulkan_imgui.cpp b/src/rendering/vulkan_imgui.cpp
+index 84ee639..38b9de8 100644
+--- a/src/rendering/vulkan_imgui.cpp
++++ b/src/rendering/vulkan_imgui.cpp
+@@ -542,6 +542,8 @@ void RND_Renderer::ImGuiOverlay::Render(long frameIdx, bool renderBackground, bo
+         const ImVec2 hudPos = centerTo16x9 ? windowViewPos : ImVec2(0, 0);
+         const ImVec2 hudEnd = centerTo16x9 ? windowViewEnd : windowSize;
+         if (withAlpha && game.quickMenuOpen) {
++            // The halo only reaches the screen through the ImGui pass, so the PS5 HUD fast path must not skip it.
++            m_drewOverlay = true;
+             // Keep the white item name legible against bright scenery without dimming the entire view.
+             constexpr int HaloSteps = 8;
+             for (int i = 0; i < HaloSteps; ++i) {

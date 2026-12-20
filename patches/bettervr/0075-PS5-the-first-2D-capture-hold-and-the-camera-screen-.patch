@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Sun, 20 Dec 2026 03:36:53 +0100
+Subject: [PATCH] PS5: the first 2D capture hold and the camera screen log no
+ longer treat the quick menu as a full-screen menu; syntax-checked with clang
+ 18, untested on console
+
+---
+ src/cemu/capture.cpp            | 2 +-
+ src/game/botw/camera/camera.cpp | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/src/cemu/capture.cpp b/src/cemu/capture.cpp
+index f9d1c12..09e199b 100644
+--- a/src/cemu/capture.cpp
++++ b/src/cemu/capture.cpp
+@@ -265,7 +265,7 @@ void Capture::OnHud(const FrameState& state, VkCommandBuffer commandBuffer, cons
+         static bool s_wasScreenShown = false;
+         static bool s_holdFirstScreenCapture = false;
+         static bool s_hasPresentedHud = false;
+-        const bool screenShown = !game.inGame || game.pauseMenuOpen || game.quickMenuOpen || game.flatCamera || game.blackBars || ImGuiMenus::g_isOpen;
++        const bool screenShown = (!game.inGame && !game.quickMenuOpen) || game.pauseMenuOpen || game.flatCamera || game.blackBars || ImGuiMenus::g_isOpen;
+         if (screenShown && !s_wasScreenShown && s_hasPresentedHud)
+             s_holdFirstScreenCapture = true;
+         s_wasScreenShown = screenShown;
+diff --git a/src/game/botw/camera/camera.cpp b/src/game/botw/camera/camera.cpp
+index 6b4e8d0..6a12656 100644
+--- a/src/game/botw/camera/camera.cpp
++++ b/src/game/botw/camera/camera.cpp
+@@ -527,7 +527,7 @@ std::pair<glm::fvec3, glm::fquat> Camera::ResolveGameplayBasePose(const BESeadLo
+     static bool s_wasScreenShown = false;
+     static int s_logFramesAfterScreen = 0;
+     const Game::Presentation presentation = Game::GetPresentation();
+-    const bool screenShown = !presentation.inGame || presentation.pauseMenuOpen || presentation.quickMenuOpen
++    const bool screenShown = (!presentation.inGame && !presentation.quickMenuOpen) || presentation.pauseMenuOpen
+         || presentation.flatCamera || presentation.blackBars;
+     if (s_wasScreenShown && !screenShown)
+         s_logFramesAfterScreen = 4;

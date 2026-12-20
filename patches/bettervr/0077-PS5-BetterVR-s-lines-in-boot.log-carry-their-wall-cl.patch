@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Sun, 20 Dec 2026 03:36:54 +0100
+Subject: [PATCH] PS5: BetterVR's lines in boot.log carry their wall-clock time
+ again; syntax-checked with clang 18, untested on console
+
+---
+ src/utils/logger.cpp | 19 ++++++++++++++++++-
+ 1 file changed, 18 insertions(+), 1 deletion(-)
+
+diff --git a/src/utils/logger.cpp b/src/utils/logger.cpp
+index 60fb0ba..33204a4 100644
+--- a/src/utils/logger.cpp
++++ b/src/utils/logger.cpp
+@@ -175,6 +175,17 @@ static const char* GetLogTypeName(LogType type) {
+ #if defined(__PROSPERO__)
+ // port/bettervr/PlatformPS5.cpp: the lines in the app's boot log, which has the PS5's other logs
+ void BetterVR_PS5_LogBatch(const char* data, size_t size);
++
++// the old batch formatter's wall-clock prefix, which the boot log's lines had before the 1.0.3 logger rewrite
++static void AppendBootLogTimestamp(std::string& line) {
++    const uint64_t ticks = (uint64_t)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
++    const time_t seconds = (time_t)(ticks / 1000);
++    tm localTime = {};
++    if (localtime_r(&seconds, &localTime) != nullptr) {
++        fmt::format_to(std::back_inserter(line), "[{:02}:{:02}:{:02}.{:03}] ", (uint32_t)localTime.tm_hour, (uint32_t)localTime.tm_min,
++            (uint32_t)localTime.tm_sec, (uint32_t)(ticks % 1000));
++    }
++}
+ #endif
+ 
+ void Log::submit(LogType type, std::string_view message) {
+@@ -187,7 +198,13 @@ void Log::submit(LogType type, std::string_view message) {
+ 
+     CemuHost::WriteLog(s_line, s_showTimestamps.load(std::memory_order_relaxed));
+ #if defined(__PROSPERO__)
+-    BetterVR_PS5_LogBatch(s_line.data(), s_line.size());
++    static thread_local std::string s_bootLine;
++    s_bootLine.clear();
++    if (s_showTimestamps.load(std::memory_order_relaxed)) {
++        AppendBootLogTimestamp(s_bootLine);
++    }
++    s_bootLine.append(s_line);
++    BetterVR_PS5_LogBatch(s_bootLine.data(), s_bootLine.size());
+ #endif
+ 
+     s_line.append("\n");

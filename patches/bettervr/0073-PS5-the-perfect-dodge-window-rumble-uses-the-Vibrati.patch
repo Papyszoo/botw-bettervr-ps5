@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ps5cemu <ps5cemu@localhost>
+Date: Sun, 20 Dec 2026 03:36:53 +0100
+Subject: [PATCH] PS5: the perfect-dodge window rumble uses the Vibration
+ page's Weapon Swings row, since its old one-argument call no longer compiles;
+ syntax-checked with clang 18, untested on console
+
+---
+ src/game/botw/player/flurry_rush.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/game/botw/player/flurry_rush.cpp b/src/game/botw/player/flurry_rush.cpp
+index 8e8b4b5..14224fd 100644
+--- a/src/game/botw/player/flurry_rush.cpp
++++ b/src/game/botw/player/flurry_rush.cpp
+@@ -110,7 +110,7 @@ static FlurryPhase ReadPhase(uint32_t player, float& timer) {
+ 
+ static void PlayWindowHaptics() {
+     for (int hand = 0; hand < 2; hand++) {
+-        Haptics::Play({ false, hand, RumbleType::Falling, 0.0f, false, 0.3, 0.4f, 0.7f });
++        Haptics::Play({ false, hand, RumbleType::Falling, 0.0f, false, 0.3, 0.4f, 0.7f }, HapticCategory::Swing);
+     }
+ }
+ 
