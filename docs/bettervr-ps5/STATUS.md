@@ -87,6 +87,96 @@ compiled from the patch and run), `tools/tests/test-bettervr-frame-time.cpp` (co
 run), `tools/tests/test-prompt-diag.sh`, `tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
 `python3 -B tools/lang.py check` pass.
 
+## 2026-12-20: BetterVR 1.0.3 on the PS5 port: upstream's Divine Beast camera replaces ours, its shadows and billboards are combined with the PS5 features; built, untested on console
+
+Not tested on a console. The pins are BetterVR 1.0.3 (`59f61930bbb7502fb73077e9785ca60c92b0448f`, old
+`07abe223`) and Cemu `3b873769cda1f0eec66d1bb5a277325f83dd2373` (old `6db0f53a`). Upstream 1.0.3 renames Cemu's
+log to `BetterVR_log.txt`; on PS5 a new Cemu patch (0077) keeps `log.txt`, so the launcher's rotation to
+`logs/cemu.txt`, Copy logs to USB and diagnostics keep finding it. BetterVR's new EFT particle-shader blob is
+embedded in the PS5 module, and Cemu's new 32 MiB host-module guest-memory range is mapped at startup on the PS5
+path.
+
+**Patch count.** BetterVR goes from 94 patches on 1.0.2 to 77 on 1.0.3. The rebase kept 69 of the 94: 52 in the
+first pass; 9 of the next 21 (6 kept and 3 adapted; 12 dropped); and 8 of the last 21 (13 left out because they
+only added debug rows and probes that the old series removed again). Three build-fit commits followed
+(regenerated `patch_compiled.asm`, hidden desktop-window Field Of View/Steady Camera rows, `std::ranges::find`
+for libc++ 18), then five merge-fix commits (flurry-rush rumble category, movie-crop presentation, quick-menu
+capture hold and camera screen log, quick-menu label halo path, boot-log wall-clock time). Cemu goes from 76
+patches to 77 with the `log.txt` patch; its files are renumbered continuously 0001..0077. Fresh `git am` trees
+match `ps5` for both checkouts.
+
+**Dropped.** Our Divine Beast backdrop view/projection rebuild, its block recording, guest-range checks, debug
+card and summaries (old 0053-0058, 0065-0068, 0072-0073) are replaced by upstream's backdrop camera ("Keep the view
+steady inside Divine Beasts"). Our star-at-infinity fix is kept and adapted to upstream's backdrop: the star
+capture marks background views with upstream's `isBackgroundViewActive()` and zeroes the camera translation, and
+the regenerated compiled patches include it. Our backdrop shadow retiming is dropped with the rebuild: it read
+and replayed our old backdrop block, which upstream's backdrop path no longer has, so it could not run without a
+rewrite. If the outside mountains' shadows still slide or trail behind the mountains when the head moves in a
+Divine Beast, that is the missing retiming, not a regression in the kept code. The retired settings keys
+(`DivineBeastBackdrop*`, `StagedViewFix`, `BackdropStagedPose`) are still ignored quietly by old settings files.
+
+**Combined.** Upstream's fog/smoke/fire billboards and shadow-pass filter, with the star fix and effect counters on
+top; upstream's cascade coverage, split distances and near/far blending, with our shadow texel snapping (0022,
+0026) and High (200%) default kept; upstream's scope/camera-rune seeding and menu opening, horse yaw, steady
+quick-menu view, loading backdrop and movie crop, with our snap/smooth turn, snap-turn fade, event-camera
+holds/height lift, fade handling, scrolling menu pages and button names. Shop menus keep the world behind them
+through upstream's new path while PS5 still skips depth composition copies. The quick menu is no longer treated
+as a full-screen change by the PS5 first-capture hold or camera screen log, and its new label halo takes the PS5
+HUD draw path when present. The present shader keeps upstream's flurry-rush vignette with our opaque eye-picture
+alpha (rebuilt SPIR-V). The settings reader takes upstream's refactored parser with our retired keys and old
+`EyeGazeThrowAssist` migration; the logger routes through Cemu's host log and restores the PS5 boot-log
+wall-clock timestamp; the Vibration page and adaptive-trigger rows keep the PS5 additions.
+
+**Backlog:** `shadow_stabilizer.cpp` divides the pre-pass count by 16 although the call passes 12 vec4 (three
+matrices), so the render-side texel snap never runs; older than this merge, also in 0.9.0.
+
+**Test request 115 (BetterVR 1.0.3 merge, 13.60 console; new in this build).** Install the `BotW-VR-v...zip` from
+the green "BetterVR build" run on this head. Everything below is untested on console; play the list grouped by
+where the problem appears:
+
+- **Divine Beasts.** Vah Ruta at night, look around the sky then the open-world night sky: no black starless disc
+  on the dome's far side, no drifting open-world stars, no jumping or sliding backdrop. Move the head in a Beast
+  and watch the outside mountains: shadows should not slide or trail behind them.
+- **Shadows and outdoors.** Walk through sunlight and turn toward distant hills: shadow edges should not crawl
+  or pop/shift at near/far joins, detail should not swap too early or late, and shadows should not vanish at the
+  edge of view.
+- **Fog, smoke, fire.** Move the head beside fog, smoke and fire, and note the first smoke, fire or flurry effect:
+  pieces should face you, shadow-copy particles should not leak in, and the first effect should not stutter or
+  vanish.
+- **Bow and combat.** Aim and shoot a bow, earn a perfect dodge and swing in the window, and block just before a
+  hit: arrow preview, aiming dot and arrow count right, flurry rush starts with its dim vignette, no ghosted eye
+  picture, parry timing right, and dodge rumble follows Weapon Swings.
+- **Quick menu, shops, menus, loading, movies.** Open the quick menu over bright and dark scenery and switch
+  items: labels outlined, first frame steady, view steady. Open the pause menu, inventory, map, loading screen
+  and a save load: no one-frame flash, no world behind full-screen menus, fade/backdrop not doubled or missing,
+  tutorial text kept. In a shop the world should stay visible and not stick; a black-bars movie should fit with
+  subtitles intact.
+- **Horse and turning.** Ride a horse and turn, then turn on foot, in water and scoped, with snap and smooth and
+  Snap Turn Fade Off/On: horse turns once, snap does not fire when off or the wrong way, smooth does not drift,
+  and Off does not dim after a snap.
+- **Cutscenes.** Watch a third-person cutscene, first-time pick-up, tutorial demo and drowning/lava respawn:
+  camera should not step around Link, sit too high or clip ceilings, head tracking should stay, and the fade
+  should not show twice as a floating wide panel or vanish.
+- **Runes and Magnesis.** Open the menu from the scope/camera rune, aim Eye Rune Pick at Magnesis or Stasis, then
+  lift, twist and release Magnesis by wrist and gaze: no crash, right object picked, view not fighting the open
+  menu, object not snapping back or spinning on, not flipping overhead, and right stick pushes/pulls instead of
+  moving the camera.
+- **App and settings.** Launch twice, then copy logs: boot log has timed `[bettervr]` lines, Cemu's log moves to
+  `logs/cemu.txt`, and Copy logs to USB includes the current Cemu log. Load an old settings file and visit
+  Vibration, System and Display: retired rows ignored, old `EyeGazeThrowAssist` loads as Eye Aim Assist 25%, right
+  Vibration row focused, values saved, and no Field Of View/Steady Camera rows in Cemu's Window.
+
+Send the boot log and Cemu's log, and say what you did and what looked wrong. Worth having from the logs:
+`Shadow cascades: 1-texel snap on, Shadows "High (200%)" (2.00x)` (or `no Shadows preset scale, no texel snap`),
+`BotW EFT shader resource is missing` if smoke/fire vanish, `[camera] first frame after a screen`,
+`[capture] held the first 2D capture after a screen change` (absent for quick-menu opens, present for
+pause/inventory/map/scope/black-bar changes), `[pose] a short camera stall kept first person`, `[turn] mode:`,
+`Camera hold starts for`, `Event camera lift removed for`, `Fade panel kept for`, `[magnesis] eye pick`,
+`[magnesis] eye steering on/off`, `[Throw] eye aim assist`, `[BowShot] eye aim assist`, `[vib]` lines,
+`[effects] summary`, `[glow] probe:`, `Ignoring retired option`,
+`The retired EyeGazeThrowAssist=true is Eye Aim Assist 25 %`, and `[bettervr] [HH:MM:SS.mmm]` lines in the boot
+log.
+
 ## 2026-12-11: the Reprojection (Debug) card and its Capture Both Eyes button are removed for release; built, untested on console
 
 The card held one row, Capture, and its **Capture Both Eyes (Debug)** button: a burst of the 60 frames after the press,
