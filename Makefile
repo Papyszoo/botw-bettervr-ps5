@@ -9,7 +9,7 @@ SHELL := /bin/bash
 MAKEFLAGS += --no-print-directory
 
 # The release's version, set here only: port/CMakeLists.txt and tools/package.sh (param.json) read it
-VERSION := 0.9.0
+VERSION := 1.0.0
 APP := build/app/PPSA98720
 JOBS ?= $(shell nproc)
 export JOBS
