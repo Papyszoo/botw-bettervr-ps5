@@ -38,6 +38,11 @@ tested and working on his console with the PS VR2 Sense controllers and with a D
 
 ## Changed here
 
+- Firmware 14.42 (2026-12-27): export tables for libSceHmd2, libSceVrTracker2 and libSceVrHand, plus
+  the gaze and headset motor rows, read on a 14.42 console with `kernel_dynlib_dlsym`
+  (ps5-payload-sdk). They are added to the generated `hmd2_exports.h` by hand: regenerating it
+  drops them.
+
 - Wider firmware coverage (2026-11-21): the headset motor and the gaze probe now also bind on 9.00's
   libSceHmd2 (PS5VR's `vr_exports_900.h` rows, under our existing anchor); the labels for the 13.60
   and 11.60 tables say that 13.00/13.20/13.42 and 11.40 ship the same builds (selection is still by

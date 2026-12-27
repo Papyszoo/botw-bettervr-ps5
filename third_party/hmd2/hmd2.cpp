@@ -730,6 +730,12 @@ const Slot kGazeSlots[] = {
     {"sceHmd2InternalGazeStart", reinterpret_cast<void **>(&sceHmd2InternalGazeStart)},
     {"sceHmd2InternalGazeStop", reinterpret_cast<void **>(&sceHmd2InternalGazeStop)},
 };
+// 14.42: read on the console through the kernel's symbol lookup, like hmd2_exports.h's 14.42 rows.
+const export_sig_t kExports_libSceHmd2Gaze_1442[] = {
+    {"sceHmd2GazeGetResult", 0x35090u},
+    {"sceHmd2InternalGazeStart", 0x316b0u},
+    {"sceHmd2InternalGazeStop", 0x316d0u},
+};
 const export_sig_t kExports_libSceHmd2Gaze_1360[] = {
     {"sceHmd2GazeGetResult", 0x35510u},
     {"sceHmd2InternalGazeStart", 0x31b60u},
@@ -772,6 +778,7 @@ const export_sig_t kExports_libSceHmd2Gaze_550[] = {
     {"sceHmd2InternalGazeStop", 0x216b0u},
 };
 const export_table_t kTables_libSceHmd2Gaze[] = {
+    {1442, kExports_libSceHmd2Gaze_1442, 3, &kAnchor_libSceHmd2_1442},
     {1360, kExports_libSceHmd2Gaze_1360, 3, &kAnchor_libSceHmd2_1360},
     {1240, kExports_libSceHmd2Gaze_1240, 3, &kAnchor_libSceHmd2_1240},
     {1160, kExports_libSceHmd2Gaze_1160, 3, &kAnchor_libSceHmd2_1160},
@@ -2023,6 +2030,9 @@ int (*sceHmd2SetVibration)(int handle, uint32_t level) = nullptr;
 const Slot kHeadsetVibrationSlots[] = {
     {"sceHmd2SetVibration", reinterpret_cast<void **>(&sceHmd2SetVibration)},
 };
+const export_sig_t kExports_libSceHmd2Vibration_1442[] = {
+    {"sceHmd2SetVibration", 0x2a9b0u},
+};
 const export_sig_t kExports_libSceHmd2Vibration_1360[] = {
     {"sceHmd2SetVibration", 0x2ae00u},
 };
@@ -2049,6 +2059,7 @@ const export_sig_t kExports_libSceHmd2Vibration_550[] = {
     {"sceHmd2SetVibration", 0x1c640u},
 };
 const export_table_t kTables_libSceHmd2Vibration[] = {
+    {1442, kExports_libSceHmd2Vibration_1442, 1, &kAnchor_libSceHmd2_1442},
     {1360, kExports_libSceHmd2Vibration_1360, 1, &kAnchor_libSceHmd2_1360},
     {1240, kExports_libSceHmd2Vibration_1240, 1, &kAnchor_libSceHmd2_1240},
     {1160, kExports_libSceHmd2Vibration_1160, 1, &kAnchor_libSceHmd2_1160},
