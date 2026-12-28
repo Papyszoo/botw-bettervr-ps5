@@ -42,9 +42,14 @@ see [docs/BUILDING.md](docs/BUILDING.md).
 
 ## Good to know
 
-- **Firmware:** 13.60 is the tested one. On other firmware the Sense controllers' vibration and adaptive
-  triggers stay off. A launch crash in VR is reported on 13.20
+- **Firmware:** 13.60 is the tested one, and a player reports VR running on 12.40
+  ([#2](https://github.com/Papyszoo/botw-bettervr-ps5/issues/2)). VR should also start on 5.50, 6.02, 6.50,
+  7.20 to 13.42 and 14.00 to 14.42, but nobody has confirmed those yet. If yours doesn't match, the app says so
+  and you can still play on the TV. A launch crash in VR is reported on 13.20
   ([#3](https://github.com/Papyszoo/botw-bettervr-ps5/issues/3)).
+- **Sense vibration and adaptive triggers** should work on other firmware too, but are only tested on 13.60.
+  Reports from any other firmware are welcome in the
+  [issues](https://github.com/Papyszoo/botw-bettervr-ps5/issues).
 - **Speed:** 1x VR resolution is the smoothest. At 1.25x, busy places such as Zora's Domain in the rain can
   dip to about 37-45 fps.
 - **Eye tracking** needs to be on and calibrated in the PS5's Settings > Accessories > PS VR2.

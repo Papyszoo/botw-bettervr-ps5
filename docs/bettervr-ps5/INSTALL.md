@@ -209,8 +209,8 @@ DualSense for about a second to recenter the view; a short press is the game's p
 
 Version 0.5.0 details: the VR resolution is fixed at 1x (BetterVR's Graphics pack is added only at Play in
 VR, so it is not in the launcher's list of graphic packs). The Extended Memory pack is off by default. Sense
-vibration works only on firmware 13.60 and is off on other firmware. An older BetterVR settings file is
-moved by the app itself.
+vibration and adaptive triggers are looked up on every firmware, untested outside 13.60. An older BetterVR
+settings file is moved by the app itself.
 
 
 ## 8. If something goes wrong

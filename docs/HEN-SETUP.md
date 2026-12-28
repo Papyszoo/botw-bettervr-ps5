@@ -44,9 +44,10 @@ system so a HEN can load. The public routes:
 | Blu-ray (**BD-JB**) → **UMTX2** | up to 7.61 | A disc drive and a Blu-ray you burn |
 | Blu-ray (**BD-JB**) → **Poopsploit** | up to 12.00 | A disc drive and a Blu-ray you burn |
 | Browser → **Relapse** (published Sept 2026) | 7.00 – 13.60 | Nothing extra; every model, Slim and Pro included |
-| None yet | **14.00 and newer** | Sony closed Relapse's hole in 14.00 (early Sept 2026), and **the PS5 cannot be downgraded**. See [Where it's impossible](#9-where-its-impossible-and-what-we-can-do) |
+| Browser → [**ElNino**](https://github.com/BreadJS/elnino) | 14.00 to 14.23 (14.20 is reported both ways) | Nothing extra; no disc drive mentioned |
+| None yet | **14.40 and 14.42** | No public exploit found; nexHEN 1.50 says it supports 14.00 to 14.42, but a HEN needs an exploit first. **The PS5 cannot be downgraded.** See [Where it's impossible](#9-where-its-impossible-and-what-we-can-do) |
 
-**So every firmware from 1.00 to 13.60 has at least one route, on disc and digital consoles alike.**
+**So every firmware from 1.00 to 14.23 has at least one route, on disc and digital consoles alike; 14.40 and 14.42 still have no public route.**
 The browser covers 1.00–5.50 and 7.00–13.60, and the YouTube app covers the firmwares between them.
 Each route then loads a HEN: etaHEN supports firmwares up to 12.70, and Kstuff Lite reaches 13.60.
 
@@ -245,12 +246,17 @@ honest line between what we can fix and what we can't:
 
 **What is genuinely out of reach, and why:**
 
-- **Firmware 14.00 and newer, and only that.** Every firmware up to 13.60 has a public route, with or
-  without a disc drive ([section 1](#1-can-your-ps5-run-homebrew)). From 14.00 there is no public
-  exploit, so the console can't run *any* homebrew, and the PS5 can't be downgraded. This is a
-  kernel-exploit problem, not an app problem — nothing PS5-ECAM could ship would change it. If
-  and when the scene releases a route for a newer firmware, PS5-ECAM already works on top of
-  whatever HEN it loads; this page will be updated with the coverage.
+- **Firmware 14.40 and 14.42, and only that.** Every firmware up to 14.23 has a public route, with or
+  without a disc drive ([section 1](#1-can-your-ps5-run-homebrew)). The 14.00 to 14.23 route uses
+  ElNino, an open-source exploit by BreadJS, Ascend and GK1899 that starts from the console's browser;
+  no disc drive is mentioned. It is less settled than older routes: failed attempts can need a
+  reboot, and kstuff for 14.22 and 14.23 was still in progress. On 14.10, an issue reporter runs this
+  app with nexHEN 1.50 (issue #5; VR did not start there in 1.0.0). As of 2026-12-23, no public
+  exploit for 14.40 or 14.42 was found, so the console can't run *any* homebrew, and the PS5 can't be
+  downgraded. nexHEN 1.50 says it supports 14.00 to 14.42, but a HEN needs an exploit first. This is a
+  kernel-exploit problem, not an app problem: nothing PS5-ECAM could ship would change it. If and
+  when the scene releases a route for a newer firmware, PS5-ECAM already works on top of whatever
+  HEN it loads; this page will be updated with the coverage.
 
 **What we're still improving** (tracked as issues, help welcome):
 

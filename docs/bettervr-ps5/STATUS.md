@@ -87,6 +87,24 @@ compiled from the patch and run), `tools/tests/test-bettervr-frame-time.cpp` (co
 run), `tools/tests/test-prompt-diag.sh`, `tools/tests/test-bettervr-triggers.sh`, `tools/tests/test-bettervr-nids.py` and
 `python3 -B tools/lang.py check` pass.
 
+## 2026-12-28: PS VR2 tables for firmware 14.00/14.23/14.42, 6.50 and 6.02; built, untested on console
+
+Added libSceHmd2 and libSceVrTracker2 tables for firmware 14.23 (14.00, 14.42), 6.50 and 6.02 from Ghost-VR
+1.5.0, with byte anchors for the 6.50 and 6.02 VrTracker2 builds, the same tags in the gaze and headset-vibration
+tables, and the 14.23 libScePad trigger row. Issue #5: 14.10 had no table, so `sceHmd2Initialize` did not
+resolve. 14.10, 14.20, 14.22 and 14.40 should match the 14.xx table; if they do not, VR does not start and says
+so. The firmware label for the 14.23 libSceHmd2 table reads "(14.00, 14.23 and 14.42 share this build)". The
+Sense controllers' vibration and adaptive triggers are looked up on every firmware, untested outside 13.60. The
+attribution is in `third_party/hmd2/THIRD_PARTY_NOTICES.md`. Built, untested on console.
+
+**Test request 116 (firmware tables, 13.60, 14.xx or 6.xx console; new in this build).** Install the
+`BotW-VR-v...zip` from the green "BetterVR build" run on this head.
+
+1. **On firmware 13.60:** start VR and check that the picture, Sense vibration, triggers, headset vibration and
+   eye tracking are as in 1.0.0. Send the `hmd2: ... firmware table` lines.
+2. **On firmware 14.xx or 6.xx (anyone):** start VR and say whether VR starts. Send the same `hmd2: ... firmware
+   table` lines.
+
 ## 2026-12-20: BetterVR 1.0.3 on the PS5 port: upstream's Divine Beast camera replaces ours, its shadows and billboards are combined with the PS5 features; built, untested on console
 
 Not tested on a console. The pins are BetterVR 1.0.3 (`59f61930bbb7502fb73077e9785ca60c92b0448f`, old
