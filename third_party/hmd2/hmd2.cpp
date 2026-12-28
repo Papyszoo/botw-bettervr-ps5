@@ -209,6 +209,7 @@ struct export_sig_t {
 struct export_anchor_t {
     uint32_t va;
     const char *text;
+    uint32_t len = 0;   // bytes compared; 0 takes text as a NUL-terminated string
 };
 struct export_table_t {
     int fw;
@@ -494,7 +495,7 @@ uintptr_t module_base(int handle, const char *file, ModuleInfo *info) {
 
 bool anchor_matches(const ModuleInfo *info, uintptr_t base, const export_anchor_t *anchor) {
     const uintptr_t want = base + anchor->va;
-    const size_t len = std::strlen(anchor->text) + 1;
+    const size_t len = anchor->len != 0 ? anchor->len : std::strlen(anchor->text) + 1;
     for (uint32_t i = 0; i < info->nseg && i < 4; i++) {
         const uintptr_t lo = info->seg[i].addr;
         const uintptr_t hi = lo + info->seg[i].size;
@@ -504,9 +505,10 @@ bool anchor_matches(const ModuleInfo *info, uintptr_t base, const export_anchor_
     return false;
 }
 
-// The anchor did not sit at its offset. Log the module's segments, then look for the anchor string
-// in the readable ones (execute-only code is never read). A string found exactly once gives the
-// offset delta; the base moves by it so the table's export offsets land where this build has them.
+// The anchor did not sit at its offset. Log the module's segments, then look for the anchor's bytes
+// (its string with the terminator, or len bytes for a byte anchor) in the readable ones (execute-only
+// code is never read). A match found exactly once gives the offset delta; the base moves by it so the
+// table's export offsets land where this build has them.
 const export_table_t *module_table_scan(const ModuleInfo *info, const char *file,
                                         const export_table_t *tables, size_t tables_n,
                                         uintptr_t *base) {
@@ -516,7 +518,7 @@ const export_table_t *module_table_scan(const ModuleInfo *info, const char *file
              (int)info->seg[i].prot);
     for (size_t k = 0; k < tables_n; k++) {
         const export_anchor_t *anchor = tables[k].anchor;
-        const size_t len = std::strlen(anchor->text) + 1;
+        const size_t len = anchor->len != 0 ? anchor->len : std::strlen(anchor->text) + 1;
         const uintptr_t want = *base + anchor->va;
         bool shown = false;
         for (uint32_t i = 0; i < info->nseg && i < 4 && !shown; i++) {
@@ -534,8 +536,12 @@ const export_table_t *module_table_scan(const ModuleInfo *info, const char *file
                     std::snprintf(hex + b * 3, 4, "%02x ", p[b]);
                 }
                 text[n] = 0;
-                logf("hmd2: %s: at anchor +0x%x: %zu byte(s) match the expected string (%zu with its end): \"%s\" %s",
-                     file, (unsigned)anchor->va, same, len, text, hex);
+                if (anchor->len != 0)
+                    logf("hmd2: %s: at anchor +0x%x: %zu byte(s) match the expected %u bytes: \"%s\" %s",
+                         file, (unsigned)anchor->va, same, (unsigned)len, text, hex);
+                else
+                    logf("hmd2: %s: at anchor +0x%x: %zu byte(s) match the expected string (%zu with its end): \"%s\" %s",
+                         file, (unsigned)anchor->va, same, len, text, hex);
                 shown = true;
             }
         }
@@ -570,11 +576,13 @@ const export_table_t *module_table_scan(const ModuleInfo *info, const char *file
                         found = info->seg[i].addr + off;
                 }
         }
-        logf("hmd2: %s: anchor string found %d time(s)%s", file, hits, hits == 1 ? "" : ", offsets kept");
+        logf("hmd2: %s: anchor %s found %d time(s)%s", file, anchor->len != 0 ? "bytes" : "string",
+             hits, hits == 1 ? "" : ", offsets kept");
         if (hits == 1) {
             const intptr_t delta = static_cast<intptr_t>(found - want);
-            logf("hmd2: %s: anchor string at base+0x%llx (expected +0x%x), offsets move by %lld", file,
-                 (unsigned long long)(found - *base), (unsigned)anchor->va, (long long)delta);
+            logf("hmd2: %s: anchor %s at base+0x%llx (expected +0x%x), offsets move by %lld", file,
+                 anchor->len != 0 ? "bytes" : "string", (unsigned long long)(found - *base),
+                 (unsigned)anchor->va, (long long)delta);
             *base += delta;
             return &tables[k];
         }
@@ -583,11 +591,15 @@ const export_table_t *module_table_scan(const ModuleInfo *info, const char *file
 }
 
 // The table tags are builds, not console versions: PS5VR 1.3.4 checked that 13.00, 13.20, 13.42 and
-// 13.60 ship one libSceHmd2 build, and 11.40 one with 11.60's. The label says so, since selection is
-// by anchor and a console has no other way to know which build it supplied. No other file is labelled:
-// the same tags on VrTracker2, VrHand or libScePad do not imply those libraries are shared too.
+// 13.60 ship one libSceHmd2 build, and 11.40 one with 11.60's; Ghost-VR 1.5.0 checked that 14.00,
+// 14.23 and 14.42 ship one (read with JohninNL's ps5-self-pager). The label says so, since selection
+// is by anchor and a console has no other way to know which build it supplied. No other file is
+// labelled: the same tags on VrTracker2, VrHand or libScePad do not imply those libraries are shared
+// too.
 const char *firmware_label(const char *file, int fw) {
     if (std::strcmp(file, "libSceHmd2.sprx") == 0) {
+        if (fw == 1423)
+            return " (14.00, 14.23 and 14.42 share this build)";
         if (fw == 1360)
             return " (13.00, 13.20 and 13.42 share this build)";
         if (fw == 1160)
@@ -723,12 +735,19 @@ void probe_one(int handle, const char *file, const char *module, const ProbeFunc
 // -- eye tracking (the probe) -----------------------------------------------
 // The three exports the probe needs, at PS5VR's offsets for every build it has a table for (GPL-3.0,
 // app/src/vr_exports.h and vr_exports_*.h; the same library's SetVibration row from that source runs
-// on the console). Our anchors are that source's, so the build is pinned exactly. No scan: a build
-// without the anchor leaves gaze off rather than guess an address, and the probe logs one line.
+// on the console), and Ghost-VR 1.5.0's for 14.23 (14.00, 14.42), 6.50 and 6.02 (GPL-3.0,
+// pc/ps5xr/runtime/src/vr_exports.h). Our anchors are those sources', so the build is pinned exactly.
+// No scan: a build without the anchor leaves gaze off rather than guess an address, and the probe
+// logs one line.
 const Slot kGazeSlots[] = {
     {"sceHmd2GazeGetResult", reinterpret_cast<void **>(&sceHmd2GazeGetResult)},
     {"sceHmd2InternalGazeStart", reinterpret_cast<void **>(&sceHmd2InternalGazeStart)},
     {"sceHmd2InternalGazeStop", reinterpret_cast<void **>(&sceHmd2InternalGazeStop)},
+};
+const export_sig_t kExports_libSceHmd2Gaze_1423[] = {
+    {"sceHmd2GazeGetResult", 0x35090u},
+    {"sceHmd2InternalGazeStart", 0x316b0u},
+    {"sceHmd2InternalGazeStop", 0x316d0u},
 };
 const export_sig_t kExports_libSceHmd2Gaze_1360[] = {
     {"sceHmd2GazeGetResult", 0x35510u},
@@ -766,12 +785,23 @@ const export_sig_t kExports_libSceHmd2Gaze_761[] = {
     {"sceHmd2InternalGazeStart", 0x29b50u},
     {"sceHmd2InternalGazeStop", 0x29b70u},
 };
+const export_sig_t kExports_libSceHmd2Gaze_650[] = {
+    {"sceHmd2GazeGetResult", 0x2edd0u},
+    {"sceHmd2InternalGazeStart", 0x2b440u},
+    {"sceHmd2InternalGazeStop", 0x2b460u},
+};
+const export_sig_t kExports_libSceHmd2Gaze_602[] = {
+    {"sceHmd2GazeGetResult", 0x27b60u},
+    {"sceHmd2InternalGazeStart", 0x241d0u},
+    {"sceHmd2InternalGazeStop", 0x241f0u},
+};
 const export_sig_t kExports_libSceHmd2Gaze_550[] = {
     {"sceHmd2GazeGetResult", 0x24e60u},
     {"sceHmd2InternalGazeStart", 0x21690u},
     {"sceHmd2InternalGazeStop", 0x216b0u},
 };
 const export_table_t kTables_libSceHmd2Gaze[] = {
+    {1423, kExports_libSceHmd2Gaze_1423, 3, &kAnchor_libSceHmd2_1423},
     {1360, kExports_libSceHmd2Gaze_1360, 3, &kAnchor_libSceHmd2_1360},
     {1240, kExports_libSceHmd2Gaze_1240, 3, &kAnchor_libSceHmd2_1240},
     {1160, kExports_libSceHmd2Gaze_1160, 3, &kAnchor_libSceHmd2_1160},
@@ -779,6 +809,8 @@ const export_table_t kTables_libSceHmd2Gaze[] = {
     {900, kExports_libSceHmd2Gaze_900, 3, &kAnchor_libSceHmd2_900},
     {840, kExports_libSceHmd2Gaze_840, 3, &kAnchor_libSceHmd2_840},
     {761, kExports_libSceHmd2Gaze_761, 3, &kAnchor_libSceHmd2_761},
+    {650, kExports_libSceHmd2Gaze_650, 3, &kAnchor_libSceHmd2_650},
+    {602, kExports_libSceHmd2Gaze_602, 3, &kAnchor_libSceHmd2_602},
     {550, kExports_libSceHmd2Gaze_550, 3, &kAnchor_libSceHmd2_550},
 };
 
@@ -877,11 +909,12 @@ void bind_vrhand() {
 // libScePad's scePadSetVibrationMode / scePadSetVibration refuse a Sense controller's handle
 // (0x80920003); the Sense has exports of its own that take the scePadVrControllerReadState handle.
 // There are two routes per function, tried in this order:
-//   1. the firmware table whose anchor string sits exactly where it says. 13.60's three rows are
-//      Ghost-VR's psvr2.c facts (GPL-3.0); 12.40's both-hands row is HLA-PSVR2 PR 5's, which read it
-//      from that firmware's decrypted libScePad. The 12.40 build's anchor is its own string, not a
-//      moved 13.60 one: a 12.40 console had the 13.60 anchor 0x4050 lower and the first call at a
-//      moved offset aborted (signal 6, issue #2). So libScePad is never scanned.
+//   1. the firmware table whose anchor string sits exactly where it says. 13.60's three rows and
+//      14.23's both-hands row are Ghost-VR's psvr2.c facts (GPL-3.0); 12.40's both-hands row is
+//      HLA-PSVR2 PR 5's, which read it from that firmware's decrypted libScePad. The 12.40 build's
+//      anchor is its own string, not a moved 13.60 one: a 12.40 console had the 13.60 anchor 0x4050
+//      lower and the first call at a moved offset aborted (signal 6, issue #2). So libScePad is
+//      never scanned.
 //   2. the link-time import (the four externs above), when the loader's address lies in libScePad's
 //      executable segment. A slot left unbound by the loader (it keeps the file's value when the
 //      firmware lacks the NID) is not executable memory, so it is refused rather than called.
@@ -892,6 +925,10 @@ int (*sense_vibration)(int handle, uint8_t intensity) = nullptr;
 int (*sense_trigger_effect)(int handle, const void *param) = nullptr;
 int (*sense_trigger_effects)(int left_handle, int right_handle, const void *param) = nullptr;
 
+const export_sig_t kExports_libScePad_1423[] = {
+    {"scePadVrControllerSetTriggerEffects", 0xa7f0u},
+};
+const export_anchor_t kAnchor_libScePad_1423 = {0x1f720u, "scePadCtrlpSyncInit Error : cannot open [%08x]\n"};
 const export_sig_t kExports_libScePad_1360[] = {
     {"scePadVrControllerSetVibrationMode", 0x100b0u},
     {"scePadVrControllerSetVibration", 0x5610u},
@@ -904,6 +941,7 @@ const export_sig_t kExports_libScePad_1240[] = {
 };
 const export_anchor_t kAnchor_libScePad_1240 = {0x1b630u, "/dev/ctrlp_sync"};
 const export_table_t kTables_libScePad[] = {
+    {1423, kExports_libScePad_1423, 1, &kAnchor_libScePad_1423},
     {1360, kExports_libScePad_1360, 3, &kAnchor_libScePad_1360},
     {1240, kExports_libScePad_1240, 1, &kAnchor_libScePad_1240},
 };
@@ -2016,12 +2054,16 @@ int sense_set_vibration(int handle, uint8_t intensity) {
 // sceHmd2SetVibration(handle, level): 0..25, one motor (AnyPS5 checks a level against 25 on a connected headset;
 // AstroBotVR2 uses 1..25 and holds no longer than 2 s). libSceHmd2 does not export it by name on 13.60, and its
 // offset is Ghost-VR's, HLA-PSVR2's and PS5VR's tables', not our own dump. PS5VR (GPL-3.0, app/src/vr_exports_*.h)
-// has the row for every build it carries, so the offset comes from there wherever our anchor matches it: bound like
-// the Sense exports, optional, and only through a table whose anchor string matched (libSceHmd2's own, so the build
+// has the row for every build it carries, and Ghost-VR 1.5.0 (GPL-3.0, pc/ps5xr/runtime/src/vr_exports.h) for
+// 14.23 (14.00, 14.42), 6.50 and 6.02, so the offset comes from there wherever our anchor matches it: bound like
+// the Sense exports, optional, and only through a table whose anchor matched (libSceHmd2's own, so the build
 // is pinned before the offset is believed). Other firmware stays unbound and the motor stays still.
 int (*sceHmd2SetVibration)(int handle, uint32_t level) = nullptr;
 const Slot kHeadsetVibrationSlots[] = {
     {"sceHmd2SetVibration", reinterpret_cast<void **>(&sceHmd2SetVibration)},
+};
+const export_sig_t kExports_libSceHmd2Vibration_1423[] = {
+    {"sceHmd2SetVibration", 0x2a9b0u},
 };
 const export_sig_t kExports_libSceHmd2Vibration_1360[] = {
     {"sceHmd2SetVibration", 0x2ae00u},
@@ -2045,10 +2087,17 @@ const export_sig_t kExports_libSceHmd2Vibration_840[] = {
 const export_sig_t kExports_libSceHmd2Vibration_761[] = {
     {"sceHmd2SetVibration", 0x236e0u},
 };
+const export_sig_t kExports_libSceHmd2Vibration_650[] = {
+    {"sceHmd2SetVibration", 0x24fe0u},
+};
+const export_sig_t kExports_libSceHmd2Vibration_602[] = {
+    {"sceHmd2SetVibration", 0x1dd70u},
+};
 const export_sig_t kExports_libSceHmd2Vibration_550[] = {
     {"sceHmd2SetVibration", 0x1c640u},
 };
 const export_table_t kTables_libSceHmd2Vibration[] = {
+    {1423, kExports_libSceHmd2Vibration_1423, 1, &kAnchor_libSceHmd2_1423},
     {1360, kExports_libSceHmd2Vibration_1360, 1, &kAnchor_libSceHmd2_1360},
     {1240, kExports_libSceHmd2Vibration_1240, 1, &kAnchor_libSceHmd2_1240},
     {1160, kExports_libSceHmd2Vibration_1160, 1, &kAnchor_libSceHmd2_1160},
@@ -2056,6 +2105,8 @@ const export_table_t kTables_libSceHmd2Vibration[] = {
     {900, kExports_libSceHmd2Vibration_900, 1, &kAnchor_libSceHmd2_900},
     {840, kExports_libSceHmd2Vibration_840, 1, &kAnchor_libSceHmd2_840},
     {761, kExports_libSceHmd2Vibration_761, 1, &kAnchor_libSceHmd2_761},
+    {650, kExports_libSceHmd2Vibration_650, 1, &kAnchor_libSceHmd2_650},
+    {602, kExports_libSceHmd2Vibration_602, 1, &kAnchor_libSceHmd2_602},
     {550, kExports_libSceHmd2Vibration_550, 1, &kAnchor_libSceHmd2_550},
 };
 int g_headset_vibration = 0; // 0 not tried, 1 bound, -1 unavailable

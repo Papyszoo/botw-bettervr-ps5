@@ -263,9 +263,10 @@ int sense_set_vibration_mode(int handle, int mode);
 int sense_set_vibration(int handle, uint8_t intensity);
 
 // The PS VR2 headset's motor, sceHmd2SetVibration(int handle, uint32_t level): one motor with no direction, level
-// 0..25. Bound on first use by name, else at PS5VR's offset for the libSceHmd2 build whose anchor string sits exactly
-// where our table says (never shifted; 13.60, 12.40, 11.60, 10.x, 9.00, 8.40, 7.61 and 5.50); the offset is not from
-// our own dump, so the bind, the level and any failure are logged and the Vibration page's test button is the proof.
+// 0..25. Bound on first use by name, else at PS5VR's (and for the new builds Ghost-VR's) offset for the libSceHmd2
+// build whose anchor string sits exactly where our table says (never shifted; 14.23 (14.00, 14.42), 13.60, 12.40,
+// 11.60, 10.x, 9.00, 8.40, 7.61, 6.50, 6.02 and 5.50); the offset is not from our own dump, so the bind, the level
+// and any failure are logged and the Vibration page's test button is the proof.
 // A build without the anchor returns kHmd2VibrationUnavailable (logged once) and the headset simply stays still:
 // never fatal. UNVERIFIED on hardware.
 constexpr int kHmd2VibrationUnavailable = (int)0x80000001;

@@ -12,8 +12,8 @@ tested and working on his console with the PS VR2 Sense controllers and with a D
 
 - **`hmd2.h`, `hmd2.cpp`, `hmd2_exports.h`:** the library.
   - Loads libSceHmd2, libSceVrTracker2 and libSceVrHand at runtime. It finds their functions with
-    `sceKernelDlsym`, or with export tables for firmware 13.60, 12.40 (12.20), 11.60, 10.x, 9.00, 8.40, 7.61 (7.20) and 5.50.
-    VrHand has tables for 12.20 and later only.
+    `sceKernelDlsym`, or with export tables for firmware 14.23 (14.00, 14.42), 13.60, 12.40 (12.20), 11.60,
+    10.x, 9.00, 8.40, 7.61 (7.20), 6.50, 6.02 and 5.50. VrHand has tables for 12.20 and later only.
   - Opens the VideoOut bus-32 port and registers the eye buffers.
   - Does the per-frame BeginFrame / predicted display time / SetParam / SubmitFlip sequence, with
     HLA-PSVR2's pacing and re-submit of abandoned frames.
@@ -37,6 +37,11 @@ tested and working on his console with the PS VR2 Sense controllers and with a D
   GitHub repo, so cloud sessions can clone it.
 
 ## Changed here
+
+- Firmware 14.00/14.23/14.42, 6.50 and 6.02 tables (2026-12-28): libSceHmd2 and libSceVrTracker2 tables
+  from Ghost-VR 1.5.0, with byte anchors for the 6.50 and 6.02 VrTracker2 builds, the same tags in the
+  gaze and headset-vibration tables, and the 14.23 libScePad trigger row. Nothing here has run on a
+  console; the attribution is in `THIRD_PARTY_NOTICES.md`.
 
 - Wider firmware coverage (2026-11-21): the headset motor and the gaze probe now also bind on 9.00's
   libSceHmd2 (PS5VR's `vr_exports_900.h` rows, under our existing anchor); the labels for the 13.60

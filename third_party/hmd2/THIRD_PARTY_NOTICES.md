@@ -50,16 +50,28 @@ content, merged here.
 - Upstream: <https://theghostonline.dev/theghostonline/Ghost-VR>
 - License: GNU General Public License v3.0 or later
 - Notice: Copyright (C) 2026 theghostonline. Ghost-VR is distributed under the
-  GNU General Public License v3.0 or later.
+  GNU General Public License v3.0 or later. The tables added here for 14.00,
+  14.23, 14.42 (tag 1423), 6.50 (650) and 6.02 (602) come from Ghost-VR 1.5.0.
 - Used in `platform/ps5/hmd2/hmd2_exports.h` (via
   `tools/export-tables/tables.json`): `vr_exports.h`'s libSceHmd2 and
   libSceVrTracker2 offsets and anchor strings for firmware 9.00, which PS5VR
-  has no table for. Its tables for the other firmware added here (12.40, 11.60,
+  has no table for; and, from Ghost-VR 1.5.0, the libSceHmd2 and
+  libSceVrTracker2 offsets and anchors for 14.00/14.23/14.42 (1423), 6.50 (650)
+  and 6.02 (602), including the byte anchors for 6.50's and 6.02's
+  libSceVrTracker2. Its tables for the other firmware added here (12.40, 11.60,
   10.x, 8.40, 5.50) were compared with PS5VR's and agree.
+- Ghost-VR's `CONTRIBUTORS.md` credits Angelo Franco for the 14.00 files and
+  JohninNL and rombo for the 14.42 files; it does not list 6.50. Ghost-VR's
+  `core/fw/firmware.h` credits nas7536's dumps for the 6.50 files and leaves
+  6.02 unnamed. Ghost-VR's `vr_exports.h` says the 14.00/14.23/14.42 build was
+  read with JohninNL's ps5-self-pager (idlesauce's ps5-self-pager with
+  JohninNL's 14.00-14.42 fork, Unlicense, `ps4/payload/selfpager.c`).
 - Used in `platform/ps5/hmd2/hmd2.cpp`: `pc/ps5xr/runtime/src/psvr2.c`'s
   libScePad 13.60 Sense rows (`scePadVrControllerSetVibrationMode` 0x100b0,
   `scePadVrControllerSetVibration` 0x5610,
-  `scePadVrControllerSetTriggerEffects` 0xa730) and the 0x1f650 anchor string.
+  `scePadVrControllerSetTriggerEffects` 0xa730) and the 0x1f650 anchor string;
+  its 14.23 row (`scePadVrControllerSetTriggerEffects` 0xa7f0 at anchor
+  0x1f720); and its anchor format of a string or `len` bytes (`psvr2.c:132-136`).
   Its tables are called only after that anchor matches exactly.
 - Modified for this project: the eye buffers are direct memory filled from the
   CPU, not AGC render targets, so the library needs no GPU API.
